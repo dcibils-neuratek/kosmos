@@ -75,6 +75,7 @@ local R_NAMES_ASKER  = 46
 local R_JPEG         = 47
 local R_STRETCH      = 48
 local R_PNG_PALETTE  = 49
+local R_SVG          = 60
 local R_FACES_BACK   = 50
 local R_ARC          = 51
 local R_MAIL         = 52
@@ -2345,6 +2346,33 @@ if role == R_PNG_PALETTE then
         "a palette PNG with no palette was refused for the wrong reason: "
         .. tostring(why))
 
+  sys.exit(0)
+end
+
+if role == R_SVG then
+  -- An SVG file read from Lua and drawn at two sizes: a red square on the
+  -- left half and `currentColor` on the right.
+  local svg = sys.kit("svg")
+  local file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" width="8" height="8">'
+               .. '<rect width="4" height="8" fill="#ff0000"/>'
+               .. '<path d="M4 0h4v8h-4z" fill="currentColor"/><text>a</text></svg>'
+  local pic = assert(svg.parse(file))
+  local w, h = pic:size()
+  check(w == 8 and h == 8, "the file's own size")
+
+  for _, side in ipairs{ 16, 64 } do
+    local s = assert(pic:surface(side, side, 0xff0000ff))
+    check(s:get(1, 1) == 0xffff0000, "the left half at " .. side)
+    check(s:get(side - 2, side - 2) == 0xff0000ff, "the right half at " .. side)
+  end
+
+  local skipped = pic:skipped()
+  check(#skipped == 1 and skipped[1] == "text", "the text left out is not named")
+  pic:free()
+  check(not pcall(pic.size, pic), "a freed picture was still used")
+
+  local none, why = svg.parse(file:sub(1, 90))
+  check(none == nil and type(why) == "string", "a file cut short was read")
   sys.exit(0)
 end
 

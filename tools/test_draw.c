@@ -195,6 +195,60 @@ static void scene(void)
 }
 
 /*
+ * A window with its grip and its three lights composed whole, and in parts
+ * of several sizes: the same pixels, since each part draws in itself alone.
+ */
+static void parts(void)
+{
+    static const long size[][2] = { { 160, 7 }, { 9, 100 }, { 13, 11 } };
+    struct surface back = make(160, 100, 0), ref = make(160, 100, 0);
+    struct surface win = make(120, 80, 0xffffffffu);
+    struct scene *sc = malloc(sizeof(*sc));
+    unsigned k, slot;
+    long x, y;
+
+    scene_init(sc, &back);
+    sc->desktop = 0xff406040u;
+    sc->corner = 8;
+    sc->grip = 16;
+    sc->edge_light = 0xffffffffu;
+    sc->edge_dark = 0xff203020u;
+    sc->box = sc->box_w = 20;
+    sc->d = 14;
+    for (slot = 0; slot < SC_SLOTS; slot++) {
+        sc->fill[slot] = 0xffff4040u;
+        sc->ring[slot] = 0x80000000u;
+        sc->mark[slot] = 0xff000000u;
+    }
+    check(scene_set_windows(sc, 1), "room for a window");
+    sc->win[0] = (struct sc_window){ .x = 20, .y = 10, .w = 120, .h = 80, .picture = &win,
+                                     .src_w = 120, .src_h = 80, .held = -1, .bx = 70, .by = 14,
+                                     .flags = SC_ROUNDED | SC_GRIP | SC_LIGHTS | SC_LIT | SC_FOCUSED | SC_MAXIMISE };
+
+    (void)scene_compose(sc, 0, 0, 160, 100);
+    memcpy(ref.pixels, back.pixels, (size_t)160 * 100 * 4);
+    check(at(&ref, 139, 89) == 0xff406040u, "the corner past the grip shows the desktop");
+
+    for (k = 0; k < sizeof(size) / sizeof(size[0]); k++) {
+        fill_on(&back, 0, 0, 160, 100, 0xffff00ffu);
+        for (y = 0; y < 100; y += size[k][1]) {
+            for (x = 0; x < 160; x += size[k][0]) {
+                (void)scene_compose(sc, x, y, 160 - x < size[k][0] ? 160 - x : size[k][0],
+                                    100 - y < size[k][1] ? 100 - y : size[k][1]);
+            }
+        }
+        check(memcmp(ref.pixels, back.pixels, (size_t)160 * 100 * 4) == 0,
+              "a window composed in parts, the same pixels as whole");
+    }
+
+    scene_free(sc);
+    free(sc);
+    free(back.pixels);
+    free(ref.pixels);
+    free(win.pixels);
+}
+
+/*
  * **A glass strip** (`SC_GLASS`, Liquid Glass LG4): a blended strip over a
  * window, with the wallpaper's glass somewhere else entirely. Where the
  * strip draws its tint, the tint is over the glass and not over the window
@@ -921,6 +975,7 @@ int main(void)
     primitives();
     cut();
     scene();
+    parts();
     glass();
     live();
     rim();

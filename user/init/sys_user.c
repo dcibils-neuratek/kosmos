@@ -3116,6 +3116,7 @@ void kosmos_irc_kit(lua_State *L);
 void kosmos_spell_kit(lua_State *L);
 void kosmos_folder_kit(lua_State *L);
 void kosmos_xml_kit(lua_State *L);
+void kosmos_svg_kit(lua_State *L);
 void kosmos_doom_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake3_kit(lua_State *L) __attribute__((weak));
@@ -3209,6 +3210,8 @@ static const struct {
     /* XML read as events, names in the caller's prefixes: expat
      * (`docs/office.md` O7), what opens Word's files. */
     { "xml",      kosmos_xml_kit, 0 },
+    /* An SVG file read once and drawn at any size (`roadmap.md` SV1). */
+    { "svg",      kosmos_svg_kit, 0 },
     /* Each in its own image - `doom.elf`, `quake.elf`, `snes.elf` - and in
      * none of the system's. runtime/upstream/doom's README says what Doom
      * makes of an image's licence. */

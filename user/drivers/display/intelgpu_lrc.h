@@ -65,6 +65,7 @@
 enum igpu_lrc_kind {
     IGPU_LRC_RENDER,                         /* gen9_rcs_offsets */
     IGPU_LRC_OTHER,                          /* gen9_xcs_offsets: video, video enhancement, blitter */
+    IGPU_LRC_GEN12_OTHER,                    /* gen12_xcs_offsets: the same on Tiger Lake */
 };
 
 /* What a new context's image says, besides its layout. */
@@ -165,6 +166,34 @@ struct igpu_ppgtt {
 
 /* The 64 bits GEN8_PRIVATE_PAT_LO and _HI are written with, i915's table. */
 uint64_t igpu_private_pat(void);
+
+/*
+ * **Tiger Lake's submission** (Gen12, `gen12-notes` in `docs/m700-2d.md`):
+ * a queue of elements written low then high and loaded by a register of its
+ * own, a descriptor naming the engine's class, and a status buffer of twelve
+ * entries that say which context the engine went from and to.
+ */
+#define IGPU_RING_SQ             0x510u      /* EXECLIST_SQ_CONTENTS: eight elements of two dwords */
+#define IGPU_RING_SQ_CONTROL     0x550u      /* EXECLIST_CONTROL */
+#define IGPU_SQ_LOAD             (1u << 0)
+#define IGPU_GFX_NO_LEGACY       (1u << 3)   /* RING_MODE: GEN11_GFX_DISABLE_LEGACY_MODE */
+#define IGPU_CLASS_COPY          3u
+#define IGPU_CSB12_WRITE_AT      0x2fu
+#define IGPU_CSB12_ENTRIES       12u
+#define IGPU_CSB12_ID_IDLE       0x7ffu
+
+uint64_t igpu_lrc12_descriptor(uint32_t lrca, uint32_t id, uint32_t engine_class, bool force);
+
+/*
+ * The entries written since `*read`, read and set back to all ones; an entry
+ * the engine's pointer came before is left for the next time (a Tiger Lake
+ * erratum). Answers how many were read; `idle` is set when the last one says
+ * the engine ran out of work.
+ */
+unsigned igpu_csb12_read(volatile uint32_t *status_page, unsigned *read, bool *idle);
+
+/* PAT_INDEX(i) for each of the eight, one register an entry on Gen12. */
+uint32_t igpu_pat12(unsigned index);
 
 bool igpu_ppgtt_init(struct igpu_ppgtt *pt, const struct igpu_pt_pages *pages);
 

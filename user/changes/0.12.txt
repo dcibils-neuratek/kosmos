@@ -1,3 +1,8 @@
+0.12.521  30 December 2026
+Graphics: the ThinkPad T14's chip can draw the desktop
+    In Preferences, Displays, Blitter copy and Blitter composing now work
+    there, and leave the processor a millisecond more in each frame.
+
 0.12.520  30 December 2026
 Wi-Fi: Intel cards receive in 802.11n
     Frames come in bundles, where the access point offers them.

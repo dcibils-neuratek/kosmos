@@ -17,6 +17,7 @@
  */
 
 #include "path.h"
+#include "gradient.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -143,4 +144,70 @@ void gfx_path_paint(struct gfx_path *p, uint32_t *pixels, unsigned pitch,
     if (p->w == 0) return;
 
     raster_paint(&p->r, pixels, pitch, rgb & 0x00ffffffu, true);
+}
+
+/* A gradient and where the path's box lies on it. */
+struct placed {
+    const struct gfx_gradient *gradient;
+    long x0, y0;
+};
+
+static void gradient_colours(const void *ud, int x, int y, int n,
+                             uint32_t *argb)
+{
+    const struct placed *at = ud;
+
+    gfx_gradient_row(at->gradient, at->x0 + x, at->y0 + y, n, argb);
+}
+
+/* Where the path's box starts in a mask. */
+static size_t mask_offset(const struct gfx_path *p, const struct gfx_mask *m)
+{
+    return (size_t)(p->y0 - m->y0) * (size_t)m->w + (size_t)(p->x0 - m->x0);
+}
+
+void gfx_path_paint_ink(struct gfx_path *p, uint32_t *pixels, unsigned pitch,
+                        const struct gfx_ink *ink)
+{
+    struct placed at = { ink->gradient, p->x0, p->y0 };
+    struct raster_ink r = { .rgb = ink->argb & 0x00ffffffu,
+                            .alpha = ink->alpha, .even_odd = ink->even_odd };
+
+    if (p->w == 0) return;
+
+    if (ink->gradient != NULL) {
+        r.colours = gradient_colours;
+        r.ud = &at;
+    } else {
+        r.alpha *= (float)(ink->argb >> 24) * (1.0f / 255.0f);
+    }
+
+    if (ink->clip != NULL) {
+        r.clip = ink->clip->cover + mask_offset(p, ink->clip);
+        r.clip_pitch = (unsigned)ink->clip->w;
+    }
+
+    raster_paint_ink(&p->r, pixels, pitch, &r);
+}
+
+void gfx_path_cover(struct gfx_path *p, struct gfx_mask *mask, bool even_odd)
+{
+    if (p->w == 0) return;
+
+    raster_cover(&p->r, mask->cover + mask_offset(p, mask), (unsigned)mask->w,
+                 even_odd);
+}
+
+void gfx_mask_multiply(struct gfx_mask *mask, const struct gfx_mask *by)
+{
+    for (long y = 0; y < mask->h; y++) {
+        uint8_t *to = mask->cover + (size_t)y * (size_t)mask->w;
+        const uint8_t *from = by->cover
+                              + (size_t)(mask->y0 + y - by->y0) * (size_t)by->w
+                              + (size_t)(mask->x0 - by->x0);
+
+        for (long x = 0; x < mask->w; x++) {
+            to[x] = (uint8_t)((to[x] * from[x] + 127) / 255);
+        }
+    }
 }

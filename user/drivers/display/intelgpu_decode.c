@@ -269,3 +269,8 @@ bool igpu_engines_known(uint32_t device)
         return false;
     }
 }
+
+bool igpu_gen12(uint32_t device)
+{
+    return device >> 8 == 0x9Au;
+}

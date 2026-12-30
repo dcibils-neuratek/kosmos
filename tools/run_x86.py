@@ -2565,12 +2565,15 @@ def usb_home_large(image, check):
           "/Home was not the whole 512 MB partition:\n    " + shown)
 
     wanted = re.search(r"(\d+) blocks free of (\d+)", free)
-    guest = re.findall(r"(\d+) blocks free of (\d+)", out)
+    guest = re.search(r"(\d+) blocks free of (\d+)", out)
 
-    check(wanted is not None and guest
-          and guest[0] == (wanted.group(1), wanted.group(2)),
+    # The shell makes its folders in /Home as it starts, a few blocks, before
+    # df counts or after it.
+    check(wanted is not None and guest is not None
+          and guest.group(2) == wanted.group(2)
+          and 0 <= int(wanted.group(1)) - int(guest.group(1)) <= 4,
           "the machine's df and kfs.lua's disagree about the 512 MB /Home: "
-          "%r and %r" % (guest[0] if guest else None, free))
+          "%r and %r" % (guest and guest.groups(), free))
 
     expect = "FARFILE\t%d\t%d\t%d\t%d" % (len(far), far[0], far[131072],
                                           far[-1])

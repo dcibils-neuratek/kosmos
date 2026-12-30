@@ -856,7 +856,7 @@ details that open in place.
 **SVG files opened everywhere, live icons, any scale - AGREED 29 December 2026, for Release 1** (Diego: "yes, add svg files to release
 1"). Only WebKit draws SVG today, inside JetSki and Mail. One reader for every program, found through `formats.lua`:
 
-- **SV1, the reader**, an SVG Kit in C over the XML Kit and gfx's rasteriser: shapes, paths with curves and arcs,
+- **SV1, the reader - BUILT in 0.12.521, text left out** (`testing.md` 18.1429), an SVG Kit in C over the XML Kit and gfx's rasteriser: shapes, paths with curves and arcs,
   groups and transforms, fills and strokes with their joins and caps, `evenodd`, opacity, linear and radial
   gradients, `viewBox`, simple text in the system's fonts, and colours by name, attribute and `style`. Drawn into a
   surface at the size asked for. It runs no script and opens no other file or address, and it holds every count and

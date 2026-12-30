@@ -72,6 +72,20 @@ static const uint8_t gen9_xcs_offsets[] = {
     COMMON_TAIL
 };
 
+/* `gen12_xcs_offsets`. */
+static const uint8_t gen12_xcs_offsets[] = {
+    NOP(1),
+    LRI(13, POSTED),
+    REG16(0x244), REG(0x034), REG(0x030), REG(0x038), REG(0x03c), REG(0x168),
+    REG(0x140), REG(0x110), REG(0x1c0), REG(0x1c4), REG(0x1c8), REG(0x180),
+    REG16(0x2b4),
+    NOP(5),
+    LRI(9, POSTED),
+    REG16(0x3a8), REG16(0x28c), REG16(0x288), REG16(0x284), REG16(0x280),
+    REG16(0x27c), REG16(0x278), REG16(0x274), REG16(0x270),
+    END
+};
+
 #undef NOP
 #undef LRI
 #undef POSTED
@@ -82,6 +96,8 @@ static const uint8_t gen9_xcs_offsets[] = {
 /* Command encodings (`intel_gpu_commands.h`). */
 #define MI_LOAD_REGISTER_IMM(n)  ((0x22u << 23) | (2u * (n) - 1u))
 #define MI_LRI_FORCE_POSTED      (1u << 12)
+#define MI_LRI_CS_MMIO           (1u << 19)   /* Gen11 on: addresses are the running engine's */
+#define MI_BATCH_BUFFER_END      (0x0au << 23)
 
 /* Registers the image is filled with, from the engine's base
  * (`intel_engine_regs.h`). */
@@ -105,9 +121,13 @@ static const uint8_t gen9_xcs_offsets[] = {
 #define MASKED_ENABLE(b)   (((b) << 16) | (b))
 #define MASKED_DISABLE(b)  ((b) << 16)
 
+/* Gen12's image restored: `init_common_regs` touches no other bit there. */
+#define RESTORE12  (MASKED_ENABLE(CTX_CTRL_INHIBIT_SYN_CTX_SWITCH) \
+                    | MASKED_DISABLE(CTX_CTRL_ENGINE_CTX_RESTORE_INHIBIT))
+
 /* `set_offsets`, without its close: the commands and the registers'
  * addresses laid out, the values left for the filling. */
-static void lay_out(uint32_t *regs, const uint8_t *data, uint32_t base)
+static uint32_t *lay_out(uint32_t *regs, const uint8_t *data, uint32_t base, uint32_t extra)
 {
     while (*data) {
         uint8_t count, flags;
@@ -121,7 +141,7 @@ static void lay_out(uint32_t *regs, const uint8_t *data, uint32_t base)
         flags = (uint8_t)(*data >> 6);
         data++;
 
-        *regs = MI_LOAD_REGISTER_IMM(count);
+        *regs = MI_LOAD_REGISTER_IMM(count) | extra;
         if (flags & 1u) {
             *regs |= MI_LRI_FORCE_POSTED;
         }
@@ -141,6 +161,8 @@ static void lay_out(uint32_t *regs, const uint8_t *data, uint32_t base)
             regs += 2;
         } while (--count);
     }
+
+    return regs;
 }
 
 int igpu_lrc_find(const uint32_t *state, uint32_t base, uint32_t offset)
@@ -177,7 +199,11 @@ bool igpu_lrc_fill(uint32_t *state, enum igpu_lrc_kind kind, const struct igpu_l
     }
 
     memset(state, 0, 4096);
-    lay_out(state, kind == IGPU_LRC_RENDER ? gen9_rcs_offsets : gen9_xcs_offsets, in->base);
+    if (kind == IGPU_LRC_GEN12_OTHER) {
+        *lay_out(state, gen12_xcs_offsets, in->base, MI_LRI_CS_MMIO) = MI_BATCH_BUFFER_END | 1u;
+    } else {
+        (void)lay_out(state, kind == IGPU_LRC_RENDER ? gen9_rcs_offsets : gen9_xcs_offsets, in->base, 0);
+    }
     return igpu_lrc_patch(state, in, false);
 }
 
@@ -201,7 +227,8 @@ bool igpu_lrc_patch(uint32_t *state, const struct igpu_lrc_init *in, bool restor
     if ((at = igpu_lrc_find(state, in->base, R_CONTEXT_CONTROL)) < 0) {
         return false;
     }
-    state[at] = restore ? igpu_lrc_restore_control()
+    state[at] = (state[1] & MI_LRI_CS_MMIO) != 0 ? (restore ? RESTORE12 : RESTORE12 | CTX_CTRL_ENGINE_CTX_RESTORE_INHIBIT)
+              : restore ? igpu_lrc_restore_control()
               : MASKED_ENABLE(CTX_CTRL_INHIBIT_SYN_CTX_SWITCH)
               | MASKED_DISABLE(CTX_CTRL_ENGINE_CTX_RESTORE_INHIBIT)
               | CTX_CTRL_ENGINE_CTX_RESTORE_INHIBIT
@@ -223,11 +250,12 @@ bool igpu_lrc_patch(uint32_t *state, const struct igpu_lrc_init *in, bool restor
     }
     state[at] = (uint32_t)in->pml4;
 
-    /* `__reset_stop_ring`. */
-    if ((at = igpu_lrc_find(state, in->base, R_MI_MODE)) < 0) {
+    /* `__reset_stop_ring`. Gen12's own layout leaves the register out. */
+    if ((at = igpu_lrc_find(state, in->base, R_MI_MODE)) >= 0) {
+        state[at] = MASKED_DISABLE(STOP_RING);
+    } else if ((state[1] & MI_LRI_CS_MMIO) == 0) {
         return false;
     }
-    state[at] = MASKED_DISABLE(STOP_RING);
 
     /* `lrc_update_regs`: the ring. RING_CTL_SIZE is (pages - 1) << 12. */
     if ((at = igpu_lrc_find(state, in->base, R_RING_START)) < 0) {
@@ -287,6 +315,50 @@ void igpu_elsp_words(uint64_t element0, uint64_t element1, uint32_t out[4])
     out[1] = (uint32_t)element1;
     out[2] = (uint32_t)(element0 >> 32);
     out[3] = (uint32_t)element0;
+}
+
+uint64_t igpu_lrc12_descriptor(uint32_t lrca, uint32_t id, uint32_t engine_class, bool force)
+{
+    uint32_t low = (uint32_t)igpu_lrc_descriptor(lrca, 0) | (force ? 1u << 2 : 0);
+
+    return (uint64_t)(engine_class << 29 | (id & 0x7ffu) << 5) << 32 | low;
+}
+
+unsigned igpu_csb12_read(volatile uint32_t *status_page, unsigned *read, bool *idle)
+{
+    unsigned head = *read, tail = status_page[IGPU_CSB12_WRITE_AT] & 0xfu, n = 0;
+
+    if (tail >= IGPU_CSB12_ENTRIES) {
+        return 0;
+    }
+
+    while (head != tail) {
+        unsigned next = (head + 1u) % IGPU_CSB12_ENTRIES;
+        volatile uint32_t *entry = &status_page[IGPU_CSB_AT + 2u * next];
+        uint32_t low = entry[0], high = entry[1];
+
+        if (low == ~0u || high == ~0u) {
+            break;
+        }
+        entry[0] = entry[1] = ~0u;
+
+        /* From nothing, or to a queue just loaded, is a start; any other
+         * says the context that ran is done. */
+        *idle = (high >> 15 & 0x7ffu) != IGPU_CSB12_ID_IDLE && (low & 1u) == 0
+             && (low >> 15 & 0x7ffu) == IGPU_CSB12_ID_IDLE;
+        head = next;
+        n++;
+    }
+
+    *read = head;
+    return n;
+}
+
+uint32_t igpu_pat12(unsigned index)
+{
+    static const uint8_t kind[8] = { 3, 1, 2, 0, 3, 3, 3, 3 };   /* tgl_setup_private_ppat */
+
+    return kind[index & 7u];
 }
 
 unsigned igpu_csb_read(const volatile uint32_t *status_page, unsigned *read,
@@ -450,5 +522,5 @@ bool igpu_ppgtt_lookup(const struct igpu_ppgtt *pt, uint64_t gpu, uint64_t *phys
 void igpu_lrc_again(volatile uint32_t *state, unsigned tail_at, unsigned control_at, uint32_t tail)
 {
     state[tail_at] = tail;
-    state[control_at] = igpu_lrc_restore_control();
+    state[control_at] = (state[1] & MI_LRI_CS_MMIO) != 0 ? RESTORE12 : igpu_lrc_restore_control();
 }

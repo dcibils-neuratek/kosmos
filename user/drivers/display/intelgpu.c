@@ -862,12 +862,65 @@ static void wreg(uint32_t offset, uint32_t value)
  * the GPU's work, on the M700. */
 #define IGPU_RING_IMR            0xa8u
 
-/* Once, the first time an engine starts - the GT awake, as writes to it
- * need. What is pending is cleared first, twice as Linux does, since IIR
- * can hold two events. */
+static bool gen12;                          /* Tiger Lake: its copy engine alone, a different way */
+
+/*
+ * **Gen12's interrupts** (`gen11_gt_irq_reset` and `_postinstall`): a tree
+ * with its master at 190010h. The copy engine is bit 15 of the first bank,
+ * and a bank's bit is cleared only after its source is chosen and read.
+ */
+#define G12_MASTER            0x190010u
+#define G12_MASTER_ENABLE     (1u << 31)
+#define G12_BANK0             0x190018u
+#define G12_RENDER_COPY_ON    0x190030u
+#define G12_IDENTITY0         0x190060u
+#define G12_SELECT0           0x190070u
+#define G12_COPY_MASK         0x1900a0u
+#define G12_VALID             (1u << 31)
+
+static void irq_arm12(void)
+{
+    static const uint32_t off[] = { 0x190030u, 0x190034u, 0x190038u, 0x19003cu, 0x190040u };
+    static const uint32_t mask[] = { 0x190090u, 0x1900a0u, 0x1900a8u, 0x1900acu, 0x1900d0u,
+                                     0x1900e8u, 0x1900ecu, 0x1900f0u };
+    const uint32_t wanted = IGPU_GT_USER | IGPU_GT_CONTEXT_SWITCH;
+    unsigned i;
+
+    wreg(G12_MASTER, 0);
+    for (i = 0; i < sizeof(off) / sizeof(off[0]); i++) wreg(off[i], 0);
+    for (i = 0; i < sizeof(mask) / sizeof(mask[0]); i++) wreg(mask[i], ~0u);
+    wreg(G12_RENDER_COPY_ON, wanted << 16 | wanted);    /* the render engine, then the copy engine */
+    wreg(G12_COPY_MASK, ~(wanted << 16));
+    wreg(G12_MASTER, G12_MASTER_ENABLE);
+    (void)reg(G.regs, G12_MASTER);
+    irq_armed = true;
+}
+
+/* False when the interrupt was not the engines'. */
+static bool irq_service12(void)
+{
+    uint32_t master = reg(G.regs, G12_MASTER), bank;
+    unsigned bit, i;
+
+    if ((master & 1u) == 0) return false;
+
+    bank = reg(G.regs, G12_BANK0);
+    for (bit = 0; bit < 32u; bit++) {
+        if ((bank & 1u << bit) == 0) continue;
+        wreg(G12_SELECT0, 1u << bit);
+        for (i = 0; i < 1000u && (reg(G.regs, G12_IDENTITY0) & G12_VALID) == 0; i++) {
+        }
+        wreg(G12_IDENTITY0, G12_VALID);
+    }
+    wreg(G12_BANK0, bank);
+    return true;
+}
+
 static void irq_say(const char *what)
 {
     struct say_line line;
+
+    if (gen12) return;                      /* the registers below are Gen9's */
 
     say_begin(&line);
     say_text(&line, what);
@@ -891,9 +944,16 @@ static void irq_say(const char *what)
     say_send(mocs_console, &line);
 }
 
+/* Once, the first time an engine starts - the GT awake, as writes to it
+ * need. What is pending is cleared first, twice as Linux does, since IIR
+ * can hold two events. */
 static void irq_arm(void)
 {
     if (irq_armed || gpu_irq < 0) {
+        return;
+    }
+    if (gen12) {
+        irq_arm12();
         return;
     }
     wreg(IGPU_GT_IIR0, 0xffffffffu);
@@ -916,11 +976,23 @@ static void irq_arm(void)
 static void irq_service(void)
 {
     static unsigned long stray;
+    const uint32_t control = gen12 ? G12_MASTER : IGPU_MASTER_IRQ;
     uint32_t master;
 
-    wreg(IGPU_MASTER_IRQ, 0);
-    master = reg(G.regs, IGPU_MASTER_IRQ);
-    if ((master & IGPU_MASTER_GT0) != 0) {
+    wreg(control, 0);
+    master = reg(G.regs, control);
+    if (gen12) {
+        if (irq_service12()) {
+            if (irq_count == 0) {
+                say(mocs_console, "intelgpu: the first interrupt from the copy engine");
+            }
+        } else if (++stray >= 1000u) {
+            irq_armed = false;
+            (void)kosmos_irq_ack(gpu_irq);
+            say(mocs_console, "intelgpu: a thousand interrupts not the engines' - closed, and fences polled");
+            return;
+        }
+    } else if ((master & IGPU_MASTER_GT0) != 0) {
         uint32_t iir = reg(G.regs, IGPU_GT_IIR0);
 
         if (iir != 0) {
@@ -956,7 +1028,7 @@ static void irq_service(void)
         say_send(mocs_console, &line);
         return;
     }
-    wreg(IGPU_MASTER_IRQ, IGPU_MASTER_IRQ_CONTROL);
+    wreg(control, IGPU_MASTER_IRQ_CONTROL);     /* bit 31 on both */
     irq_count++;
     (void)kosmos_irq_ack(gpu_irq);
 }
@@ -1539,6 +1611,8 @@ struct engine {
     uint32_t          image_gtt;
     unsigned          csb_read;
     bool              active;           /* submitted, and its going idle not yet seen */
+    bool              fresh;            /* Gen12: the first submission since a reset */
+    bool              typed;            /* Gen12: the copies' memory type set in the image */
     uint32_t          sent;             /* the ring's tail as last submitted, in dwords */
     bool              open;             /* a request begun: commands emitted since submit */
     uint32_t          gtt_seen;         /* the mirror's generation its TLB last saw */
@@ -1625,9 +1699,13 @@ static void eng_write(const struct engine *e, uint32_t offset, uint32_t value)
 
 /* `enable_execlists` and `reset_csb_pointers`, for an engine started and
  * for one just reset. */
+static bool el_enable12(struct engine *e);
+
 static bool el_enable(struct engine *e)
 {
     unsigned i;
+
+    if (gen12) return el_enable12(e);
 
     /* Skylake's GT and engine workarounds (`intelgpu_wa.h`): at every
      * enable, since a reset clears the engine's own. */
@@ -1670,12 +1748,61 @@ static bool el_enable(struct engine *e)
     return (eng(e, IGPU_RING_MODE) & IGPU_GFX_RUN_LIST_ENABLE) != 0;
 }
 
+/* What `intel_workarounds.c`, `intel_mocs.c` and `intel_gtt.c` program for
+ * Tiger Lake's copy engine. */
+#define G12_MOCS(i)       (0x4000u + 4u * (i))
+#define G12_PAT(i)        (0x4800u + 4u * (i))
+#define G12_MOCS_UC       3u
+#define G12_CMD_CCTL      0xc4u
+#define G12_BLIT_CCTL     0x204u
+#define RING_EIR          0xb0u
+#define RING_EMR          0xb4u
+#define G12_CSB_LAST      (IGPU_CSB12_ENTRIES - 1u)
+
+static bool el_enable12(struct engine *e)
+{
+    unsigned i;
+
+    for (i = 0; i < 8u; i++) wreg(G12_PAT(i), igpu_pat12(i));
+    wreg(G12_MOCS(G12_MOCS_UC), 0x05u);
+    eng_write(e, G12_CMD_CCTL, 0x3fff0306u);
+
+    eng_write(e, IGPU_RING_HWSTAM, ~0u);
+    eng_write(e, IGPU_RING_MI_MODE, IGPU_STOP_RING << 16);
+    eng_write(e, IGPU_RING_HWS_PGA, e->status_gtt);
+    (void)eng(e, IGPU_RING_HWS_PGA);
+    eng_write(e, RING_EMR, ~0u);
+    eng_write(e, RING_EIR, ~0u);
+    eng_write(e, RING_EMR, ~1u);
+
+    for (i = 0; i < 2u * IGPU_CSB12_ENTRIES; i++) e->status[IGPU_CSB_AT + i] = ~0u;
+    e->status[IGPU_CSB12_WRITE_AT] = G12_CSB_LAST;
+    eng_write(e, IGPU_RING_CONTEXT_STATUS_PTR, 0xffffu << 16 | G12_CSB_LAST << 8 | G12_CSB_LAST);
+    (void)eng(e, IGPU_RING_CONTEXT_STATUS_PTR);
+
+    /* The queue switched on after the pointer is set: the other way round,
+     * the entries in memory come one place later than the pointer says. */
+    eng_write(e, IGPU_RING_MODE, IGPU_GFX_NO_LEGACY << 16 | IGPU_GFX_NO_LEGACY);
+    for (i = 0; i < 16u; i++) eng_write(e, IGPU_RING_SQ + 4u * i, 0);
+    e->csb_read = G12_CSB_LAST;
+    e->active = false;
+    e->watch_since = 0;
+    e->gtt_seen = AP.generation - 1u;
+    e->fresh = true;
+    e->typed = false;
+
+    return (eng(e, IGPU_RING_MODE) & IGPU_GFX_NO_LEGACY) != 0;
+}
+
+static bool engine_out_of_reset(struct engine *e, bool *stopped, bool *ready);
+
 static uint32_t engine_start(struct engine *e)
 {
     if (e->ready) {
         return GPU_OK;
     }
-    if (!igpu_engines_known(G.dev.line)) {
+    gen12 = igpu_gen12(G.dev.line);
+    if (!igpu_engines_known(G.dev.line) && !(gen12 && !e->render)) {
         static bool said;
 
         if (!said) {
@@ -1716,11 +1843,22 @@ static uint32_t engine_start(struct engine *e)
     e->sent = 0;
     e->open = false;
 
+    /* Gen12's queue is chosen only out of a reset (PRM vol 2c, RING_MODE). */
+    if (gen12) {
+        bool stopped, ready;
+
+        if (!engine_out_of_reset(e, &stopped, &ready)) {
+            return GPU_ERR_NO_RING;
+        }
+    }
+
     if (!el_enable(e)) {
         return GPU_ERR_NO_RING;
     }
 
-    golden_capture(e);
+    if (!gen12) {
+        golden_capture(e);
+    }
 
     /*
      * **The engine's clock's rate, measured** rather than worked out from
@@ -1794,7 +1932,8 @@ static bool image_ready(struct engine *e, volatile uint32_t *image, bool *ran, i
         if (!igpu_lrc_patch(state, in, true)) {
             return false;
         }
-    } else if (!igpu_lrc_fill(state, e->render ? IGPU_LRC_RENDER : IGPU_LRC_OTHER, in)) {
+    } else if (!igpu_lrc_fill(state, e->render ? IGPU_LRC_RENDER
+                                     : gen12 ? IGPU_LRC_GEN12_OTHER : IGPU_LRC_OTHER, in)) {
         return false;
     }
 
@@ -1828,10 +1967,21 @@ static void el_submit(struct engine *e, uint32_t image_gtt, uint32_t id)
 #endif
 
     (void)forcewake(true);
-    igpu_elsp_words(igpu_lrc_descriptor(image_gtt, id), 0, words);
 
-    for (i = 0; i < 4u; i++) {
-        eng_write(e, IGPU_RING_ELSP, words[i]);
+    if (gen12) {
+        uint64_t d = igpu_lrc12_descriptor(image_gtt, id, IGPU_CLASS_COPY, e->fresh);
+        eng_write(e, IGPU_RING_SQ + 8u, 0);
+        eng_write(e, IGPU_RING_SQ + 12u, 0);
+        eng_write(e, IGPU_RING_SQ, (uint32_t)d);
+        eng_write(e, IGPU_RING_SQ + 4u, (uint32_t)(d >> 32));
+        eng_write(e, IGPU_RING_SQ_CONTROL, IGPU_SQ_LOAD);
+        e->fresh = false;
+    } else {
+        igpu_elsp_words(igpu_lrc_descriptor(image_gtt, id), 0, words);
+
+        for (i = 0; i < 4u; i++) {
+            eng_write(e, IGPU_RING_ELSP, words[i]);
+        }
     }
 
     e->active = true;
@@ -2044,6 +2194,7 @@ static uint32_t hw_next(struct engine *e, bool peek)
 #define GDRST               0x0941cu        /* GEN6_GDRST: not in a power well */
 #define GDRST_RENDER        (1u << 1)
 #define GDRST_BLT           (1u << 3)
+#define GDRST_BLT12         (1u << 2)       /* and bit 3 is another unit's there */
 #define RING_RESET_CTL      0xd0u
 #define RESET_CTL_REQUEST   (1u << 0)
 #define RESET_CTL_READY     (1u << 1)
@@ -2063,41 +2214,23 @@ static uint32_t hw_next(struct engine *e, bool peek)
 static long mocs_console;                   /* where the driver says things; set at start */
 static bool rs_done;                        /* the render engine's starting state run */
 
-static void engine_reset(struct engine *e)
+/* The ring stopped and the engine reset. Whether it stopped, was ready, and
+ * (the answer) came out of reset. */
+static bool engine_out_of_reset(struct engine *e, bool *stopped, bool *ready)
 {
-    struct say_line line;
-    uint32_t ack, request = 0, mask = 0, want = 0, domain = e->render ? GDRST_RENDER : GDRST_BLT;
-    struct igpu_ctx *program = e->running != 0 ? &CTXS.list[e->running - 1u] : NULL;
-    struct hwctx *ph = program != NULL ? program->hw : NULL;
-    uint64_t lost = program != NULL ? ph->given - igpu_ctx_reached(program)
-                                    : (uint64_t)(e->issued - e->status[FENCE_AT]);
-    bool stopped, ready = true, cleared = true;
+    uint32_t ack, request = 0, mask = 0, want = 0;
+    uint32_t domain = e->render ? GDRST_RENDER : gen12 ? GDRST_BLT12 : GDRST_BLT;
+    bool cleared = true;
     unsigned i, k;
 
-    (void)forcewake(true);
-
-    uint64_t acthd = (uint64_t)eng(e, RING_ACTHD_UDW) << 32 | eng(e, IGPU_RING_ACTHD);
-    uint64_t bbaddr = (uint64_t)eng(e, RING_BBADDR_UDW) << 32 | eng(e, RING_BBADDR);
-    uint32_t ipehr = eng(e, RING_IPEHR), ipeir = eng(e, RING_IPEIR);
-    uint32_t instdone = eng(e, RING_INSTDONE), head = eng(e, IGPU_RING_HEAD);
-    /* A page fault the GT recorded (i915's `gen8_check_faults`): RING_FAULT
-     * valid in bit 0, its type in 2:1, the source in 10:3, the GGTT in 11;
-     * the address in FAULT_TLB_DATA0's pages and DATA1's bits 47:44. A
-     * fault on Gen9 is not recovered from: the engine waits for the page. */
-    uint32_t fault = reg(G.regs, 0x4094u);
-    /* The units RING_INSTDONE does not cover (i915's error capture): the
-     * slice's (SC_INSTDONE), the samplers' and the EU rows', each bit 1 for
-     * a unit done; and the L3's split, URB included (L3CNTLREG), which a
-     * program's batch sets. */
-    uint32_t sc_done = reg(G.regs, 0x7100u), sampler_done = reg(G.regs, 0xe160u);
-    uint32_t row_done = reg(G.regs, 0xe164u), l3 = reg(G.regs, 0x7034u);
-    uint64_t fault_at = ((uint64_t)(reg(G.regs, 0x4b14u) & 0xfu) << 44)
-                      | ((uint64_t)reg(G.regs, 0x4b10u) << 12);
-
     eng_write(e, IGPU_RING_MI_MODE, IGPU_STOP_RING << 16 | IGPU_STOP_RING);
+    if (gen12) {                            /* Wa_22011802037: no fetching ahead */
+        eng_write(e, IGPU_RING_MODE, 1u << 26 | 1u << 10);
+    }
     for (i = 0; i < 20000 && (eng(e, IGPU_RING_MI_MODE) & RING_MODE_IDLE) == 0; i++) {
     }
-    stopped = (eng(e, IGPU_RING_MI_MODE) & RING_MODE_IDLE) != 0;
+    *stopped = (eng(e, IGPU_RING_MI_MODE) & RING_MODE_IDLE) != 0;
+    *ready = true;
 
     ack = eng(e, RING_RESET_CTL);
     if ((ack & RESET_CTL_CAT_ERROR) != 0) {
@@ -2112,7 +2245,7 @@ static void engine_reset(struct engine *e)
         eng_write(e, RING_RESET_CTL, request << 16 | request);
         for (i = 0; i < 20000 && (eng(e, RING_RESET_CTL) & mask) != want; i++) {
         }
-        ready = (eng(e, RING_RESET_CTL) & mask) == want;
+        *ready = (eng(e, RING_RESET_CTL) & mask) == want;
     }
 
     for (k = 0; k < 2u; k++) {
@@ -2126,6 +2259,39 @@ static void engine_reset(struct engine *e)
     }
 
     eng_write(e, RING_RESET_CTL, RESET_CTL_REQUEST << 16);
+    return cleared;
+}
+
+static void engine_reset(struct engine *e)
+{
+    struct say_line line;
+    struct igpu_ctx *program = e->running != 0 ? &CTXS.list[e->running - 1u] : NULL;
+    struct hwctx *ph = program != NULL ? program->hw : NULL;
+    uint64_t lost = program != NULL ? ph->given - igpu_ctx_reached(program)
+                                    : (uint64_t)(e->issued - e->status[FENCE_AT]);
+    bool stopped, ready, cleared;
+
+    (void)forcewake(true);
+
+    uint64_t acthd = (uint64_t)eng(e, RING_ACTHD_UDW) << 32 | eng(e, IGPU_RING_ACTHD);
+    uint64_t bbaddr = (uint64_t)eng(e, RING_BBADDR_UDW) << 32 | eng(e, RING_BBADDR);
+    uint32_t ipehr = eng(e, RING_IPEHR), ipeir = eng(e, RING_IPEIR);
+    uint32_t instdone = eng(e, RING_INSTDONE), head = eng(e, IGPU_RING_HEAD);
+    /* A page fault the GT recorded (i915's `gen8_check_faults`): RING_FAULT
+     * valid in bit 0, its type in 2:1, the source in 10:3, the GGTT in 11;
+     * the address in FAULT_TLB_DATA0's pages and DATA1's bits 47:44. A
+     * fault on Gen9 is not recovered from: the engine waits for the page. */
+    uint32_t fault = reg(G.regs, gen12 ? 0xcec4u : 0x4094u);
+    /* The units RING_INSTDONE does not cover (i915's error capture): the
+     * slice's (SC_INSTDONE), the samplers' and the EU rows', each bit 1 for
+     * a unit done; and the L3's split, URB included (L3CNTLREG), which a
+     * program's batch sets. */
+    uint32_t sc_done = reg(G.regs, 0x7100u), sampler_done = reg(G.regs, 0xe160u);
+    uint32_t row_done = reg(G.regs, 0xe164u), l3 = reg(G.regs, 0x7034u);
+    uint64_t fault_at = ((uint64_t)(reg(G.regs, gen12 ? 0xcebcu : 0x4b14u) & 0xfu) << 44)
+                      | ((uint64_t)reg(G.regs, gen12 ? 0xceb8u : 0x4b10u) << 12);
+
+    cleared = engine_out_of_reset(e, &stopped, &ready);
 
     /*
      * The work of the context that hung is dropped and its timeline written
@@ -2223,7 +2389,7 @@ static void engine_reset(struct engine *e)
     say_hex(&line, l3, 8);
     say_send(mocs_console, &line);
     if ((fault & 1u) != 0) {
-        wreg(0x4094u, fault & ~1u);             /* cleared, as i915 does */
+        wreg(gen12 ? 0xcec4u : 0x4094u, fault & ~1u);             /* cleared, as i915 does */
     }
 }
 
@@ -2275,11 +2441,19 @@ static void el_poll(struct engine *e)
         return;
     }
 
-    n = igpu_csb_read(e->status, &e->csb_read, ev);
+    if (gen12) {
+        bool idle = false;
 
-    for (i = 0; i < n; i++) {
-        if ((ev[i].status & IGPU_CSB_ACTIVE_IDLE) != 0) {
+        if (igpu_csb12_read(e->status, &e->csb_read, &idle) != 0 && idle) {
             e->active = false;
+        }
+    } else {
+        n = igpu_csb_read(e->status, &e->csb_read, ev);
+
+        for (i = 0; i < n; i++) {
+            if ((ev[i].status & IGPU_CSB_ACTIVE_IDLE) != 0) {
+                e->active = false;
+            }
         }
     }
 
@@ -2411,6 +2585,15 @@ static void emit(struct engine *e, const uint32_t *dw, uint32_t n)
 {
     if (!e->open) {
         e->open = true;
+
+        /* A new image restores nothing, so the first request sets the
+         * copies' memory type: uncached, as the global MOCS table's third. */
+        if (gen12 && !e->typed) {
+            const uint32_t cctl[4] = { 0x22u << 23 | 1u, IGPU_BLT_BASE + G12_BLIT_CCTL, 0x0606u,
+                                       IGPU_MI_NOOP };
+            ring_put(e, cctl, 4);
+            e->typed = true;
+        }
 
         if (e->gtt_seen != AP.generation) {
             e->gtt_seen = AP.generation;
@@ -3489,10 +3672,18 @@ static bool run_surface(volatile uint32_t *ss, const struct buffer *b, uint32_t 
  */
 static bool rps_asked;
 
+/* The clock the GT runs at, in 50/3 MHz. */
+static uint32_t gt_ratio(void)
+{
+    return gen12 ? reg(G.regs, 0x1381b4u) >> 11 & 0x1ffu : reg(G.regs, IGPU_RPSTAT1) >> 23 & 0x1ffu;
+}
+
 static void rps_up(long console)
 {
     struct say_line line;
-    uint32_t rp0 = reg(G.regs, IGPU_RP_STATE_CAP) & 0xffu;
+    /* Gen12 only copies, and on the T14 half its speed copies a frame in
+     * time for no more power than the processor takes to. */
+    uint32_t rp0 = gen12 ? 650u / 50u : reg(G.regs, IGPU_RP_STATE_CAP) & 0xffu;
     unsigned i;
 
     if (rps_asked || rp0 == 0) {
@@ -3503,7 +3694,7 @@ static void rps_up(long console)
     wreg(IGPU_RPNSWREQ, (rp0 * 3u) << 23);
 
     for (i = 0; i < 20; i++) {
-        if (((reg(G.regs, IGPU_RPSTAT1) >> 23) & 0x1ffu) == rp0 * 3u) {
+        if (gt_ratio() == rp0 * 3u) {
             break;
         }
 
@@ -3514,7 +3705,7 @@ static void rps_up(long console)
     say_text(&line, "intelgpu: the GT asked for ");
     say_dec(&line, rp0 * 50u);
     say_text(&line, " MHz, and running at ");
-    say_dec(&line, ((reg(G.regs, IGPU_RPSTAT1) >> 23) & 0x1ffu) * 50u / 3u);
+    say_dec(&line, gt_ratio() * 50u / 3u);
     say_text(&line, " MHz");
     say_send(console, &line);
 }

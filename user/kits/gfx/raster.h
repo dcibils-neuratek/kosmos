@@ -16,6 +16,7 @@
 #define KOSMOS_GFX_RASTER_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -58,5 +59,39 @@ void raster_edge(struct raster *r, float x0, float y0, float x1, float y1);
  */
 void raster_paint(struct raster *r, uint32_t *pixels, unsigned pitch,
                   uint32_t rgb, bool vectors);
+
+/*
+ * How a shape is painted when it is more than one opaque colour.
+ *
+ * `colours`, when it is not NULL, writes the straight 0xAARRGGBB colours of
+ * `n` pixels starting at (x, y) of the picture, and `rgb` is not used.
+ * `clip`, when it is not NULL, holds one byte a pixel of the picture: how
+ * much of the shape shows there, 0 to 255.
+ */
+struct raster_ink {
+    uint32_t       rgb;         /* 0xRRGGBB */
+    float          alpha;       /* 0 to 1, multiplies the coverage */
+    bool           even_odd;    /* the fill rule; nonzero when false */
+    const uint8_t *clip;
+    unsigned       clip_pitch;  /* bytes a row of `clip` */
+    void         (*colours)(const void *ud, int x, int y, int n,
+                            uint32_t *argb);
+    const void    *ud;
+};
+
+/*
+ * `raster_paint` with an ink. An opaque colour with the nonzero rule and no
+ * clip gives the same pixels as `raster_paint`, to the bit.
+ */
+void raster_paint_ink(struct raster *r, uint32_t *pixels, unsigned pitch,
+                      const struct raster_ink *ink);
+
+/*
+ * The edges so far added to a mask of one byte a pixel: each byte becomes
+ * the union of what it was and the shape's coverage. The accumulator is
+ * emptied.
+ */
+void raster_cover(struct raster *r, uint8_t *mask, unsigned pitch,
+                  bool even_odd);
 
 #endif /* KOSMOS_GFX_RASTER_H */

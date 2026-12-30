@@ -10,6 +10,10 @@
 #include "expat.h"
 #include "xml.h"
 
+#ifndef __APPLE__
+#include "kosmos.h"
+#endif
+
 /* What expat puts between a namespace's URI and the local name. A URI
  * cannot hold a control character, so it cannot be mistaken for one. */
 #define SEP '\x1f'
@@ -220,6 +224,27 @@ static void XMLCALL on_close(void *ud, const XML_Char *name)
     }
 }
 
+/*
+ * Seeds the parser's hash tables, so that a document cannot be written to
+ * fill one slot of them. On a machine with no source of randomness the seed
+ * is made from the counter: left alone, expat would end the program there.
+ */
+static void salt(XML_Parser parser)
+{
+#ifndef __APPLE__
+    uint64_t seed[2] = { 0, 0 };
+
+    if (kosmos_entropy(seed, sizeof seed) != (long)sizeof seed) {
+        seed[0] = kosmos_ticks() * 0x9e3779b97f4a7c15ull;
+        seed[1] = (seed[0] ^ (uintptr_t)parser) * 0xbf58476d1ce4e5b9ull;
+    }
+
+    (void)XML_SetHashSalt16Bytes(parser, (const uint8_t *)seed);
+#else
+    (void)parser;
+#endif
+}
+
 int xml_kit_parse(const char *bytes, size_t len,
                   const struct xml_kit_ns *ns, size_t nns,
                   const struct xml_kit_handler *h, struct xml_kit_error *err)
@@ -248,6 +273,7 @@ int xml_kit_parse(const char *bytes, size_t len,
         return XML_KIT_MEMORY;
     }
 
+    salt(ps.parser);
     XML_SetUserData(ps.parser, &ps);
     XML_SetElementHandler(ps.parser, on_open, on_close);
     XML_SetCharacterDataHandler(ps.parser, on_text);

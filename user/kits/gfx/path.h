@@ -50,4 +50,39 @@ void gfx_path_stroke(struct gfx_path *p, const float *xy, size_t n,
 void gfx_path_paint(struct gfx_path *p, uint32_t *pixels, unsigned pitch,
                     uint32_t rgb);
 
+/*
+ * A mask over a box of pixels: `w` bytes a row, how much of each pixel shows,
+ * 0 to 255. It is given edges by `gfx_path_cover` and used as an ink's clip.
+ */
+struct gfx_mask {
+    uint8_t *cover;
+    long x0, y0, w, h;
+};
+
+struct gfx_gradient;
+
+/*
+ * What a path is painted with. `gradient`, when it is not NULL, gives the
+ * colours and `argb` is not used. `alpha` multiplies the ink's own alpha.
+ * `clip`, when it is not NULL, must hold the whole of the path's box.
+ */
+struct gfx_ink {
+    uint32_t argb;                          /* straight 0xAARRGGBB */
+    const struct gfx_gradient *gradient;
+    float alpha;                            /* 0 to 1 */
+    bool even_odd;                          /* nonzero when false */
+    const struct gfx_mask *clip;
+};
+
+/* The path painted with an ink over `pixels`, as `gfx_path_paint` does. */
+void gfx_path_paint_ink(struct gfx_path *p, uint32_t *pixels, unsigned pitch,
+                        const struct gfx_ink *ink);
+
+/* The path added to a mask that holds the whole of its box, and the path
+ * left empty. */
+void gfx_path_cover(struct gfx_path *p, struct gfx_mask *mask, bool even_odd);
+
+/* `mask` held to what `by`, which must hold the whole of its box, shows. */
+void gfx_mask_multiply(struct gfx_mask *mask, const struct gfx_mask *by);
+
 #endif

@@ -359,6 +359,57 @@ static void page_tables(void)
     CHECK(igpu_ppgtt_lookup(&pt, gpus[6], &phys, &pat), "its neighbour went with it");
 }
 
+/* Tiger Lake's image, descriptor and status buffer, against the dwords the
+ * reference gives for the copy engine at 22000h. */
+static void gen12(void)
+{
+    static uint32_t state[1024], page[1024];
+    struct igpu_lrc_init in = {
+        .base = 0x22000u, .ring_ggtt = 0x00abc000u, .ring_pages = 4, .head = 0x40, .tail = 0x80,
+        .pml4 = 0x0000000123456000ull,
+    };
+    static const struct { unsigned at; uint32_t is; } want[] = {
+        { 0x00, 0 }, { 0x01, 0x11081019u }, { 0x02, 0x22244u }, { 0x03, 0x00090009u }, { 0x04, 0x22034u },
+        { 0x05, 0x40u }, { 0x06, 0x22030u }, { 0x07, 0x80u }, { 0x08, 0x22038u }, { 0x09, 0x00abc000u },
+        { 0x0a, 0x2203cu }, { 0x0b, 0x3001u }, { 0x0c, 0x22168u }, { 0x0e, 0x22140u }, { 0x10, 0x22110u },
+        { 0x12, 0x221c0u }, { 0x14, 0x221c4u }, { 0x16, 0x221c8u }, { 0x18, 0x22180u }, { 0x1a, 0x222b4u },
+        { 0x1c, 0 }, { 0x20, 0 }, { 0x21, 0x11081011u }, { 0x22, 0x223a8u }, { 0x24, 0x2228cu },
+        { 0x30, 0x22274u }, { 0x31, 1u }, { 0x32, 0x22270u }, { 0x33, 0x23456000u }, { 0x34, 0x05000001u },
+    };
+    unsigned i, read = 11;
+    bool idle = false;
+    uint64_t d;
+
+    CHECK(igpu_lrc_fill(state, IGPU_LRC_GEN12_OTHER, &in), "gen12: not laid out");
+    for (i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
+        CHECK(state[want[i].at] == want[i].is, "gen12: dword %#x is %#x, not %#x", want[i].at,
+              state[want[i].at], want[i].is);
+    }
+    igpu_lrc_again(state, 0x07, 0x03, 0xc0u);
+    CHECK(state[0x07] == 0xc0u && state[0x03] == 0x00090008u, "gen12: run again with %#x", state[0x03]);
+
+    d = igpu_lrc12_descriptor(0x00123000u, 2, IGPU_CLASS_COPY, true);
+    CHECK((uint32_t)d == 0x0012311du && (uint32_t)(d >> 32) == 0x60000040u, "gen12: descriptor %#llx",
+          (unsigned long long)d);
+    CHECK((uint32_t)igpu_lrc12_descriptor(0x00123000u, 2, IGPU_CLASS_COPY, false) == 0x00123119u,
+          "gen12: a descriptor not forced");
+
+    for (i = 0; i < 24; i++) page[IGPU_CSB_AT + i] = ~0u;
+    page[IGPU_CSB12_WRITE_AT] = 11;
+    CHECK(igpu_csb12_read(page, &read, &idle) == 0 && !idle, "gen12: an empty buffer read");
+    page[IGPU_CSB12_WRITE_AT] = 0;
+    CHECK(igpu_csb12_read(page, &read, &idle) == 0 && read == 11, "gen12: an entry not there yet read");
+    page[IGPU_CSB_AT] = 2u << 15 | 1u;                    /* from nothing to context 2 */
+    page[IGPU_CSB_AT + 1] = 0x7ffu << 15;
+    CHECK(igpu_csb12_read(page, &read, &idle) == 1 && read == 0 && !idle, "gen12: a start read as idle");
+    page[IGPU_CSB_AT + 2] = 0x7ffu << 15;                 /* context 2 done, nothing next */
+    page[IGPU_CSB_AT + 3] = 2u << 15;
+    page[IGPU_CSB12_WRITE_AT] = 1;
+    CHECK(igpu_csb12_read(page, &read, &idle) == 1 && idle && page[IGPU_CSB_AT + 2] == ~0u,
+          "gen12: done not read as idle");
+    CHECK(igpu_pat12(0) == 3 && igpu_pat12(1) == 1 && igpu_pat12(3) == 0, "gen12: the PAT");
+}
+
 int main(void)
 {
     image(IGPU_LRC_RENDER, 0x2000u, "render");
@@ -367,13 +418,14 @@ int main(void)
     descriptors();
     status_buffer();
     page_tables();
+    gen12();
 
     if (failures) {
-        printf("FAIL: %d of %d checks on Gen9's context images and page tables\n", failures, checks);
+        printf("FAIL: %d of %d checks on the context images and page tables\n", failures, checks);
         return 1;
     }
 
-    printf("PASS: %d checks on Gen9's context images and page tables - three engines' images at"
+    printf("PASS: %d checks on the context images and page tables - three engines' images at"
            " i915's indices, descriptors, the status buffer, 2000 pages walked\n", checks);
     return 0;
 }

@@ -6865,6 +6865,9 @@ static bool test_a_jpeg_decodes(void)                  { return luatest_role(47)
  */
 static bool test_a_palette_png_decodes(void)           { return luatest_role(49); }
 
+/* An SVG file is read from Lua and drawn at two sizes, and one cut short is refused. */
+static bool test_an_svg_draws(void)                    { return luatest_role(60); }
+
 /*
  * Faces asked for by size are given back, and there are more than eight
  * now: sixteen load, each in a slot of its own, and after
@@ -12427,6 +12430,7 @@ static const struct test tests[] = {
     { "licence: the image carries LICENSE",     test_licence_is_carried },
     { "jpeg: four quadrants, and not a PNG",   test_a_jpeg_decodes },
     { "png: a palette, its alpha, and no palette", test_a_palette_png_decodes },
+    { "svg: drawn at two sizes, cut short refused", test_an_svg_draws },
     { "gfx: faces by size are given back",     test_sized_faces_given_back },
     { "gfx: a knob's arc and a thick line",    test_gfx_arc_and_line },
     { "ipc: an endpoint ends with its process",  test_endpoint_ends_with_its_process },

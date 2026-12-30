@@ -989,6 +989,7 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
     long x0, y0, x1, y1;
     bool starred = false, shaped = false;
     struct rim_shape shape;
+    struct surface part;
 
     if ((w->flags & SC_HIDDEN) || w->x >= r->x + r->w || w->x + w->w <= r->x
         || w->y >= r->y + r->h || w->y + w->h <= r->y) {
@@ -1131,24 +1132,34 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
                    sc->rim_front != 0 ? sc->rim_front : 0xffffffffu, x0, y0, x1, y1);
     }
 
+    /* The grip and the three lights are drawn on this part alone, whose
+     * origin is (x0, y0): past it they would go over what is finished. */
+    part = *sc->back;
+    part.pixels = row_of(sc->back, (unsigned)y0) + x0;
+    part.width = (unsigned)(x1 - x0);
+    part.height = (unsigned)(y1 - y0);
+
     /* The sizing grip, three diagonal steps over its bottom-right corner. */
     if (w->flags & SC_GRIP) {
-        long gx = w->x + w->w - sc->grip, gy = w->y + w->h - sc->grip;
+        long gx = w->x + w->w - sc->grip - x0, gy = w->y + w->h - sc->grip - y0;
         long step;
 
         for (step = 0; step <= 2; step++) {
             long o = step * 5, n = sc->grip - 3 - o;
 
             if (n > 0) {
-                fill_on(sc->back, gx + o + 2, gy + sc->grip - 3 - o, n, 1, sc->edge_light);
-                fill_on(sc->back, gx + o + 2, gy + sc->grip - 2 - o, n, 1, sc->edge_dark);
+                fill_on(&part, gx + o + 2, gy + sc->grip - 3 - o, n, 1, sc->edge_light);
+                fill_on(&part, gx + o + 2, gy + sc->grip - 2 - o, n, 1, sc->edge_dark);
             }
         }
     }
 
     /* The three, over its header. */
     if ((w->flags & SC_LIGHTS) && w->by < r->y + r->h && w->by + sc->box > r->y) {
+        struct surface *whole = sc->back;
         int slot;
+
+        sc->back = &part;
 
         for (slot = 0; slot < SC_SLOTS; slot++) {
             long x = box_left(sc, w, slot);
@@ -1159,8 +1170,10 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
                 continue;
             }
 
-            light(sc, x, w->by, slot, (w->flags & SC_LIT) || held, off, held);
+            light(sc, x - x0, w->by - y0, slot, (w->flags & SC_LIT) || held, off, held);
         }
+
+        sc->back = whole;
     }
 
     if (nkept > 0) {

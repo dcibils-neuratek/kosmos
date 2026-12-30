@@ -984,6 +984,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/gfx/rows.c \
              user/kits/gfx/raster.c \
              user/kits/gfx/path.c \
+             user/kits/gfx/gradient.c \
+             user/kits/gfx/outline.c \
              user/kits/map/pmtiles.c \
              user/kits/map/mvt.c \
              user/kits/map/mapdraw.c \
@@ -1038,6 +1040,10 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/folder/folder_kosmos.c \
              user/kits/xml/xml.c \
              user/kits/xml/xml_kosmos.c \
+             user/kits/svg/svg_values.c \
+             user/kits/svg/svg_core.c \
+             user/kits/svg/svg_draw.c \
+             user/kits/svg/svg.c \
              $(EXPAT_SRCS) \
              user/kits/series/series_core.c \
              user/kits/series/series_kosmos.c \
@@ -3101,10 +3107,33 @@ $(HOSTDIR)/test_rows_x86: tools/test_rows.c user/kits/gfx/rows.c user/kits/gfx/r
 # **gfx's paths** (`user/kits/gfx/path.c`, `docs/maps.md` M1): a polygon and
 # a wide line on the rasteriser, held to areas worked out by hand.
 $(HOSTDIR)/test_path: tools/test_path.c user/kits/gfx/path.c user/kits/gfx/path.h \
+                      user/kits/gfx/outline.c user/kits/gfx/outline.h \
+                      user/kits/gfx/gradient.c user/kits/gfx/gradient.h user/kits/gfx/matrix.h \
                       user/kits/gfx/raster.c user/kits/gfx/raster.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(RASTER_TEST_FLAGS) -o $@ tools/test_path.c user/kits/gfx/path.c \
-	        user/kits/gfx/raster.c
+	        user/kits/gfx/outline.c user/kits/gfx/gradient.c user/kits/gfx/raster.c
+
+# **The SVG Kit** (`user/kits/svg/`): each feature held to areas and colours
+# worked out by hand, the limits, files cut short and damaged, and every SVG
+# in `assets/` drawn at 16, 32, 64 and 256.
+SVG_TEST_FLAGS := -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=undefined \
+                  -fno-sanitize-recover=all -Iuser -Iuser/kits/gfx
+SVG_TEST_SRCS := user/kits/svg/svg_values.c user/kits/svg/svg_core.c \
+                 user/kits/svg/svg_draw.c user/kits/xml/xml.c \
+                 user/kits/gfx/raster.c user/kits/gfx/path.c user/kits/gfx/gradient.c \
+                 user/kits/gfx/outline.c user/kits/gfx/draw.c user/kits/gfx/rows.c \
+                 user/kits/gfx/shadow.c
+
+$(HOSTDIR)/svgkit/%.o: %.c $(wildcard user/kits/svg/*.h user/kits/gfx/*.h) user/kits/xml/xml.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(SVG_TEST_FLAGS) -I$(EXPAT)/lib -Dmalloc=kit_malloc -Dcalloc=kit_calloc \
+	        -Drealloc=kit_realloc -Dfree=kit_free -c -o $@ $<
+
+$(HOSTDIR)/test_svg: tools/test_svg.c $(patsubst %.c,$(HOSTDIR)/svgkit/%.o,$(SVG_TEST_SRCS)) \
+                     $(patsubst $(EXPAT)/lib/%.c,$(HOSTDIR)/expat/%.o,$(EXPAT_SRCS))
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(SVG_TEST_FLAGS) -o $@ $^ -lm
 
 # **Maps' made-up region** (`tools/mapcity.py`, `docs/maps.md` M2): Port
 # Alder as a PMTiles archive of vector tiles, the same bytes every time.
@@ -3125,7 +3154,7 @@ $(HOSTDIR)/test_map: tools/test_map.c $(MAP_PURE) $(wildcard user/kits/map/*.h) 
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -D_DEFAULT_SOURCE $(MINIZ_FLAGS) \
 	        -Iuser -Iuser/kits/map -Iuser/kits/compress -Iuser/kits/gfx -Iruntime/upstream/miniz -o $@ \
 	        tools/test_map.c $(MAP_PURE) user/kits/compress/gzip.c runtime/upstream/miniz/miniz.c \
-	        user/kits/gfx/path.c user/kits/gfx/raster.c
+	        user/kits/gfx/path.c user/kits/gfx/gradient.c user/kits/gfx/raster.c
 
 # **The Mail Kit's reading** (`user/kits/mail/mime.c`, `docs/mail.md` M1):
 # messages written in the test, each answer held to the byte. The charset
@@ -7318,7 +7347,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_iwxba $(HOSTDIR)/test_iwxctl $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_tlsserve $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_folderkit $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_r8169 $(HOSTDIR)/test_nvme $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_fwrules $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_freemap $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_btsmp $(HOSTDIR)/test_btle $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/fatput $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_crop $(HOSTDIR)/test_crop_x86 $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_develop $(HOSTDIR)/test_develop_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_brush $(HOSTDIR)/test_brush_x86 $(HOSTDIR)/test_brush_shift $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_icy $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_filelock $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
+host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_iwxba $(HOSTDIR)/test_iwxctl $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_tlsserve $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_keymap $(KEYMAP_KEYS) $(KEYMAP_REFS) $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_folderkit $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_r8169 $(HOSTDIR)/test_nvme $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_fwrules $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_freemap $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_btsmp $(HOSTDIR)/test_btle $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_hfsplusdecode $(HOSTDIR)/hfsls $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/fatput $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_exif $(HOSTDIR)/test_exif_x86 $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_crop $(HOSTDIR)/test_crop_x86 $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_blendmode $(HOSTDIR)/test_blendmode_x86 $(HOSTDIR)/test_resample $(HOSTDIR)/test_resample_x86 $(HOSTDIR)/test_scopes $(HOSTDIR)/test_scopes_x86 $(HOSTDIR)/test_effects $(HOSTDIR)/test_effects_x86 $(HOSTDIR)/test_grade $(HOSTDIR)/test_grade_x86 $(HOSTDIR)/test_develop $(HOSTDIR)/test_develop_x86 $(HOSTDIR)/test_canvas $(HOSTDIR)/test_canvas_x86 $(HOSTDIR)/test_canvas_nocopy $(HOSTDIR)/test_brush $(HOSTDIR)/test_brush_x86 $(HOSTDIR)/test_brush_shift $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_svg $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_icy $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_filelock $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86 $(HOSTDIR)/test_picture
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7800,6 +7829,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/test_rows_x86
 	@# gfx's paths: polygons and wide lines (docs/maps.md M1).
 	$(HOSTDIR)/test_path
+	@# The SVG Kit, over every SVG in assets/.
+	@find assets -name '*.svg' | xargs -n 4000 $(HOSTDIR)/test_svg
 	@# The Map Kit's reading: PMTiles and vector tiles (docs/maps.md M2).
 	$(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles
 	@# HTTP from C (docs/maps.md M6c).

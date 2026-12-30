@@ -55477,3 +55477,45 @@ its limit follows. `x86-tcc` took a line another program had said in the middle 
 `x86-usb-2`'s mouse waited 214 ms while a keyboard was plugged in; it passes alone, and the same check failed under load
 at 0.12.512 and 0.12.519.
 
+## 18.1429 The T14's copy engine, and the SVG Kit (0.12.521, 30 December 2026)
+
+**The T14's Iris Xe copies.** It is Intel's Gen12, and its copy engine is handed work another way from the M700's:
+a queue and a register that loads it, a status buffer of twelve entries, a context image of its own, interrupts
+through a tree. The first command was right 142 us after it was given. The second never ran: the driver waited for
+status entry 0 and the engine had begun at 1. The pointer has to be set before the queue is switched on.
+
+The window server holds the first twenty frames of each way to what the processor drew: 36,615,040 pixels copied and
+12,556,848 composed, 0 different. With a plasma, a solar system and System Monitor moving, the chip at 650 MHz:
+
+| | Processor a frame | Frames in 5 s | Watts |
+|---|---|---|---|
+| Page flips, the processor copies | 2.5 to 2.6 ms | 299, 300 | 11.1 |
+| Blitter copy | 1.55 ms | 300, 297 | 11.0 to 11.1 |
+| Blitter composing | 1.5 ms | 291, 292 | 11.0 to 11.1 |
+
+At the chip's highest clock, 1300 MHz, blitter composing took 0.7 to 0.9 W more than the processor, and at 300 MHz 0.2
+to 0.4 W more. Its interrupt did not arrive at first: 190030h has a half for each engine and only the render engine's
+was switched on. Page flips stays the default. A hang made on purpose is noticed after 3 s and the engine works after
+it, on both machines.
+
+**A window's corner under its grip.** With the blitter composing, the rest of a window is drawn in strips, and the
+grip's lines and the three lights went past the strip being drawn: over a corner already rounded. They were unclipped
+in every mode, and only this one showed it. `test_draw` composes a window whole and in parts of three sizes and holds
+the two to the same pixels; the code before fails all three.
+
+**A machine with no source of randomness.** The first gate of this version ended the ARM suite's SVG test: expat seeds
+its hash tables from `arc4random_buf`, which ends the program where the hardware has no random numbers. That is QEMU
+without `virtio-rng`, and any PC older than RDRAND, where a Word document would have closed the program that opened it.
+The XML Kit gives expat its seed now, made from the counter when there is nothing better, as expat's own fallback is.
+
+**Two USB checks.** `usb_home_large` held `df` to the image's free blocks exactly, and the shell makes its folders in
+`/Home` as it starts, before `df` counts or after it: one block fewer on a quick machine. It allows four. The mouse's
+longest gap while a keyboard is plugged in was 168 ms in the gate and under its 90 in four runs on a quiet Mac.
+
+**Checked.** 283 of 285 suites passed; `arm-sandbox` and `x86-usb-2` failed as said above and pass since. After the XML
+Kit's change: `host`, `arm-sandbox`, and the 16 suites that read Word files, feeds and drawings.
+
+**The SVG Kit** (`user/kits/svg/`). `test_svg`: 16,701 checks, every SVG in `assets/` at four sizes, and files cut
+short and damaged. In Kosmos, "svg: drawn at two sizes" among the guest's tests. On the T14 Tracker's icon is read in
+62 us and drawn in 52 us at 16 pixels, 149 at 64 and 1,096 at 256, a new surface each time. Text, filters, masks and
+patterns are left out, and named by `skipped()`; of the tree's 2,023 files, only `kosmos-nebula.svg` looks wrong for it.

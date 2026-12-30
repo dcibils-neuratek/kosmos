@@ -450,3 +450,206 @@ void raster_paint(struct raster *r, uint32_t *pixels, unsigned pitch,
     r->top = r->h;
     r->bottom = 0;
 }
+
+/* Pixels handled at a time by `raster_paint_ink` and `raster_cover`. It is a
+ * multiple of four, so the sums group as they do in `raster_paint`. */
+#define CHUNK 64
+
+/*
+ * Coverage from a running sum. The even-odd rule folds the sum: 0 to 1 rises,
+ * 1 to 2 falls, and so on.
+ */
+static float covered(float sum, bool even_odd)
+{
+    float c = magnitude(sum);
+
+    if (even_odd) {
+        c -= 2.0f * (float)(int32_t)(c * 0.5f);
+        return c > 1.0f ? 2.0f - c : c;
+    }
+
+    return c < 1.0f ? c : 1.0f;
+}
+
+static f32x4 covered4(f32x4 sum, bool even_odd)
+{
+    const f32x4 one = { 1.0f, 1.0f, 1.0f, 1.0f };
+    f32x4 c = (f32x4)((i32x4)sum & 0x7fffffff);
+
+    if (even_odd) {
+        c -= 2.0f * __builtin_convertvector(
+                        __builtin_convertvector(c * 0.5f, i32x4), f32x4);
+        return choose(c > one, 2.0f - c, c);
+    }
+
+    return choose(c < one, c, one);
+}
+
+/* The coverage of the next `n` pixels of a row, at most CHUNK. `sum` is the
+ * running sum before them, and the sum after them is returned. */
+static float cover_run(const float *acc, int n, float sum, bool even_odd,
+                       float *cover)
+{
+    f32x4 carry = { sum, sum, sum, sum };
+    int x = 0;
+
+    for (; x + 4 <= n; x += 4) {
+        f32x4 v;
+
+        __builtin_memcpy(&v, acc + x, sizeof(v));
+        v = running4(v, carry);
+        carry = __builtin_shufflevector(v, v, 3, 3, 3, 3);
+        v = covered4(v, even_odd);
+        __builtin_memcpy(cover + x, &v, sizeof(v));
+    }
+
+    sum = carry[0];
+
+    for (; x < n; x++) {
+        sum += acc[x];
+        cover[x] = covered(sum, even_odd);
+    }
+
+    return sum;
+}
+
+/* A painted row, emptied for the next shape. */
+static void empty_row(struct raster *r, int y, float *row)
+{
+    memset(row + r->from[y], 0,
+           (size_t)(r->to[y] - r->from[y]) * sizeof(*row));
+    r->from[y] = r->w + 2;
+    r->to[y] = 0;
+}
+
+/* One colour laid over `n` pixels by their coverage. */
+static void lay_run(uint32_t *out, const float *cover, int n, uint32_t rgb)
+{
+    float cr = (float)((rgb >> 16) & 0xffu);
+    float cg = (float)((rgb >> 8) & 0xffu);
+    float cb = (float)(rgb & 0xffu);
+    f32x4 vr = { cr, cr, cr, cr };
+    f32x4 vg = { cg, cg, cg, cg };
+    f32x4 vb = { cb, cb, cb, cb };
+    int x = 0;
+
+    for (; x + 4 <= n; x += 4) {
+        f32x4 v;
+
+        __builtin_memcpy(&v, cover + x, sizeof(v));
+        lay4(out + x, v, vr, vg, vb);
+    }
+
+    for (; x < n; x++) {
+        out[x] = lay(cover[x], out[x], cr, cg, cb);
+    }
+}
+
+/* A colour a pixel laid over `n` pixels, by their coverage and the colour's
+ * own alpha. */
+static void lay_colours(uint32_t *out, const float *cover, int n,
+                        const uint32_t *argb)
+{
+    const f32x4 to_unit = { 1.0f / 255.0f, 1.0f / 255.0f, 1.0f / 255.0f,
+                            1.0f / 255.0f };
+    int x = 0;
+
+    for (; x + 4 <= n; x += 4) {
+        u32x4 s;
+        f32x4 v;
+
+        __builtin_memcpy(&s, argb + x, sizeof(s));
+        __builtin_memcpy(&v, cover + x, sizeof(v));
+        v = v * (__builtin_convertvector(s >> 24, f32x4) * to_unit);
+        lay4(out + x, v,
+             __builtin_convertvector((s >> 16) & 0xffu, f32x4),
+             __builtin_convertvector((s >> 8) & 0xffu, f32x4),
+             __builtin_convertvector(s & 0xffu, f32x4));
+    }
+
+    for (; x < n; x++) {
+        uint32_t s = argb[x];
+
+        out[x] = lay(cover[x] * ((float)(s >> 24) * (1.0f / 255.0f)), out[x],
+                     (float)((s >> 16) & 0xffu), (float)((s >> 8) & 0xffu),
+                     (float)(s & 0xffu));
+    }
+}
+
+void raster_paint_ink(struct raster *r, uint32_t *pixels, unsigned pitch,
+                      const struct raster_ink *ink)
+{
+    for (int y = r->top; y < r->bottom; y++) {
+        float *row = r->acc + (size_t)y * (size_t)(r->w + 2);
+        uint32_t *out = (uint32_t *)((uint8_t *)pixels + (size_t)y * pitch);
+        int end = r->to[y] < r->w ? r->to[y] : r->w;
+        float sum = 0.0f;
+
+        if (r->from[y] >= r->to[y]) continue;
+
+        for (int x = r->from[y]; x < end; x += CHUNK) {
+            int n = end - x < CHUNK ? end - x : CHUNK;
+            float cover[CHUNK];
+
+            sum = cover_run(row + x, n, sum, ink->even_odd, cover);
+
+            if (ink->alpha != 1.0f) {
+                for (int i = 0; i < n; i++) cover[i] *= ink->alpha;
+            }
+
+            if (ink->clip != NULL) {
+                const uint8_t *clip = ink->clip
+                                      + (size_t)y * ink->clip_pitch + x;
+
+                for (int i = 0; i < n; i++) {
+                    cover[i] *= (float)clip[i] * (1.0f / 255.0f);
+                }
+            }
+
+            if (ink->colours != NULL) {
+                uint32_t argb[CHUNK];
+
+                ink->colours(ink->ud, x, y, n, argb);
+                lay_colours(out + x, cover, n, argb);
+            } else {
+                lay_run(out + x, cover, n, ink->rgb);
+            }
+        }
+
+        empty_row(r, y, row);
+    }
+
+    r->top = r->h;
+    r->bottom = 0;
+}
+
+void raster_cover(struct raster *r, uint8_t *mask, unsigned pitch,
+                  bool even_odd)
+{
+    for (int y = r->top; y < r->bottom; y++) {
+        float *row = r->acc + (size_t)y * (size_t)(r->w + 2);
+        uint8_t *out = mask + (size_t)y * pitch;
+        int end = r->to[y] < r->w ? r->to[y] : r->w;
+        float sum = 0.0f;
+
+        if (r->from[y] >= r->to[y]) continue;
+
+        for (int x = r->from[y]; x < end; x += CHUNK) {
+            int n = end - x < CHUNK ? end - x : CHUNK;
+            float cover[CHUNK];
+
+            sum = cover_run(row + x, n, sum, even_odd, cover);
+
+            for (int i = 0; i < n; i++) {
+                float was = (float)out[x + i];
+
+                out[x + i] = (uint8_t)(was + cover[i] * (255.0f - was) + 0.5f);
+            }
+        }
+
+        empty_row(r, y, row);
+    }
+
+    r->top = r->h;
+    r->bottom = 0;
+}

@@ -105,6 +105,159 @@ static bool empty(const struct raster *r)
     return r->top >= r->bottom;
 }
 
+/* Ten shapes at random, sharing edges and lying over one another. */
+static void tangle(struct raster *r, uint32_t from)
+{
+    seed = from;
+
+    for (int i = 0; i < 10; i++) {
+        float x[3], y[3];
+
+        for (int k = 0; k < 3; k++) {
+            x[k] = between(-20.0f, 220.0f);
+            y[k] = between(-10.0f, 70.0f);
+        }
+
+        for (int k = 0; k < 3; k++) {
+            raster_edge(r, x[k], y[k], x[(k + 1) % 3], y[(k + 1) % 3]);
+        }
+    }
+}
+
+/* Each pixel's own place as its colour. */
+static void places(const void *ud, int x, int y, int n, uint32_t *argb)
+{
+    (void)ud;
+    for (int i = 0; i < n; i++) {
+        argb[i] = 0xff000000u | (uint32_t)(x + i) << 8 | (uint32_t)y;
+    }
+}
+
+/* `raster_paint_ink` and `raster_cover`, held to `raster_paint` and to a sum
+ * done one pixel at a time here. */
+static void test_ink(void)
+{
+    enum { IW = 201, IH = 60 };
+    static uint32_t a[IH][IW], b[IH][IW];
+    static uint8_t mask[IH][IW], clip[IH][IW];
+    struct raster r;
+    struct raster_ink ink = { .rgb = 0x336699u, .alpha = 1.0f };
+    bool same = true, odd = true, covers = true, halved = true;
+    bool clipped = true, coloured = true, cleared = true;
+
+    check(raster_open(&r, IW, IH), "room for the inks' picture");
+
+    for (int y = 0; y < IH; y++) {
+        for (int x = 0; x < IW; x++) clip[y][x] = (uint8_t)next();
+    }
+
+    for (uint32_t round = 1; round <= 50; round++) {
+        /* An opaque ink is `raster_paint`, to the bit. */
+        for (int y = 0; y < IH; y++) {
+            for (int x = 0; x < IW; x++) a[y][x] = b[y][x] = next();
+        }
+
+        tangle(&r, round);
+        raster_paint(&r, &a[0][0], IW * 4, 0x336699u, true);
+        tangle(&r, round);
+        raster_paint_ink(&r, &b[0][0], IW * 4, &ink);
+        if (memcmp(a, b, sizeof a) != 0) same = false;
+        if (!empty(&r)) cleared = false;
+
+        /* The even-odd rule, on a sum folded here. */
+        tangle(&r, round);
+        memset(a, 0, sizeof a);
+
+        for (int y = 0; y < IH; y++) {
+            float sum = 0.0f;
+
+            for (int x = 0; x < IW; x++) {
+                float c;
+
+                sum += r.acc[y * (IW + 2) + x];
+                c = fmodf(fabsf(sum), 2.0f);
+                a[y][x] = (uint32_t)((c > 1.0f ? 2.0f - c : c) * 255.0f + 0.5f);
+            }
+        }
+
+        memset(b, 0, sizeof b);
+        ink.even_odd = true;
+        raster_paint_ink(&r, &b[0][0], IW * 4, &ink);
+        tangle(&r, round);
+        memset(mask, 0, sizeof mask);
+        raster_cover(&r, &mask[0][0], IW, true);
+        ink.even_odd = false;
+        if (!empty(&r)) cleared = false;
+
+        for (int y = 0; y < IH; y++) {
+            for (int x = 0; x < IW; x++) {
+                int want = (int)a[y][x];
+
+                if (abs((int)(b[y][x] >> 24) - want) > 1) odd = false;
+                if (abs((int)mask[y][x] - want) > 1) covers = false;
+            }
+        }
+
+        /* Half an alpha, a clip and a colour a pixel. */
+        tangle(&r, round);
+        memset(a, 0, sizeof a);
+        raster_paint_ink(&r, &a[0][0], IW * 4, &ink);
+
+        tangle(&r, round);
+        memset(b, 0, sizeof b);
+        ink.alpha = 0.5f;
+        raster_paint_ink(&r, &b[0][0], IW * 4, &ink);
+        ink.alpha = 1.0f;
+
+        for (int y = 0; y < IH; y++) {
+            for (int x = 0; x < IW; x++) {
+                int whole = (int)(a[y][x] >> 24);
+
+                if (abs((int)(b[y][x] >> 24) * 2 - whole) > 2) halved = false;
+            }
+        }
+
+        tangle(&r, round);
+        memset(b, 0, sizeof b);
+        ink.clip = &clip[0][0];
+        ink.clip_pitch = IW;
+        ink.colours = places;
+        raster_paint_ink(&r, &b[0][0], IW * 4, &ink);
+        ink.clip = NULL;
+        ink.colours = NULL;
+
+        for (int y = 0; y < IH; y++) {
+            for (int x = 0; x < IW; x++) {
+                int want = ((int)(a[y][x] >> 24) * clip[y][x] + 127) / 255;
+                uint32_t at = (uint32_t)x << 8 | (uint32_t)y;
+
+                if (abs((int)(b[y][x] >> 24) - want) > 1) clipped = false;
+                if (b[y][x] >> 24 && (b[y][x] & 0xffffffu) != at) {
+                    coloured = false;
+                }
+            }
+        }
+    }
+
+    check(same, "an opaque ink is raster_paint to the bit");
+    check(odd, "the even-odd rule folds the sum");
+    check(covers, "a mask holds the same coverage");
+    check(halved, "an ink's alpha multiplies the coverage");
+    check(clipped, "a clip multiplies the coverage");
+    check(coloured, "a colour a pixel is that pixel's");
+    check(cleared, "an ink leaves the accumulator empty");
+
+    /* Two halves of a pixel in a mask are their union, not their sum. */
+    memset(mask, 0, sizeof mask);
+    for (int i = 0; i < 2; i++) {
+        rect(&r, 10.0f, 10.0f, 10.5f, 11.0f, true);
+        raster_cover(&r, &mask[0][0], IW, false);
+    }
+    check(mask[10][10] >= 190 && mask[10][10] <= 193,
+          "a mask takes the union of what covers it");
+    raster_close(&r);
+}
+
 int main(void)
 {
     /* A rectangle from (2.5, 3) to (7.5, 9), both ways round. */
@@ -310,6 +463,8 @@ int main(void)
         raster_close(&r);
         free(px);
     }
+
+    test_ink();
 
     if (failures == 0) {
         printf("PASS: %d checks on the SVG rasteriser, on this machine.\n",

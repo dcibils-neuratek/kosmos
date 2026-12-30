@@ -232,6 +232,9 @@ void igpu_decode_buf(uint32_t v, unsigned *start, unsigned *end);
  */
 bool igpu_engines_known(uint32_t device);
 
+/* Tiger Lake's Gen12, whose copy engine this driver runs and no other. */
+bool igpu_gen12(uint32_t device);
+
 /* A watermark: enabled (31), lines (26:14), blocks (12:0). */
 void igpu_decode_wm(uint32_t v, bool *enabled, unsigned *lines, unsigned *blocks);
 
