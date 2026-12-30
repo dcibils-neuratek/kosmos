@@ -1776,6 +1776,9 @@ SUITES = [
     # The Intel radio's door (`docs/wifi.md` W8e): wifid over iwx, the
     # chip simulated, and a scan through it.
     Suite("x86-wifi-intel", ["python3", "tools/run_wifi.py", X86, "--intel"]),
+    # Its firmware stops while a network is joined: the network stack goes
+    # on answering, and the radio comes back.
+    Suite("x86-wifi-stops", ["python3", "tools/run_wifi.py", X86, "--stops"]),
     # Two radios (`docs/wifi.md`, *Every radio*): the USB driver's door and
     # the Intel driver's both handed to wifid, and the ready one used.
     Suite("x86-wifi-both", ["python3", "tools/run_wifi.py", X86, "--both"]),

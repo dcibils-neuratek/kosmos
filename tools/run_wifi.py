@@ -72,7 +72,10 @@ and the station has to take the Intel one by itself.
 
 **`--signin` is a cafe's sign-in page** (W9): see `signin_main`.
 
-Usage: run_wifi.py IMAGE [--intel | --both | --window | --signin]
+**`--stops` is the Intel radio whose firmware stops** while a network is
+joined.
+
+Usage: run_wifi.py IMAGE [--intel | --stops | --both | --window | --signin]
 """
 
 import os
@@ -867,6 +870,90 @@ def intel_main(word="intel"):
     return 0
 
 
+def stops_main():
+    """The Intel radio's firmware stops while a network is joined: the
+    network stack goes on answering, and the radio comes back."""
+    import run_screenshot as R
+
+    R.extra_args(IMAGE, ["-nic", "none",
+                         "-fw_cfg", "name=opt/kosmos/wifi,string=intel",
+                         "-fw_cfg", "name=opt/kosmos/iwx,string=stops"])
+    guest = R.Guest(IMAGE, 120)
+    failed = []
+    checks = 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(complaint)
+
+    def heard(text, start, seconds):
+        end = time.monotonic() + seconds
+        while text not in guest.seen[start:] and time.monotonic() < end:
+            time.sleep(0.2)
+            guest._read_available()
+        return text in guest.seen[start:]
+
+    def run(line, until, seconds=30):
+        at = len(guest.seen)
+        guest.type(line)
+        end = time.monotonic() + seconds
+        while (time.monotonic() < end
+               and until not in guest.seen[at:].partition(line)[2]):
+            time.sleep(0.2)
+            guest._read_available()
+        return guest.seen[at:].partition(line)[2]
+
+    def joined(seconds):
+        """Joined, by itself or asked."""
+        end = time.monotonic() + seconds
+        said = ""
+        while time.monotonic() < end:
+            said = run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
+            if "wifi: joined Kosmos WPA2" in said:
+                return True, said
+            time.sleep(1)
+        return False, said
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+        check(heard("iwx: the network stack has the radio", 0, 40),
+              "the stack never took the radio:\n" + guest.seen[-800:])
+        ok, said = joined(60)
+        check(ok, "WPA2 was not joined:\n" + said[-600:])
+
+        at = len(guest.seen)
+        check(heard("iwx: the simulated firmware stopped with an error", at, 60),
+              "the firmware never stopped:\n" + guest.seen[-600:])
+        # Longer than the second between two of the stack's questions.
+        time.sleep(3)
+        said = run("netstat", "kosmos> ", 15)
+        check("kosmos> " in said, "the network stack stopped with the firmware:\n" + said[-600:])
+
+        check(heard("iwx: starting the firmware again", at, 30),
+              "the firmware was not started again:\n" + guest.seen[at:][-800:])
+        check(heard("wifid: the radio is gone", at, 5), "wifid was not told:\n" + guest.seen[at:][-800:])
+        check(heard("wifid: a radio, 8086:02f0", at, 40),
+              "the radio did not come back to wifid:\n" + guest.seen[at:][-800:])
+        ok, said = joined(60)
+        check(ok, "the network was not joined again:\n" + said[-600:])
+        said = run("ping 10.77.0.1 2", "kosmos> ", 40)
+        check("bytes from 10.77.0.1:" in said,
+              "no ping over the radio that came back:\n" + said[-600:])
+    finally:
+        guest.close()
+
+    if failed:
+        for f in failed:
+            print("wifi: FAIL: stops: " + f)
+        print("FAIL: %d of %d checks on a radio whose firmware stops" % (len(failed), checks))
+        return 1
+    print("PASS: %d checks on a radio whose firmware stops (the stack answers, the firmware is "
+          "started again, and the network is joined again)" % checks)
+    return 0
+
+
 def lua_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -876,6 +963,8 @@ if __name__ == "__main__":
         sys.exit(signin_main())
     if "--window" in sys.argv[2:]:
         sys.exit(window_main())
+    if "--stops" in sys.argv[2:]:
+        sys.exit(stops_main())
     if "--intel" in sys.argv[2:]:
         sys.exit(intel_main())
     if "--both" in sys.argv[2:]:

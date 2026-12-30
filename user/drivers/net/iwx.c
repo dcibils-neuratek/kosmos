@@ -212,6 +212,13 @@
 #define RX_BUFFERS          IWX_RX_QUEUE_SIZE
 #define ALIVE_WAIT_MS       1000u           /* `iwx_load_firmware`'s second */
 #define LOOK_MS             10u             /* how often the registers are read */
+#define REST_LOOK_MS        250u            /* how often, with no firmware running */
+#define REST_MIN_MS         1000u           /* before a firmware that stopped is started again */
+#define REST_MAX_MS         60000u          /* ...doubled up to this while it keeps stopping */
+#define STEADY_S            60u             /* a life this long starts the doubling over */
+#define SIM_STOP_STEPS      600u
+#define IWX_MAC_CONF_GROUP       0x03u
+#define IWX_CHANNEL_SWITCH_START 0xffu
 #define ANSWER_WAIT_MS      1000u           /* `iwx_send_cmd`'s second */
 #define SCAN_WAIT_MS        15000u          /* IWX_SCHED_SCAN_WATCHDOG */
 
@@ -254,6 +261,7 @@ static struct {
     struct region rings, rx, fw, tx;
     unsigned  rx_cur;
     bool      alive;
+    bool      moved;                /* the network joined is changing channel */
     struct iwx_alive alive_says;
     struct iwx_ctl ctl;
     unsigned  cmd_cur;              /* the command queue's write index */
@@ -294,7 +302,8 @@ static uint8_t context[IWX_CONTEXT_INFO_BYTES];
 static struct iwx_context_addrs addrs;
 static struct iwx_ctl_facts facts;
 static bool simulated;
-static bool stopped;                /* the chip was reset after a failure */
+static bool stops;                  /* the simulated firmware stops, once */
+static bool knew_network;           /* the firmware has been told of one since it started */
 static struct iwxsim sim;
 static uint8_t sim_cmd[IWX_CMD_HEADER + IWX_CMD_PAYLOAD_MAX];
 static struct iwx_cmd cmd;
@@ -607,16 +616,11 @@ static void rx_desc_fill(void)
     }
 }
 
-/*
- * The rings, the buffers, and every section of the runtime image copied to
- * the start of a page of its own (`iwx_init_fw_sec`) - the LMAC's, the
- * UMAC's and the paging, without the two separators between them - and the
- * context info written over the lot.
- */
+/* The memory the chip reads and writes, made once. */
 static bool memory_make(void)
 {
     const struct iwx_firmware *f = &firmware;
-    unsigned i, part, pages = 0, at = 0;
+    unsigned i, pages = 0;
 
     if (!region_make(RINGS_PAGES, &radio.rings) ||
         !region_make(RX_BUFFERS, &radio.rx)) {
@@ -633,10 +637,22 @@ static bool memory_make(void)
         pages += pages_of(f->sections[f->paging_at + i].length);
     }
 
-    if (!region_make(pages, &radio.fw)) {
-        return false;
-    }
+    return region_make(pages, &radio.fw);
+}
 
+/*
+ * Every section of the runtime image copied to the start of a page of its
+ * own (`iwx_init_fw_sec`) - the LMAC's, the UMAC's and the paging, without
+ * the two separators between them - and the rings and the context info as a
+ * firmware expects to find them. Done before each start, since the last
+ * firmware wrote over them.
+ */
+static bool memory_fill(void)
+{
+    const struct iwx_firmware *f = &firmware;
+    unsigned i, part, at = 0;
+
+    memset((void *)radio.rings.mem, 0, RINGS_PAGES * PAGE);
     memset(&addrs, 0, sizeof(addrs));
 
     for (part = 0; part < 3u; part++) {
@@ -1291,6 +1307,8 @@ static void rx_packets(const uint8_t *buffer, size_t room)
                 say_alive();
                 iwx_ctl_start(&radio.ctl, &facts);
             }
+        } else if (v.group == IWX_MAC_CONF_GROUP && v.code == IWX_CHANNEL_SWITCH_START) {
+            radio.moved = knows_network();
         } else if (released(&v)) {
             continue;
         } else if (!iwx_ctl_packet(&radio.ctl, &v) && !every_beacon(&v)) {
@@ -1460,14 +1478,12 @@ static void station_work(void)
  */
 static bool on_stage(enum iwx_ctl_stage stage)
 {
-    static bool joined;
-
     if (stage == IWX_CTL_FAILED) {
         say_stop(radio.ctl.why);
         return false;
     }
     if (stage == IWX_CTL_JOINED) {
-        joined = true;
+        knew_network = true;
         say_network("iwx: the firmware knows the network ", &radio.ctl.bss);
         if (station.held_length != 0 && !tx_send(station.held, station.held_length)) {
             say(console, "iwx: the authentication frame did not fit the management queue");
@@ -1484,8 +1500,8 @@ static bool on_stage(enum iwx_ctl_stage stage)
     if (stage != IWX_CTL_READY) {
         return true;
     }
-    if (joined) {
-        joined = false;
+    if (knew_network) {
+        knew_network = false;
         say_network("iwx: the firmware forgot the network ", &radio.ctl.bss);
     }
     if (radio.ctl.scans == 0) {
@@ -1512,7 +1528,7 @@ static void station_announce(void)
     struct wifi_ring *r = station.ring;
     unsigned i;
 
-    if (station.announced || stopped || radio.ctl.scans == 0) {
+    if (station.announced || radio.ctl.scans == 0) {
         return;
     }
     if (r == NULL) {
@@ -1535,7 +1551,7 @@ static void station_announce(void)
         r->ht_streams = (uint8_t)iwx_rx_streams(&facts, &radio.ctl.nvm);
     }
     r->channel = 0;
-    r->generation = 1;
+    r->generation++;
     wifi_ring_publish(&r->radio, WIFI_RADIO_READY);
     station.announced = true;
     if (station.pulse >= 0) {
@@ -2092,6 +2108,10 @@ static void run(void)
                 radio.sent_at = kosmos_ticks();
             }
         }
+        if (radio.moved) {
+            say(console, "iwx: the network is changing channel");
+            break;
+        }
 
         station_serve();
         cmd_send();
@@ -2112,30 +2132,64 @@ static void run(void)
             break;
         }
     }
+}
 
-    /*
-     * The chip may still write into these pages, so they are kept, and so
-     * is the process, after a reset has stopped the chip's DMA.
-     */
-    sw_reset();
-    stopped = true;
+/*
+ * The firmware has stopped: the chip is reset, which ends its writes to
+ * memory, and everything known of the last firmware is forgotten. `wifid`
+ * is told the radio is gone, and the network stack that the link is down.
+ */
+static void forget(void)
+{
+    if (!simulated) {
+        sw_reset();
+    }
+    memset(&radio.ctl, 0, sizeof(radio.ctl));
+    radio.rx_cur = radio.cmd_cur = 0;
+    radio.alive = radio.moved = false;
+    knew_network = false;
+    tx_reset();
+    bundles_forget();
+
+    station.announced = station.called = station.more = false;
+    station.join_pending = station.leave_pending = station.keying = false;
+    station.pending = 0;
+    station.held_length = 0;
+    station.aid = 0;
+    memset(&station.keys, 0, sizeof(station.keys));
+    wire_link(false);
+
     if (station.ring != NULL) {
         wifi_ring_publish(&station.ring->radio, WIFI_RADIO_NONE);
         if (station.pulse >= 0) {
             (void)kosmos_pulse(station.pulse, WIFI_PULSE_RADIO, 1);
         }
     }
+}
 
-    /* The station's door is still answered, so its attach never waits. */
-    for (;;) {
-        struct message msg;
-        uint64_t sender;
+/*
+ * Both doors answered for `ms`, or for ever when it is 0, while there is no
+ * radio. The network stack asks every second and waits for the answer, so a
+ * door left alone would stop it.
+ */
+static void rest(unsigned ms)
+{
+    uint64_t start = kosmos_ticks();
 
-        if (station.door < 0) {
-            kosmos_sleep(ticks_of_ms(60000));
-        } else if (kosmos_receive(station.door, &msg, &sender, 0, ticks_of_ms(60000)) == 0
-                   && msg.tag != KOSMOS_PULSE_TAG) {
-            station_attach(&msg, sender, msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1);
+    while (ms == 0 || (kosmos_ticks() - start) * 1000u / radio.hz < ms) {
+        long ends[2];
+        unsigned count = 0;
+
+        if (station.door >= 0) ends[count++] = station.door;
+        if (wire.door >= 0) ends[count++] = wire.door;
+        if (count == 0 || kosmos_irq_wait_any(NULL, 0, ticks_of_ms(REST_LOOK_MS), ends, count)
+                          < SYS_NO_INTERRUPT) {
+            kosmos_sleep(ticks_of_ms(REST_LOOK_MS));
+        }
+        station_serve();
+        /* Asked of a radio that is gone. */
+        if (station.ring != NULL) {
+            station.ring->down_read = wifi_ring_acquire(&station.ring->down_write);
         }
     }
 }
@@ -2143,12 +2197,14 @@ static void run(void)
 /*
  * The radio against `iwxsim`: each command handed to it, a step of its time
  * every `LOOK_MS`, and the packets it writes read as the receive ring's
- * would be; the station's door served between. Returns only if the
- * controller fails.
+ * would be; the station's door served between. Returns if the controller fails,
+ * or once when the boot word is `stops` and the network has been joined
+ * for `SIM_STOP_STEPS` steps.
  */
 static void simulate(void)
 {
     enum iwx_ctl_stage was = IWX_CTL_INIT_CFG;
+    unsigned joined_for = 0;
 
     iwxsim_init(&sim, facts.nvm_v4);
     iwx_ctl_start(&radio.ctl, &facts);
@@ -2165,6 +2221,11 @@ static void simulate(void)
                 return;
             }
         }
+        if (stops && wire.up && ++joined_for > SIM_STOP_STEPS) {
+            stops = false;
+            say(console, "iwx: the simulated firmware stopped with an error");
+            return;
+        }
         /* Quick until the first scan is over, then at the radio's pace. */
         if (radio.ctl.scans > 0) {
             kosmos_sleep(ticks_of_ms(LOOK_MS));
@@ -2180,10 +2241,35 @@ static bool simulation_asked(void)
 
     memset(word, 0, sizeof(word));
     n = kosmos_boot_option("opt/kosmos/iwx", word, sizeof(word) - 1);
-    return n > 0 && strcmp(word, "simulated") == 0;
+    stops = strcmp(word, "stops") == 0;
+    return n > 0 && (stops || strcmp(word, "simulated") == 0);
 }
 
 /*------------------------------------------------------------- the role */
+
+/* One life of the firmware: started, and served until it stops. */
+static void live(uint32_t line)
+{
+    if (simulated) {
+        simulate();
+        return;
+    }
+    if (!memory_fill() || !start_hw()) {
+        return;
+    }
+    if ((rd(CSR_GP_CNTRL) & GP_CNTRL_HW_RF_KILL_SW) == 0) {
+        say(console, "iwx: the radio's switch is off; starting it anyway");
+    }
+    if (radio.irq < 0) {
+        radio.irq = kosmos_irq_claim(line);
+        if (radio.irq < 0) {
+            say(console, "iwx: its interrupt could not be claimed; looking every 10 ms");
+        }
+    }
+    if (start_fw()) {
+        run();
+    }
+}
 
 static bool find(struct dev_info *dev)
 {
@@ -2232,6 +2318,7 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
     size_t length = 0;
     char text[32];
     struct say_line line;
+    unsigned wait = REST_MIN_MS / 2u;
     int err;
 
     console = console_cap;
@@ -2268,7 +2355,7 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
         say_hex(&line, dev.line, 4);
         say_text(&line, " is not a radio this driver knows");
         say_send(console, &line);
-        return true;
+        rest(0);
     }
 
     radio.pci_id = (uint16_t)dev.line;
@@ -2281,7 +2368,7 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
                      ? "iwx: a revision iwx itself refuses; left alone"
                      : "iwx: an AX210 or later, which wants the third context "
                        "info and a PNVM; left alone");
-        return true;
+        rest(0);
     }
 
     file = firmware_find(radio.device.firmware, &length);
@@ -2291,7 +2378,7 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
         say_text(&line, "iwx: the image carries no ");
         say_text(&line, radio.device.firmware);
         say_send(console, &line);
-        return true;
+        rest(0);
     }
 
     err = iwx_firmware_read(file, length, &firmware);
@@ -2303,7 +2390,7 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
         say_text(&line, " was refused, error ");
         say_dec(&line, (unsigned long)-err);
         say_send(console, &line);
-        return true;
+        rest(0);
     }
 
     iwx_version_text(firmware.major, firmware.minor, firmware.api, text, sizeof(text));
@@ -2323,37 +2410,25 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
 
     if (!region_make(TX_PAGES, &radio.tx)) {
         say(console, "iwx: no memory the radio can reach for its management queue");
-        return true;
+        rest(0);
     }
 
-    if (simulated) {
-        simulate();
-        return true;
-    }
-
-    if (!memory_make()) {
+    if (!simulated && !memory_make()) {
         say(console, "iwx: no memory the radio can reach for its firmware and rings");
-        return true;
+        rest(0);
     }
 
-    if (!start_hw()) {
-        return true;
+    /* Started again whenever it stops, sooner after a long life. */
+    for (;;) {
+        uint64_t began = kosmos_ticks();
+
+        live(dev.intid);
+        wait = (kosmos_ticks() - began) / radio.hz >= STEADY_S ? REST_MIN_MS : wait * 2u;
+        if (wait > REST_MAX_MS) {
+            wait = REST_MAX_MS;
+        }
+        forget();
+        rest(wait);
+        say(console, "iwx: starting the firmware again");
     }
-
-    if ((rd(CSR_GP_CNTRL) & GP_CNTRL_HW_RF_KILL_SW) == 0) {
-        say(console, "iwx: the radio's switch is off; starting it anyway");
-    }
-
-    radio.irq = kosmos_irq_claim(dev.intid);
-
-    if (radio.irq < 0) {
-        say(console, "iwx: its interrupt could not be claimed; looking every 10 ms");
-    }
-
-    if (!start_fw()) {
-        return true;
-    }
-
-    run();                          /* never returns */
-    return true;
 }

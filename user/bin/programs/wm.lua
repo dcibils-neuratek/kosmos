@@ -262,7 +262,11 @@ scale.PLACES = { "x", "y", "w", "h" }
 --
 scale.EMPTY = {}
 
+-- An event's places in the window's points. The -1, -1 that says the pointer
+-- left is not a place: at 200% it would round to 0, 0, which is inside.
 function scale.event(event, pct)
+  if event.hover and event.x == -1 and event.y == -1 then return end
+
   for _, k in ipairs(scale.PLACES) do
     if math.type(event[k]) == "integer" then
       event[k] = scale.pt(event[k], pct)
@@ -8192,6 +8196,12 @@ function scale.rescale(pct)
     post(win, { type = "theme", palette = now, desktop = theme.desktop,
                 fonts = theme.fonts })
   end
+
+  -- The dock is somewhere else now, under the pointer or no longer under it.
+  for _, win in ipairs(windows) do
+    if docks.is(win) then post(win, { type = "moved", x = win.x, y = win.y }) end
+  end
+  OUT.hover_dock(PT.x, PT.y)
 
   add_damage(0, 0, W, H)
   print("wm: scale " .. pct)

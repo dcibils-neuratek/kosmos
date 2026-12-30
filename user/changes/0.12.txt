@@ -1,3 +1,12 @@
+0.12.525  30 December 2026
+Wi-Fi: a card that stops comes back by itself
+    The card's own software can stop, as when the network changes channel.
+    It is started again and the network joined again. It used to leave the
+    desktop waiting, with the clock still and programs not answering.
+Dock: it stays in its place when the scale changes
+    With the pointer over it, its icons were left in the middle of the screen
+    and the bottom was empty.
+
 0.12.524  30 December 2026
 System Monitor: Graphics says which programs keep the graphics chip busy
     Each has its last minute and its share now, the busiest first. The page

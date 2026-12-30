@@ -55595,3 +55595,30 @@ tolerance; the baseline is now 72.965.
 
 `thread: suspended, its registers read, and resumed` also failed once under load, with code 9. On one processor it gave
 a new thread 16 ms to reach its wait beside a spinning one. It now looks until the thread is there.
+
+## 18.1434 Wi-Fi firmware that stops, and the dock at a new scale (0.12.525, 30 December 2026)
+
+**The T14's desktop stopped answering after 51 minutes** on 0.12.522. The network announced a change of channel, the
+card missed beacons, and a second later its firmware stopped with an error. `iwx` reset the chip and from then on
+answered only `wifid`. The network stack asks every driver once a second and waits for the answer, so it stopped too,
+and with it the Deskbar, Tracker, `netstat` and Telnet. That the change of channel stopped the firmware is likely and
+not shown.
+
+`iwx` now has a life after a stop. It resets the chip, forgets what it knew, tells `wifid` that the radio is gone and the
+stack that the link is down, answers both while it waits, and starts the firmware again: after a second, doubling to a
+minute while it keeps stopping. The sections and rings are written afresh each time. A change of channel starts it again
+at once, as OpenBSD's driver does. A chip that is found and cannot be driven keeps its doors answered as well.
+
+`opt/kosmos/iwx=stops` makes the simulated firmware stop once while a network is joined, and `x86-wifi-stops` holds the
+rest: `netstat` answers, the radio comes back, the network is joined again and a ping crosses it (9 checks). With a
+driver that answers only `wifid`, five of the nine fail, `netstat` among them. The stack still waits without a limit on
+a driver that never answers; the watchdog (R1-20) is what ends one.
+
+**The dock was left in the middle of the M700's screen** after the scale was changed. Its icons grow under the pointer
+in a window of their own over the dock, and that window was placed for the scale it opened at, while the dock moved and
+drew nothing under it. The Deskbar now puts it away when the scale differs from the one it opened at. The dock is told
+where it is, and whether the pointer is over it, after every change.
+
+It also stayed after the pointer had gone. The window manager says that with a move at -1, -1, which was turned into
+points like any place, and at 200% it rounded to 0, 0: a place in the dock. It is now left as it is. `x86-dock-1` changes
+the scale to 200% and back with the pointer over the dock.

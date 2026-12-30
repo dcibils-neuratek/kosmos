@@ -592,6 +592,12 @@ and slept for ever, keeping its pages for the chip's DMA. It now marks
 the radio gone in the ring and keeps answering its door, with no radio to
 offer.
 
+Since 0.12.525 it also starts the firmware again, after a second at first
+and up to a minute if it keeps stopping, and answers the network stack's
+door all along (`testing.md` 18.1434). A network that changes channel is
+handled the same way: the firmware is started again and the network
+joined on its new channel.
+
 `x86-wifi-both` boots with `intel+usb` and the Intel chip simulated. QEMU
 has no dongle, so the USB radio never becomes ready and the station has to
 take the Intel one by itself: the scan, the joins, a lease, a ping and a

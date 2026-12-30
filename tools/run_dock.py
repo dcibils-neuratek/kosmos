@@ -452,6 +452,34 @@ def main():
                                 guest.seen[mark:])
             said["drawn with"] = settled.group(1) if settled else None
 
+            # ---- 2c: the scale changed with the pointer over the dock. The
+            # lens goes with the old scale, a new one opens over the dock where
+            # it is now, and it goes when the pointer leaves - at 200% too,
+            # where the -1 that says so used to round to 0.
+            session.put(b'fs.send("/Running/wm", { type = "scale", pct = tonumber(args) })',
+                        "/Temporary/scale.lua")
+            guest.mouse_to(*R._to_tablet(width // 2, dy + dh // 2, width, height))
+            time.sleep(1)
+            said["rescaled"] = []
+            for pct in (200, 100):
+                mark = len(guest.seen)
+                session.run("/Temporary/scale.lua %d" % pct)
+                time.sleep(1.5)
+                guest._read_available()
+                lens = re.findall(r"wm: window Deskbar lens at \d+,(\d+) \d+x(\d+)", guest.seen[mark:])
+                put_away = "wm: closed Deskbar lens" in guest.seen[mark:]
+                mark = len(guest.seen)
+                guest.mouse_to(*R._to_tablet(width // 2, height // 3, width, height))
+                time.sleep(1.5)
+                guest._read_available()
+                left = "wm: closed Deskbar lens" in guest.seen[mark:]
+                foot = int(lens[-1][0]) + int(lens[-1][1]) if lens else None
+                said["rescaled"].append((pct, put_away, foot, left))
+                guest.mouse_to(*R._to_tablet(width // 2, dy + dh // 2, width, height))
+                time.sleep(1)
+            guest.mouse_to(*R._to_tablet(width // 2, height // 3, width, height))
+            time.sleep(1.5)
+
             # The setting, as Appearance's slider tells it.
             mark = len(guest.seen)
             session.run("setprop /Running/Deskbar/magnify 80")
@@ -1350,6 +1378,15 @@ def main():
             fails.append("the lens closed over a dock drawn without its icons, so the dock was "
                          "left empty: %r" % said.get("drawn with"))
 
+        for pct, put_away, foot, left in said.get("rescaled", []):
+            want = height - GAP * pct // 100
+            if not put_away or foot is None or abs(foot - want) > 1:
+                fails.append("at %d%% the dock's icons were not put over the dock again: the old "
+                             "lens closed %s, the new one ends at %s, the dock at %d"
+                             % (pct, put_away, foot, want))
+            if not left:
+                fails.append("at %d%% the dock's icons stayed grown after the pointer left" % pct)
+
         if said.get("magnify set") is None:
             fails.append("setprop /Running/Deskbar/magnify 80 was not heard by the dock")
 
@@ -1732,7 +1769,7 @@ def main():
     # Counted as the blocks above are: three every boot answers - the
     # look, the login items once, nothing dead - and each half's own.
     # (This said 58 for the whole while the blocks were 65.)
-    checks = 3 + (50 if part != 2 else 0) + (32 if part != 1 else 0)
+    checks = 3 + (54 if part != 2 else 0) + (32 if part != 1 else 0)
 
     if fails:
         print("FAIL: %d of %d checks on the dock%s:"

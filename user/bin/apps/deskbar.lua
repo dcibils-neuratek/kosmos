@@ -3460,14 +3460,14 @@ if DOCKED then
 
     if UPRIGHT then
       local y0 = math.max(0, win.origin_y - spare)
-      local y1 = math.min(sh, win.origin_y + win.h + spare)
+      local y1 = math.min(sh * 100 // (win.pct or 100), win.origin_y + win.h + spare)
       local x0 = EDGE == "left" and win.origin_x or (win.origin_x - lift)
 
       return x0, y0, win.w + lift, y1 - y0, lift
     end
 
     local x0 = math.max(0, win.origin_x - spare)
-    local x1 = math.min(W, win.origin_x + win.w + spare)
+    local x1 = math.min(W * 100 // (win.pct or 100), win.origin_x + win.w + spare)
 
     return x0, win.origin_y - lift, x1 - x0, H + lift, lift
   end
@@ -3481,14 +3481,31 @@ if DOCKED then
   local function close_lens()
     if lens then
       lens:close()
-      print("deskbar: the icons settled, the dock drawn "
-            .. (dock_drew_icons and "with them" or "without them"))
+      if lens.pct == win.pct then
+        print("deskbar: the icons settled, the dock drawn "
+              .. (dock_drew_icons and "with them" or "without them"))
+      end
     end
 
     lens, lens_cells, lens_px, lens_amount, lens_want = nil, nil, nil, 0, 0
     lens_closing, lens_peak_said = false, nil
     lens_live = false
     pace_breathing()
+  end
+
+  -- The lens and the tip were placed for the scale they opened at. True when
+  -- a new one has just put them away.
+  local function outgrown()
+    local old = false
+
+    if tip and tip.pct ~= win.pct then hide_tip() old = true end
+    if lens and lens.pct ~= win.pct then
+      close_lens()
+      print("deskbar: a new scale, the lens put away")
+      old = true
+    end
+
+    return old
   end
 
   local function open_lens()
@@ -3551,6 +3568,8 @@ if DOCKED then
   -- A pass of it, from the dock's frame (`dock_frame`): grown or settled a
   -- step, drawn, and closed once settled. True while it still moves.
   local function lens_frame()
+    if outgrown() then return true end
+
     -- Closed, and true: the pass that closes the lens repaints the dock,
     -- with nothing over it now - a close from `lens_hover` (magnifying
     -- turned off, a drag begun) included.
@@ -3642,6 +3661,7 @@ if DOCKED then
     -- Away is -1, -1 on every edge; along the row otherwise.
     local x = (px or -1) < 0 and -1 or along(px, py or 0)
 
+    if outgrown() then win.dirty = true end
     lens_hover(x)
 
     local it = (x >= 0) and hit_at(x) or nil

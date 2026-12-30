@@ -515,6 +515,9 @@ suite("x86-wifi-signin", "app", ["program:signin", "lib:signin.lua", "lib:wifi.l
 suite("x86-wifi-intel", "core", ["driver:net/iwx", "server:wifid", "files:user/include/wifiring.h",
                                  "program:wifi"],
       "run_wifi.py --intel: wifid over the Intel driver's door, iwxsim behind it; wifi scan")
+suite("x86-wifi-stops", "core", ["driver:net/iwx", "server:wifid", "server:net",
+                                 "files:user/include/wifiring.h", "program:wifi"],
+      "run_wifi.py --stops: the Intel radio's firmware stops, the stack goes on, the radio comes back")
 suite("x86-wifi-both", "core", ["driver:net/iwx", "server:wifid", "files:user/include/wifiring.h",
                                 "program:wifi"],
       "run_wifi.py --both: wifid handed the USB and Intel doors, the Intel radio taken by itself")
