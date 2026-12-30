@@ -1589,7 +1589,7 @@ static unsigned long lock_home(struct thread *t)
     return flags;
 }
 
-/* Asks `cpu` for a switch if `t`, ready there, outranks what it runs. The
+/* Asks `cpu` for a switch if `t`, ready there, goes before what it runs. The
  * caller holds the queue's lock, and wakes the core after letting it go. */
 static void preempt_for(unsigned cpu, struct thread *t)
 {
@@ -1597,7 +1597,8 @@ static void preempt_for(unsigned cpu, struct thread *t)
     struct thread *running = percpu_running(target);
 
     if (running != NULL && t != running
-        && t->sched.effective > running->sched.effective
+        && (t->sched.effective > running->sched.effective
+            || (t->sched.effective == running->sched.effective && running->sched.computing))
         && cores[cpu].policy->preempts != NULL && cores[cpu].policy->preempts(running, t)) {
         target->preempt_pending = true;
     }
@@ -2260,7 +2261,12 @@ void thread_preempt_if_needed(void)
             refresh_effective(current);     /* from its next turn */
         }
 
-        cores[cpu].policy->enqueue(cpu, current);
+        if (cores[cpu].policy->preempted != NULL) {
+            cores[cpu].policy->preempted(cpu, current);
+        } else {
+            cores[cpu].policy->enqueue(cpu, current);
+        }
+
         next = cores[cpu].policy->pick_next(cpu);
 
         spin_unlock(&cores[cpu].lock, flags);
@@ -2780,7 +2786,11 @@ void thread_wake(struct thread *t)
             }
         }
 
-        cores[cpu].policy->enqueue(cpu, t);
+        if (cores[cpu].policy->woken != NULL) {
+            cores[cpu].policy->woken(cpu, t);
+        } else {
+            cores[cpu].policy->enqueue(cpu, t);
+        }
 
         /*
          * **And if it outranks whoever is running *there*, say so there.**

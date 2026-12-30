@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-29, at 0.12.515.
+Last updated: 2026-12-29, at 0.12.517.
 
 ---
 
@@ -23,6 +23,9 @@ processors, Android has four, and a machine ends with its window (0.12.514, 18.1
 Random system calls (X1) found five faults in Nebula the same evening, among them that any program could end
 a server or stop the computer; they are fixed (0.12.515, 18.1421).
 **0.12.516**: a page unmapped during a system call no longer stops Nebula (`testing.md` 18.1422).
+**0.12.517**: a request beside a busy program takes 1.6 µs on the M700, from 16 ms (18.1424). The website is online
+with its Security page. Agreed the same evening for Release 1: System Monitor's redesign (R1 to R4 being written),
+and SVG files, live icons, any scale and a desktop with no bitmaps (`roadmap.md`).
 
 **Next**: the servers' protocols (X2); the T14's radios when it is on, and R1-12, each main
 application used for an hour.

@@ -1,3 +1,7 @@
+0.12.517  29 December 2026
+Speed: programs answer at once beside a busy one
+  A program that was waiting for an answer runs as soon as it arrives, even when another program is using the whole processor.
+
 0.12.516  29 December 2026
 Security: a program can no longer stop the computer during a system call
     Giving memory back at the wrong moment did.

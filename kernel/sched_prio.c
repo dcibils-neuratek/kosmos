@@ -94,18 +94,20 @@ static unsigned quantum_ticks = TICK_HZ / 125;
  * internally would expose a moment with neither thread in the queue.
  */
 /*
- * **A core's heads and tails together, 128 bytes, a power of two**
+ * **A core's heads and tails together, 256 bytes, a power of two**
  * (`testing.md` 18.913). Sized for `CPU_MAX` as separate arrays they sat
  * kilobytes apart, past what one base register and an immediate offset
  * reach, and every pick and enqueue paid an extra address for it. With the
  * bits inside as well the stride was 136, and a multiply; the bits are an
  * array of their own, as they were.
  */
+#define SLOTS  (2u * SCHED_PRIORITIES)
+
 static struct prio_core {
-    struct thread *head[SCHED_PRIORITIES];
-    struct thread *tail[SCHED_PRIORITIES];
+    struct thread *head[SLOTS];
+    struct thread *tail[SLOTS];
 } queue[CPU_MAX];
-_Static_assert(sizeof(struct prio_core) == 128, "a shift, not a multiply");
+_Static_assert(sizeof(struct prio_core) == 256, "a shift, not a multiply");
 
 static unsigned occupied[CPU_MAX];
 
@@ -152,12 +154,23 @@ static inline unsigned level_of(const struct thread *t)
     return t->sched.effective;
 }
 
+/*
+ * Each level has two queues. The upper one holds the threads woken with
+ * some of their turn left, which run before their peers. A turn is counted
+ * across the times a thread blocks and a new one starts only once it has
+ * run out, so going first never gives a thread more than its share.
+ */
+static inline unsigned slot_of(const struct thread *t)
+{
+    return 2u * level_of(t) + (t->sched.ahead ? 1u : 0u);
+}
+
 /* One core's queues emptied, as it takes this policy up (`sched.h`). */
 static void prio_reset(unsigned cpu)
 {
     unsigned i;
 
-    for (i = 0; i < SCHED_PRIORITIES; i++) {
+    for (i = 0; i < SLOTS; i++) {
         queue[cpu].head[i] = NULL;
         queue[cpu].tail[i] = NULL;
     }
@@ -174,12 +187,12 @@ static void prio_init(void)
     }
 }
 
-/* The highest level with anybody in it on `cpu`, or SCHED_PRIORITIES when
- * that core's queue is empty. */
+/* The highest slot with anybody in it on `cpu`, or SLOTS when that core's
+ * queue is empty. */
 static unsigned highest(unsigned cpu)
 {
     if (occupied[cpu] == 0) {
-        return SCHED_PRIORITIES;
+        return SLOTS;
     }
 
     return 31u - (unsigned)__builtin_clz(occupied[cpu]);
@@ -187,7 +200,7 @@ static unsigned highest(unsigned cpu)
 
 static void prio_enqueue(unsigned cpu, struct thread *t)
 {
-    unsigned level = level_of(t);
+    unsigned level = slot_of(t);
 
     t->sched.next = NULL;
     occupied[cpu] |= 1u << level;
@@ -202,10 +215,33 @@ static void prio_enqueue(unsigned cpu, struct thread *t)
     queue[cpu].tail[level] = t;
 }
 
-/* Takes `t` out of whichever level holds it, and enqueues it at its own. */
+/* A thread that blocked. With some of its turn left it goes ahead. */
+static void prio_woken(unsigned cpu, struct thread *t)
+{
+    t->sched.computing = false;
+    t->sched.ahead = t->sched.quantum > 0;
+    prio_enqueue(cpu, t);
+}
+
+/* A thread that was running. It keeps its place at the front of its level
+ * while it has some of its turn left. */
+static void prio_preempted(unsigned cpu, struct thread *t)
+{
+    unsigned slot = slot_of(t);
+
+    if (t->sched.quantum == 0 || queue[cpu].head[slot] == NULL) {
+        prio_enqueue(cpu, t);
+        return;
+    }
+
+    t->sched.next = queue[cpu].head[slot];
+    queue[cpu].head[slot] = t;
+}
+
+/* Takes `t` out of whichever slot holds it, and enqueues it at its own. */
 static void prio_requeue(unsigned cpu, struct thread *t)
 {
-    for (unsigned level = 0; level < SCHED_PRIORITIES; level++) {
+    for (unsigned level = 0; level < SLOTS; level++) {
         struct thread *before = NULL;
         struct thread *at = queue[cpu].head[level];
 
@@ -242,7 +278,7 @@ static struct thread *prio_pick_next(unsigned cpu)
     unsigned level = highest(cpu);
     struct thread *t;
 
-    if (level >= SCHED_PRIORITIES) {
+    if (level >= SLOTS) {
         return NULL;
     }
 
@@ -257,10 +293,13 @@ static struct thread *prio_pick_next(unsigned cpu)
 
     t->sched.next = NULL;
 
-    /* A fresh turn starts here rather than at enqueue, so a thread that
-     * yields repeatedly without ever being chosen does not accumulate
-     * one. */
-    t->sched.quantum = quantum_ticks;
+    /* A turn that ran out starts again here, after waiting behind its
+     * peers. */
+    if (t->sched.quantum == 0) {
+        t->sched.quantum = quantum_ticks;
+    }
+
+    t->sched.ahead = false;
 
     return t;
 }
@@ -272,6 +311,8 @@ static bool prio_ready(unsigned cpu)
 
 static bool prio_tick(struct thread *running)
 {
+    running->sched.computing = true;
+
     if (running->sched.quantum > 0) {
         running->sched.quantum--;
         return false;
@@ -284,18 +325,21 @@ static bool prio_tick(struct thread *running)
  * Should `woken` take the CPU from `running` now, rather than when its
  * quantum runs out?
  *
- * Strictly greater, not greater-or-equal: a peer waits its turn, which is
- * what keeps round robin round. Only a superior interrupts.
+ * A superior always does. A peer does when it has some of its turn left and
+ * `running` has been computing. A thread that only answers messages is left
+ * to finish, because it is about to block.
  */
 static bool prio_preempts(const struct thread *running,
                           const struct thread *woken)
 {
-    return level_of(woken) > level_of(running);
+    unsigned w = level_of(woken), r = level_of(running);
+
+    return w > r || (w == r && woken->sched.ahead && running->sched.computing);
 }
 
 static bool prio_outranked(unsigned cpu, const struct thread *running)
 {
-    return occupied[cpu] != 0 && highest(cpu) > level_of(running);
+    return occupied[cpu] != 0 && highest(cpu) / 2u > level_of(running);
 }
 
 void sched_set_quantum(unsigned ticks)
@@ -324,5 +368,7 @@ const struct scheduler sched_priority = {
     .tick      = prio_tick,
     .preempts  = prio_preempts,
     .requeue   = prio_requeue,
+    .woken     = prio_woken,
+    .preempted = prio_preempted,
     .outranked = prio_outranked,
 };

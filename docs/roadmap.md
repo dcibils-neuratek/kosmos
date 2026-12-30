@@ -889,6 +889,8 @@ details that open in place.
 
 Filters, animation and masks wait.
 
+**The first is built**, in 0.12.517 (`testing.md` 18.1424): 16 ms became 1.6 µs.
+
 **What Linux does better on the M700 - 29 December 2026** (`testing.md` 18.1423), in this order: a thread that has
 been waiting goes ahead of one of the same priority that has been computing, bounded so it cannot starve it (a
 request and its reply take 16 ms beside a busy program, Linux 5 µs); a 4 ms sleep that ends after 4 ms rather than 8

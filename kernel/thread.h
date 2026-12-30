@@ -215,6 +215,14 @@ struct thread {
         unsigned long  quantum;
 
         /*
+         * `computing`: a tick landed on it since it last blocked. `ahead`:
+         * it was woken with some of its turn left, and waits in front of
+         * the peers that were not (`sched_prio.c`).
+         */
+        bool           computing;
+        bool           ahead;
+
+        /*
          * **The audio band, asked for** (`sched.h`, `SCHED_PRIO_AUDIO`):
          * whether this thread asked for it, the band it had before and
          * drops back to when it overruns, the ticks it has run since it was

@@ -3718,6 +3718,71 @@ static bool test_a_band_given_back_gives_up_the_core(void)
 }
 
 /*
+ * Two threads passing messages beside one that only computes, all of one
+ * band on one core. A hundred requests must not each wait for the busy
+ * thread's turn to end, and the busy thread must still get its share of the
+ * core. A Mac that stops QEMU can spoil one attempt, so there are three.
+ */
+#define BESIDE_CALLS   100u
+#define BESIDE_TICKS   (TICK_HZ / 2u)
+
+static bool test_messages_beside_a_busy_thread(void)
+{
+    bool quick = false, shared = false;
+
+    for (unsigned attempt = 0; attempt < 3 && !(quick && shared); attempt++) {
+        struct message msg = { 0 }, reply;
+        cap_t cap = ipc_endpoint_create();
+        struct thread *server = thread_create_suspended("beside", echo_server, (void *)~(uintptr_t)0);
+        struct thread *busy = thread_create_suspended("busy", spinner, NULL);
+        unsigned long mine = thread_current()->ticks, theirs, pair;
+        uint64_t start, took = 0;
+        unsigned calls = 0;
+
+        if (cap < 0 || server == NULL || busy == NULL) {
+            return false;
+        }
+
+        spinner_stop = false;
+        server_cap = ipc_cap_grant(server, cap | CAP_SERVE);
+        thread_wake(server);
+        thread_wake(busy);
+        start = cntpct();
+
+        while (cntpct() - start < (uint64_t)BESIDE_TICKS * cntfrq() / TICK_HZ || calls < BESIDE_CALLS) {
+            if (ipc_call(cap, &msg, &reply) != IPC_OK) {
+                return false;
+            }
+
+            if (++calls == BESIDE_CALLS) {
+                took = (cntpct() - start) * TICK_HZ / cntfrq();
+            }
+        }
+
+        theirs = busy->ticks;
+        pair = thread_current()->ticks - mine + server->ticks;
+        spinner_stop = true;
+        (void)ipc_endpoint_destroy(cap);
+
+        for (unsigned i = 0; i < 1000000u && (busy->state != THREAD_DEAD || server->state != THREAD_DEAD); i++) {
+            thread_yield();
+        }
+
+        /* A turn each way is four ticks a request, 400 in all. */
+        quick = took < BESIDE_CALLS / 2u;
+        shared = theirs * 5u >= theirs + pair && pair * 5u >= theirs + pair;
+
+        if (!(quick && shared)) {
+            kputs("   (100 requests in "); kputu(took);
+            kputs(" ticks; the busy thread ran "); kputu(theirs);
+            kputs(", the pair "); kputu(pair); kputs(")\n");
+        }
+    }
+
+    return quick && shared;
+}
+
+/*
  * **A reply token names a call, and nothing made up names one** (0.11).
  *
  * `SYS_RECEIVE` handed a process the waiting thread's kernel address and
@@ -12301,6 +12366,7 @@ static const struct test tests[] = {
     { "sched: a queued caller lends its band", test_a_queued_caller_lends_its_band },
     { "sched: a loan reaches the next server", test_a_loan_reaches_the_server_waited_on },
     { "sched: a band given back gives up the core", test_a_band_given_back_gives_up_the_core },
+    { "sched: messages beside a busy thread", test_messages_beside_a_busy_thread },
     { "ipc: a reply token names a call, and nothing forged does", test_a_reply_token_names_a_call_and_nothing_forged_does },
     { "fp: a preemption preserves d0",         test_fp_survives_a_preemption },
 #if !defined(__aarch64__)

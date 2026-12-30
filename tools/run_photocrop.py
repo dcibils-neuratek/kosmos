@@ -49,6 +49,7 @@ W, H = 600, 400
 SCENE, COPY = "/Home/scene.png", "/Home/scene (edited).png"
 CAMERA, CAMERA_COPY = "/Home/camera.jpg", "/Home/camera (edited).jpg"
 MENU_REPLACE = (985, 232)      # its row, in the window's menu
+PICTURE = re.compile(r"photo: picture at (\d+),(\d+) (\d+)x(\d+) from 0,0")
 FRAME = re.compile(r"cropview: frame (-?\d+),(-?\d+) (\d+)x(\d+)")
 
 
@@ -135,6 +136,11 @@ def main():
         return frame(mark, "the frame dragged")
 
     def press(x, y):
+        """Presses the place that is x, y when the window opened at 110, 70.
+        A picture is centred 590, 351 into the window, wherever that is."""
+        px, py, pw, ph = (int(v) for v in PICTURE.findall(guest.seen)[-1])
+        x += px + pw // 2 - 590 - 110
+        y += py + ph // 2 - 351 - 70
         guest.mouse_to(*R._to_tablet(x, y, width, height))
         time.sleep(0.12)
         guest.mouse_button(True)
@@ -210,7 +216,7 @@ def main():
         # ---- Escape asks -------------------------------------------------------
         x, y, w, h = crop(SCENE)
         drag(x + w, y + h, x + w - 100, y + h - 60)
-        # Square, the third row of the panel, in a window opened at 110, 70.
+        # Square, the third row of the panel.
         mark = len(guest.seen)
         press(1140, 240)
         square = frame(mark, "the square frame")

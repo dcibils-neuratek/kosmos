@@ -116,6 +116,14 @@ struct scheduler {
      */
     void (*requeue)(unsigned cpu, struct thread *t);
 
+    /*
+     * `enqueue`, for a thread that was blocked and has been woken, and for
+     * one that was preempted. Optional: without them both go through
+     * `enqueue`.
+     */
+    void (*woken)(unsigned cpu, struct thread *t);
+    void (*preempted)(unsigned cpu, struct thread *t);
+
     /* Whether a thread waiting in `cpu`'s queue outranks `running`. The
      * caller holds the queue's lock. Optional, as `requeue` is. */
     bool (*outranked)(unsigned cpu, const struct thread *running);

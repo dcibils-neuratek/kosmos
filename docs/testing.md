@@ -55311,3 +55311,33 @@ them on the seven other processors and none beside the test, so nothing slowed. 
 request and its reply take 16 ms, at the programs' own priorities and at equal ones: each side waits a whole 8 ms
 turn of the busy program when it is woken. Linux lets a thread that has just been waiting go ahead of one that has
 been computing.
+
+### 18.1424 A woken thread goes ahead of a busy one (0.12.517, 29 December 2026)
+
+Diego, shown 18.1423: "yes, do the busy fix right after the push". A turn is now counted across the times a thread
+blocks (`sched_prio.c`): what is left is kept, and a new one starts only once it has run out and the thread has
+waited behind its peers. A thread woken with some of its turn left waits in front of its peers, and takes the core at
+once from one that has been computing (a tick landed on it since it last blocked). A server answering is left alone,
+since it is about to block. A thread preempted with some of its turn left goes back to the front of its level; it
+used to go to the back.
+
+The kernel's test, `sched: messages beside a busy thread`: three threads of one band on one core, two passing
+messages and one computing. A hundred requests in under 50 ticks, and neither side under a fifth of the core. The old
+scheduler: 596 ticks, the busy thread 597 of them. The new one passes, on both architectures.
+
+On the M700, a busy program pinned on every processor, the program of 18.1423:
+
+| request and reply, 16 bytes | median | mean | 99% |
+|---|---|---|---|
+| 0.12.516 | 16,000 µs | 15,453 µs | 18,653 µs |
+| **0.12.517** | **1.6 µs** | **4.1 µs** | **1.7 µs** |
+| Linux 6.18, protections off | 2.5 µs | 4.8 µs | |
+
+The worst is 20 ms: the pair used its turn up and waited for the busy one's. With nothing else running the median is
+1.256 µs, as before. `make bench`: `context_switch` 14.630 as before, `ipc_roundtrip` 72.653 against 71.840 in
+0.12.516 (+1.9% over the baseline, inside 2%), `exception` 7.625.
+
+**The gate**: 289 of 290 in 1288 s. `x86-photocrop` failed every time: with programs woken sooner, Log opens before
+Tracker at login, so Photo Viewer finds another free place, 72 pixels to the left, and the suite clicked fixed places on
+the screen. Its clicks now follow the window (4 of 4 pass). `x86-equaliser` and `x86-player-exact` were held off by the
+Mac for 296 and 322 ms and passed alone.
