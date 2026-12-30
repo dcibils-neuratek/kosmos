@@ -867,6 +867,11 @@ static void link_changed(struct r8169 *c)
     }
 }
 
+bool r8169_quiet(struct r8169 *c)
+{
+    return quiet_and_reset(c);
+}
+
 bool r8169_start(struct r8169 *c)
 {
     take_over(c);

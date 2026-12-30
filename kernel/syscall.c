@@ -2267,6 +2267,7 @@ void syscall_dispatch(struct syscall_frame *sc)
             break;
         }
 
+        s->device = phys;
         sharemap_ready(s);
         result = (long)base;
         break;
@@ -3030,6 +3031,10 @@ void syscall_dispatch(struct syscall_frame *sc)
 
     case SYS_CHILD_PULSE:
         result = sys_child_pulse(p, (long)sc->arg[0], (uint32_t)sc->arg[1]);
+        break;
+
+    case SYS_SERVER_ASKED:
+        result = ipc_endpoint_asked((cap_t)sc->arg[0]);
         break;
 
     case SYS_PULSE:

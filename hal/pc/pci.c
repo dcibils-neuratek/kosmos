@@ -752,6 +752,16 @@ void pci_set_master(struct pci_device *dev)
     }
 }
 
+void pci_clear_master(struct pci_device *dev)
+{
+    uint32_t command = pci_config_read(dev->bus, dev->slot, dev->function,
+                                       PCI_COMMAND);
+
+    pci_config_write(dev->bus, dev->slot, dev->function, PCI_COMMAND,
+                     command & 0xFFFFu & ~(uint32_t)COMMAND_MASTER);
+    (void)pci_config_read(dev->bus, dev->slot, dev->function, PCI_COMMAND);
+}
+
 void pci_enable(struct pci_device *dev)
 {
     uint32_t command = pci_config_read(dev->bus, dev->slot, dev->function,

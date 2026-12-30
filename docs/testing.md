@@ -55738,3 +55738,26 @@ it reports and the limit of half size are of the fit alone.
 
 The whole gate over 0.12.519 to 0.12.531: 291 of 292 suites in 1,337 s. `arm-sandbox` ran out of its 30 seconds beside
 the others; alone it takes 18 and passes its 236, three times of three. Its limit is 90 now.
+
+## 18.1441 The watchdog: a driver that hangs, and a dead driver's card (0.12.532, 30 December 2026)
+
+`docs/restart.md` step 6, H1 and H2. `x86-watchdog`, four machines with an e1000e:
+
+- the driver made to hang thirty seconds after boot (`opt/kosmos/e1000fault=hang`): `init` ends it and starts it again,
+  a ping is answered, and nothing else is ended;
+- the driver stopped and started twice: the card's bus mastering, read from its configuration space through QEMU's
+  monitor, is off while no driver runs and on again after;
+- a driver that hangs every time (`hangs`): left off after the fourth, and the machine goes on.
+- one processor, and a program at the prompt that computes for forty seconds: nothing is ended.
+
+The last one came from the whole gate. `x86-sql` and `x86-ssl-slow` compute on one processor, and `init` ended Bluetooth,
+the discovery server and the firewall there for not answering. They were ready to run and had been given no time. `init`
+now looks twice, 20 ms apart, when somebody is silent. If a server is ready both times and got no time, only the ones that
+did get some count as silent, which is what a driver that spins looks like. Without the rule the fourth machine ends the
+discovery server and the firewall twice each.
+
+Control: `hal_device_let_go` made to say it and do nothing; bus mastering found on both times. The kernel's own test is
+`ipc: a server is asked for`.
+
+The suite's first version read the card with the guest running. Both use the same two ports, and it read another
+device's answer. It stops the guest now and checks the address it asked for.

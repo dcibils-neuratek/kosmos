@@ -2661,6 +2661,20 @@ void process_exit(struct process *p, int code)
     irq_release_owned_by(p);
 
     /*
+     * A device this process drove may still be writing into the pages freed
+     * below, so it loses its access to memory first (`hal_device_let_go`).
+     */
+    {
+        const struct sharemap *s;
+
+        for (s = p->shares; s != NULL; s = s->next) {
+            if (s->device != 0) {
+                hal_device_let_go(s->device);
+            }
+        }
+    }
+
+    /*
      * **Its guests and their vCPUs** (`vm.h`): owned as a line is, so they
      * end here, with every thread already gone and before the capabilities
      * that name them. A guest lets go of the regions it held, which the

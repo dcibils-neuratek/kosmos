@@ -1007,6 +1007,8 @@ SUITES = [
     # The PDF Viewer's window (`docs/pdfview.md` step 2): the whole document
     # at Fit width, keys, zoom, menus by name, resized.
     Suite("x86-pdfview", ["python3", "tools/run_pdfview.py", X86], x86=True),
+    # A driver that hangs, ended and started again (`docs/restart.md`, step 6).
+    Suite("x86-watchdog", ["python3", "tools/run_watchdog.py", X86], x86=True),
     # Windows that draw their own pixels, at 125% (`docs/ui.md` 16.18).
     Suite("x86-sharp", ["python3", "tools/run_sharp.py", X86], x86=True),
 

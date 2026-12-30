@@ -125,6 +125,10 @@ struct endpoint {
     struct thread *server;
     unsigned       server_id;
 
+    /* How many times `ipc_endpoint_asked` looked since anybody last
+     * received here or was waiting to. */
+    unsigned       asked;
+
     /* Pulses waiting to be received, oldest at `pulse_head` (`ipc.h`). */
     struct pulse pulses[PULSE_RING];
     unsigned     pulse_head;
@@ -1215,6 +1219,7 @@ again:
         ep->receivers = NULL;
         ep->watcher = NULL;
         ep->server = NULL;
+        ep->asked = 0;
         ep->awaiting_reply = NULL;
         spin_unlock(&ep->lock, flags);
 
@@ -1751,6 +1756,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
      * moves another core must not see half of. */
     epflags = spin_lock(&ep->lock);
     ep->server_id = self->id;
+    ep->asked = 0;
     __atomic_store_n(&ep->server, self, __ATOMIC_RELEASE);
 
     s = queue_pop(&ep->senders);
@@ -2030,6 +2036,27 @@ void ipc_endpoint_unwatch(struct endpoint *ep, struct thread *t, unsigned slot)
     if (t->ipc.watching[slot] == ep) {
         t->ipc.watching[slot] = NULL;
     }
+}
+
+long ipc_endpoint_asked(cap_t index)
+{
+    unsigned long flags;
+    struct endpoint *ep = ipc_endpoint_lock(thread_current(), index, &flags);
+    long asked;
+
+    if (ep == NULL) {
+        return IPC_ERR_BAD_CAP;
+    }
+
+    if (ep->receivers != NULL || ep->watcher != NULL) {
+        ep->asked = 0;
+    } else if (ep->asked < INT32_MAX) {
+        ep->asked++;
+    }
+
+    asked = (long)ep->asked;
+    ipc_endpoint_unlock(ep, flags);
+    return asked;
 }
 
 struct endpoint *ipc_endpoint_peek(struct thread *t, cap_t index)

@@ -263,6 +263,30 @@ static inline long kosmos_dev_config(unsigned long kind, unsigned long index,
     return sys3(SYS_DEV_CONFIG, (long)kind, (long)index, (long)offset);
 }
 
+/*
+ * Lets the device read and write memory. A driver calls this once it has reset
+ * the device, because the kernel takes that access away when a driver ends.
+ */
+static inline long kosmos_dev_reach(unsigned long kind, unsigned long index)
+{
+    long command = kosmos_dev_config(kind, index, 0x04);
+
+    if (command < 0) {
+        return command;
+    }
+
+    /* Memory decoding and bus mastering on, I/O off, no status bit cleared. */
+    return sys4(SYS_DEV_CONFIG_SET, (long)kind, (long)index, 0x04,
+                (command & 0xFFFE) | 0x6);
+}
+
+/* 0 while the server of `cap` waits for a message, else how many times it was
+ * asked since it last collected one (`SYS_SERVER_ASKED`). */
+static inline long kosmos_server_asked(long cap)
+{
+    return sys1(SYS_SERVER_ASKED, cap);
+}
+
 /* The registers, mapped uncached. RAM is refused. */
 static inline long kosmos_dev_map(unsigned long phys, unsigned long pages)
 {

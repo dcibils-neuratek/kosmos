@@ -158,6 +158,13 @@ static bool bring_up(struct say_line *line, const struct dev_info *dev)
         return false;
     }
 
+    if (!r8169_quiet(&card.chip)) {
+        say_plain(line, "the card did not come out of its reset");
+        return false;
+    }
+
+    (void)kosmos_dev_reach(DEV_REALTEK_ETHERNET, 0);
+
     if (!memory(&card.chip)) {
         say_plain(line, "no memory the card can reach for its rings");
         return false;

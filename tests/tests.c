@@ -3985,6 +3985,75 @@ static void watched_sleeper(void *arg)
     thread_exit();
 }
 
+/*
+ * `ipc_endpoint_asked`: it counts while the server neither waits nor collects,
+ * and is nought again while it waits.
+ */
+static volatile cap_t asked_server_cap;
+static volatile bool  asked_go, asked_busy, asked_server_done;
+
+static void asked_server(void *arg)
+{
+    struct message msg;
+    struct thread *sender;
+
+    (void)arg;
+
+    /* Busy: neither waiting nor collecting. */
+    asked_busy = true;
+    while (!asked_go) {
+        thread_yield();
+    }
+
+    /* Then waiting, until the endpoint is destroyed. */
+    (void)ipc_receive(asked_server_cap, &msg, &sender, false, 0);
+    asked_server_done = true;
+    thread_exit();
+}
+
+static bool test_a_server_is_asked_for(void)
+{
+    struct thread *server;
+    uint64_t give_up;
+    bool counted, waiting;
+    cap_t ep;
+
+    asked_go = asked_busy = asked_server_done = false;
+    ep = ipc_endpoint_create();
+    server = thread_create_suspended("asked-server", asked_server, NULL);
+
+    if (ep < 0 || server == NULL) {
+        return false;
+    }
+
+    asked_server_cap = ipc_cap_grant(server, ep | CAP_SERVE);
+    thread_wake(server);
+    give_up = thread_deadline_in(TICK_HZ);
+
+    while (!asked_busy && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    counted = ipc_endpoint_asked(ep) == 1 && ipc_endpoint_asked(ep) == 2
+           && ipc_endpoint_asked(ep) == 3;
+    asked_go = true;
+    waiting = false;
+
+    while (!waiting && cpu_cycles() < give_up) {
+        thread_yield();
+        waiting = ipc_endpoint_asked(ep) == 0;
+    }
+
+    waiting = waiting && ipc_endpoint_asked(ep) == 0;
+    (void)ipc_endpoint_destroy(ep);
+
+    while (!asked_server_done && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    return counted && waiting && asked_server_done && ipc_endpoint_asked(ep) < 0;
+}
+
 static bool test_a_caller_ends_a_watched_sleep(void)
 {
     struct thread *caller, *sleeper;
@@ -12336,6 +12405,7 @@ static const struct test tests[] = {
     { "ipc: call and reply",                   test_ipc_call_and_reply },
     { "ipc: a pulse is sent without waiting",  test_a_pulse_is_sent_without_waiting },
     { "ipc: a caller ends a watched sleep",    test_a_caller_ends_a_watched_sleep },
+    { "ipc: a server is asked for",            test_a_server_is_asked_for },
     { "ipc: both arrival orders work",         test_ipc_works_in_both_arrival_orders },
     { "ipc: destroy wakes the blocked",        test_destroying_an_endpoint_wakes_the_blocked },
     { "ipc: a stale capability fails",         test_a_stale_capability_fails },

@@ -1,3 +1,10 @@
+0.12.532  30 December 2026
+Drivers and servers: one that stops answering is started again
+    The Ethernet driver, the network, the sound, the graphics driver and
+    five more are looked at every three seconds. One silent for fifteen is
+    ended and started again, and left off if it keeps happening. A driver's
+    device can no longer write to memory once its driver has ended.
+
 0.12.531  30 December 2026
 Mail, Kosmos Write and PDF Viewer: sharp at every scale of the desktop
     Their pages, their toolbars and the window you write a message in are

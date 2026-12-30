@@ -773,7 +773,14 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  */
 #define SYS_CLOCK_SET   86  /* (seconds, ns)          -> 0 or error         */
 #define SYS_DISK_FLUSH  87  /* ()                     -> 0 or error         */
-#define SYS_MAX         88
+/*
+ * **Whether a server is there** (`docs/restart.md`, step 6): 0 while it waits
+ * for a message, else how many times this was asked since it last collected
+ * one. A supervisor asks every few seconds and ends one that stays silent.
+ * `cap` must carry the right to serve, which a client's does not.
+ */
+#define SYS_SERVER_ASKED 88 /* (cap)                  -> count or error     */
+#define SYS_MAX         89
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1

@@ -52,6 +52,12 @@ bool hal_device_config_write(unsigned kind, unsigned index, unsigned offset,
     return false;
 }
 
+/* Nothing a driver maps on this board reads or writes memory by itself. */
+void hal_device_let_go(uintptr_t registers)
+{
+    (void)registers;
+}
+
 /*
  * What this machine is called: nothing is read, and that is said.
  *

@@ -42,6 +42,7 @@ struct sharemap {
     uintptr_t        va;
     size_t           pages;
     struct memobj   *region;        /* held while mapped; NULL for a device */
+    uintptr_t        device;        /* a device's registers, or 0 for a region */
     bool             exec;          /* mapped read and execute (MEM_MAP_RX) */
     bool             readonly;      /* mapped read only: its capability said so */
     struct sharemap *next;          /* the owner's next, by address */

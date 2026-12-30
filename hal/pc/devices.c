@@ -54,6 +54,7 @@
 #include "hal.h"
 #include "pci.h"
 #include "spinlock.h"
+#include "console.h"
 
 #define CLASS_SERIAL_BUS    0x0Cu
 #define SUBCLASS_USB        0x03u
@@ -742,4 +743,49 @@ bool hal_device_config_write(unsigned kind, unsigned index, unsigned offset,
     pci_config_write((uint8_t)(where >> 8), (uint8_t)((where >> 3) & 0x1Fu),
                      (uint8_t)(where & 0x7u), (uint8_t)offset, value);
     return true;
+}
+
+static bool drives(const struct hal_device *kept, const bool *known, unsigned count,
+                   uintptr_t registers, unsigned *where)
+{
+    unsigned i;
+
+    for (i = 0; i < count; i++) {
+        if (known[i] && (kept[i].base & ~0xFFFul) == (registers & ~0xFFFul)) {
+            *where = kept[i].where;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void hal_device_let_go(uintptr_t registers)
+{
+    unsigned long flags = spin_lock(&devices_lock);
+    unsigned where = 0;
+    bool known = drives(ether_kept, ether_known, ETHERNET_KEPT, registers, &where)
+              || drives(broadcom_kept, broadcom_known, BROADCOM_KEPT, registers, &where)
+              || drives(realtek_kept, realtek_known, REALTEK_KEPT, registers, &where)
+              || drives(wifi_kept, wifi_known, WIFI_KEPT, registers, &where)
+              || drives(ahci_kept, ahci_known, AHCI_KEPT, registers, &where)
+              || drives(xhci_kept, xhci_known, XHCI_KEPT, registers, &where);
+
+    spin_unlock(&devices_lock, flags);
+
+    if (known) {
+        struct pci_device pci = {
+            .bus = (uint8_t)(where >> 8), .slot = (uint8_t)((where >> 3) & 0x1Fu),
+            .function = (uint8_t)(where & 0x7u),
+        };
+
+        pci_clear_master(&pci);
+        kputs("pci: ");
+        kputx(pci.bus, 2);
+        kputs(":");
+        kputx(pci.slot, 2);
+        kputs(".");
+        kputx(pci.function, 1);
+        kputs(" may not reach memory: its driver ended\n");
+    }
 }

@@ -192,6 +192,7 @@
 #define TX_CMD_RS       0x08u       /* report status: write the descriptor back */
 
 #define RESET_MS        20u
+#define HANG_UP_S       30u     /* `opt/kosmos/e1000fault=hang`: at this uptime */
 
 /*
  * The descriptors each way. The card wants a multiple of eight, and each
@@ -240,6 +241,7 @@ static struct {
     bool          tx_held;          /* the card has kept a frame a second */
     unsigned      tx_said;          /* how often that has been said */
     bool          tx_off;           /* `opt/kosmos/e1000fault`, for a test */
+    uint64_t      hang_at;          /* the same: when to stop answering, or 0 */
     uint64_t      hz;               /* the counter's, for "a second" */
     unsigned long tick_hz;          /* the scheduler's, for a sleep */
     bool          pch;              /* an I219, brought up as e1000e does */
@@ -836,6 +838,7 @@ static void pch_reset(struct say_line *line)
 
     reg_write(REG_CTRL, ctrl | CTRL_RST);
     sleep_ms(20);
+    (void)kosmos_dev_reach(DEV_INTEL_ETHERNET, 0);
 
     reg_write(REG_IMC, 0xFFFFFFFFu);
     (void)reg_read(REG_ICR);
@@ -969,6 +972,7 @@ static void pch_bring_up(struct say_line *line)
         say_send(console, line);
 
         pch_quiet(false);
+        (void)kosmos_dev_reach(DEV_INTEL_ETHERNET, 0);
         pch_start();
 
         if (self_test(&took)) {
@@ -1048,6 +1052,11 @@ static bool bring_up(struct say_line *line)
         say_text(line, "e1000: its transmitter left off, as "
                        "opt/kosmos/e1000fault asks");
         say_send(console, line);
+    } else if (n == 4 && memcmp(option, "hang", 4u) == 0) {
+        /* Once: a driver started after this moment goes on. */
+        card.hang_at = kosmos_ticks() < HANG_UP_S * card.hz ? HANG_UP_S * card.hz : 0;
+    } else if (n == 5 && memcmp(option, "hangs", 5u) == 0) {
+        card.hang_at = kosmos_ticks() + card.hz;
     } else if (n == 7 && memcmp(option, "nosnoop", 7u) == 0) {
         /*
          * **A firmware that left the card not snooping** (`testing.md`
@@ -1117,6 +1126,7 @@ static bool bring_up(struct say_line *line)
             return false;
         }
 
+        (void)kosmos_dev_reach(DEV_INTEL_ETHERNET, 0);
         reg_write(REG_IMC, 0xFFFFFFFFu);
         (void)reg_read(REG_ICR);
 
@@ -1596,6 +1606,9 @@ void e1000_server(long console_cap, long frames_cap)
     for (;;) {
         long woke = SYS_NO_INTERRUPT;
         long lines[1];
+
+        while (card.hang_at != 0 && kosmos_ticks() > card.hang_at) {
+        }
 
         if (card.present && card.irq >= 0) {
             lines[0] = card.irq;

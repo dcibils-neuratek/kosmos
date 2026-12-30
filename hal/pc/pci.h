@@ -122,4 +122,7 @@ bool pci_take_interrupt(struct pci_device *dev);
  */
 void pci_set_master(struct pci_device *dev);
 
+/* Bus mastering off. Read back, so the device has stopped when it returns. */
+void pci_clear_master(struct pci_device *dev);
+
 #endif /* HAL_PC_PCI_H */

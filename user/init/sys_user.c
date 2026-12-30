@@ -1044,6 +1044,18 @@ static int l_pulse(lua_State *L)
 
 /* `sys.child_pulse(ep, code)`: every child's end pulsed to `ep` with `code`
  * and its id (`docs/restart.md`, step 3); `sys.child_pulse(-1)` stops it. */
+static int l_server_asked(lua_State *L)
+{
+    long asked = kosmos_server_asked((long)luaL_checkinteger(L, 1));
+
+    if (asked < 0) {
+        return fail(L, asked);
+    }
+
+    lua_pushinteger(L, asked);
+    return 1;
+}
+
 static int l_child_pulse(lua_State *L)
 {
     long cap = (long)luaL_checkinteger(L, 1);
@@ -3686,6 +3698,7 @@ static const luaL_Reg sys_functions[] = {
     { "receive_raw", l_receive_raw },
     { "pulse",    l_pulse },
     { "child_pulse", l_child_pulse },
+    { "server_asked", l_server_asked },
     { "reply",    l_reply },
     { "reply_raw", l_reply_raw },
     { "pack",     l_pack },

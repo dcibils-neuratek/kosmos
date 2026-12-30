@@ -937,6 +937,16 @@ void ahci_server(long console_cap, long disks_cap, long writes_cap)
         say_send(console, &line);
     }
 
+    /* Every port stopped before the controller may reach memory: one an
+     * earlier driver left running still points at that driver's pages. */
+    for (unsigned n = 0; n < PORTS_MOST; n++) {
+        if ((implemented & (1u << n)) != 0) {
+            (void)stop(n);
+        }
+    }
+
+    (void)kosmos_dev_reach(DEV_AHCI, 0);
+
     for (unsigned n = 0; n < PORTS_MOST; n++) {
         uint32_t ssts;
 

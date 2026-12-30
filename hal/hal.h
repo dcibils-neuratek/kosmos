@@ -360,6 +360,14 @@ bool hal_device_config_write(unsigned kind, unsigned index, unsigned offset,
                              uint32_t value);
 
 /*
+ * The driver of the device whose registers are at this address has ended.
+ * The device may no longer read or write memory until a new driver has reset
+ * it and turned bus mastering back on (`kosmos_dev_reach`). A graphics chip is
+ * left alone, because it reads the picture on the screen from memory.
+ */
+void hal_device_let_go(uintptr_t registers);
+
+/*
  * **What the firmware says this machine is.**
  *
  * The manufacturer, the product and the version as the firmware wrote them,

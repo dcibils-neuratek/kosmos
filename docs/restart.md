@@ -175,7 +175,7 @@ point 5 with a download and the VPN.
    reaches a new connection), and the VPN's note kept in the stack (it is
    not back).
 
-## Step 6: a watchdog - agreed 29 December 2026, not built
+## Step 6: a watchdog - agreed 29 December 2026; H1 and H2 built in 0.12.532
 
 Diego: "a bad driver hangs the system so Kosmos can supervise it and act upon",
 "so would this be a watchdog kind of service?", and "yes" to this split. `init`
@@ -193,6 +193,38 @@ started with, and a second service would need that power and a watcher too.
 | H4 | USB, the disk server and the console come back (the rest of step 4) | after |
 | H5 | Nebula restarts the computer if `init` stops answering | after |
 | H6 | The computer's own watchdog restarts it if Nebula stops | after |
+
+**H1 as built.** `SYS_SERVER_ASKED` answers nought while a server waits for a
+message, else how many times it was asked since the server last collected one.
+Only the holder of the right to serve may ask. `init` asks every three seconds
+after each server it can start again, and one silent for five looks is ended;
+counting looks rather than seconds keeps a paused computer from being taken for
+a silent server. Nothing is asked of the server itself, so no protocol changed.
+It ends one a look, the longest silent first, since a server waiting for a hung
+driver is silent too and answers again once the driver is ended. Three restarts
+in five minutes are allowed, and the fourth leaves it off.
+
+Every server that comes back today is looked after: the program and library
+stores, the network stack, the Intel Ethernet and graphics drivers, sound,
+notifications, the VPN, Bluetooth, the firewall and the names of the local
+network. None waits fifteen
+seconds for its device, so there is one limit and no "still working". A driver
+that does wait that long needs the word before it joins them.
+
+A server that programs above it keep from running is left alone. When somebody
+is silent, `init` looks at the processes twice, 20 ms apart. A server ready to
+run both times that got no time is held up, and while one is, only a silent
+server that did get time counts: a driver that spins, which is what holds the
+others up. A driver that sleeps for ever while programs hold every processor is
+found once they finish.
+
+**H2 as built.** Nebula remembers which device's registers a process mapped, and
+when the process ends it turns that device's bus mastering off before freeing any
+of its memory (`hal_device_let_go`). A driver turns it on again itself, after it
+has reset the device (`kosmos_dev_reach`): turned on earlier, the device would go
+on writing where the driver before had told it to. Ethernet (Intel, Realtek),
+Wi-Fi, SATA and USB. The graphics chips are left out, since the picture on the
+screen is read from memory by the same right.
 
 Not covered: the drivers inside Nebula (NVMe, PS/2, virtio, the serial line, the
 first sound driver), and a device that writes over memory while its driver lives,

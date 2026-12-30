@@ -7819,8 +7819,24 @@ if role == ROLE_INIT then
   --
   local kept, services = {}, {}
 
-  local function keep(id, what, again, back)
+  -- The endpoints given out to be served, by capability: what `init` asks
+  -- after to learn whether a server is still there.
+  local watchdog = { serve = sys.serve, serving = {} }
+
+  function sys.serve(endpoint)
+    local cap, err = watchdog.serve(endpoint)
+
+    if cap then watchdog.serving[cap] = endpoint end
+    return cap, err
+  end
+
+  local function keep(id, what, again, back, caps)
+    local doors = {}
+
+    for _, cap in ipairs(caps or {}) do doors[#doors + 1] = watchdog.serving[cap] end
+
     local k = { what = what, again = again, back = back or false, deaths = {},
+                doors = doors, before = 0,
                 id = id, started = sys.ticks(), total = 0,
                 stopped = false, gave_up = false }
 
@@ -7833,7 +7849,7 @@ if role == ROLE_INIT then
     local id, err = sys.spawn(role, caps, flags)
 
     if id then
-      keep(id, what, function() return sys.spawn(role, caps, flags) end, back)
+      keep(id, what, function() return sys.spawn(role, caps, flags) end, back, caps)
     end
 
     return id, err
@@ -8763,13 +8779,22 @@ if role == ROLE_INIT then
   -- counter, which is for measuring, with its rate beside it.
   --
   local counter_hz = (sys.info() or {}).counter_hz or 0
-  local WITHIN, MOST = 60, 3
+  watchdog.MINUTE, watchdog.MOST = 60, 3
+
+  -- **Whether each one is still there** (`docs/restart.md`, step 6), asked
+  -- every `LOOK` seconds of those that can be started again. One that has
+  -- collected nothing for `SILENT` looks in a row is ended, and `ended`
+  -- starts it again. A deadline of its own would count a paused computer as
+  -- silence; counting looks does not. Nor does a look count while programs
+  -- above them hold the processors, but for one that is getting time.
+  watchdog.LOOK, watchdog.SILENT, watchdog.WITHIN = 3, 5, 300
+  watchdog.READY = 1                    -- `THREAD_READY` in kernel/thread.h
 
   local function recent_deaths(k, now)
     local recent = {}
 
     for _, at in ipairs(k.deaths) do
-      if counter_hz > 0 and now - at < WITHIN * counter_hz then
+      if counter_hz > 0 and now - at < (k.silent and watchdog.WITHIN or watchdog.MINUTE) * counter_hz then
         recent[#recent + 1] = at
       end
     end
@@ -8787,6 +8812,7 @@ if role == ROLE_INIT then
     end
 
     k.id, k.started, k.gave_up, k.stopped = new, sys.ticks(), false, false
+    k.before = k.before + watchdog.unanswered(k)
     kept[new] = k
     names[new] = k.what
     return true
@@ -8799,15 +8825,81 @@ if role == ROLE_INIT then
     recent[#recent + 1] = now
     k.deaths = recent
 
-    if #recent > MOST then
+    if #recent > watchdog.MOST then
       k.gave_up = true
-      line(("init: %s died %d times in a minute; not started again")
-           :format(k.what, #recent))
+      line(("init: %s died %d times in %s; not started again")
+           :format(k.what, #recent, k.silent and "five minutes" or "a minute"))
       return
     end
 
     if launch(k) then
-      line(("init: %s started again (%d of %d this minute)"):format(k.what, #recent, MOST))
+      line(("init: %s started again (%d of %d this minute)"):format(k.what, #recent, watchdog.MOST))
+    end
+  end
+
+  -- The fewest looks unanswered at any of its doors: a server with several
+  -- is there if it still collects from one.
+  function watchdog.unanswered(k)
+    local least
+
+    for _, door in ipairs(k.doors) do
+      local asked = sys.server_asked(door)
+
+      if asked and (not least or asked < least) then least = asked end
+    end
+
+    -- What stood when it was started again was the one before it.
+    if (least or 0) < k.before then k.before = 0 end
+    return (least or 0) - k.before
+  end
+
+  -- While one of them is ready to run and gets no time: the ones that do get
+  -- some, by process. Nil when none is held up. Asked twice, five ticks
+  -- apart, since one just woken is ready too.
+  function watchdog.starved()
+    local before, held, ran = {}, false, {}
+
+    for _, p in ipairs(sys.processes() or {}) do before[p.id] = p end
+    sys.sleep(5)
+
+    for _, p in ipairs(sys.processes() or {}) do
+      local was, k = before[p.id], kept[p.id]
+
+      if was and k and k.back then
+        ran[p.id] = p.ticks ~= was.ticks
+        held = held or (not ran[p.id] and p.state == watchdog.READY and was.state == watchdog.READY)
+      end
+    end
+
+    return held and ran or nil
+  end
+
+  -- One a look, the longest silent first: a server waiting for a driver
+  -- that hangs is silent too, and answers again once the driver is ended.
+  function watchdog.look()
+    local worst, most = nil, watchdog.SILENT - 1
+    local silent = {}
+
+    for _, k in ipairs(services) do
+      if k.id and k.back and not k.stopped then
+        local asked = watchdog.unanswered(k)
+
+        if asked > 0 then silent[k] = asked end
+      end
+    end
+
+    local ran = next(silent) and watchdog.starved()
+
+    for k, asked in pairs(silent) do
+      if ran and not ran[k.id] then k.before = k.before + 1
+      elseif asked > most then worst, most = k, asked end
+    end
+
+    if worst then
+      worst.silent = true
+      line(("init: %s has not answered for %d seconds; ended")
+           :format(worst.what, most * watchdog.LOOK))
+      sys.kill(worst.id)
     end
   end
 
@@ -8970,6 +9062,9 @@ if role == ROLE_INIT then
 
   -- And now it does what an init does, which is outlive everything and
   -- notice when something ends - and answer `/Services` meanwhile.
+  watchdog.ticks = watchdog.LOOK * ((sys.info() or {}).tick_hz or 250)
+  watchdog.at = sys.ticks() + watchdog.LOOK * counter_hz
+
   while true do
     if not told then
       local id, code, death = sys.wait()
@@ -8977,7 +9072,12 @@ if role == ROLE_INIT then
       if not id then sys.exit(0) end
       ended(id, code, death)
     else
-      local bytes, sender = sys.receive_raw(SERVICES_EP)
+      local bytes, sender = sys.receive_raw(SERVICES_EP, false, watchdog.ticks)
+
+      if sys.ticks() >= watchdog.at then
+        watchdog.look()
+        watchdog.at = sys.ticks() + watchdog.LOOK * counter_hz
+      end
 
       if bytes and sender == 0 then
         -- A child ended - perhaps several, merged into one pulse: every one

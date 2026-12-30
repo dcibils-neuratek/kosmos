@@ -570,6 +570,8 @@ static bool start_hw(void)
         sw_reset();
     }
 
+    (void)kosmos_dev_reach(DEV_INTEL_WIFI, 0);
+
     if (!apm_init()) {
         say_stop("its clock did not settle");
         return false;

@@ -11985,8 +11985,8 @@ static void use_hub(struct controller *c, struct device *d,
 }
 
 /* One controller, start to finish. Answers how many ports have a device. */
-static unsigned bring_up(struct controller *c, const struct dev_info *dev,
-                         struct say_line *line)
+static unsigned bring_up(struct controller *c, unsigned index,
+                         const struct dev_info *dev, struct say_line *line)
 {
     uint32_t word, hcs1;
     unsigned port, plugged = 0;
@@ -12039,6 +12039,8 @@ static unsigned bring_up(struct controller *c, const struct dev_info *dev,
     if (!reset(c, line)) {
         return 0;
     }
+
+    (void)kosmos_dev_reach(DEV_XHCI, index);
 
     /*
      * A moment for the ports. A port reports a device while the controller
@@ -14442,7 +14444,7 @@ void xhci_server(long console_cap, long blocks_cap, long writes_cap,
     for (index = 0; index < NAMED_MAX
          && (asked = kosmos_dev_find(DEV_XHCI, index, &dev)) == 0; index++) {
         controllers_found = index + 1u;
-        plugged += bring_up(&controllers[index], &dev, &line);
+        plugged += bring_up(&controllers[index], index, &dev, &line);
         named += controllers[index].named;
         watching = watching || controllers[index].running;
     }

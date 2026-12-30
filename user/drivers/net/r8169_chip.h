@@ -82,6 +82,9 @@ bool r8169_identify(struct r8169 *c);
 
 /* Resets and starts the chip on `mem`. False when it does not come out of
  * its reset or has no address of its own. Interrupts are left masked. */
+bool r8169_quiet(struct r8169 *c);
+
+/* Started, after `r8169_quiet` and with its memory given. */
 bool r8169_start(struct r8169 *c);
 
 /* What happened since the last call, with interrupts masked until

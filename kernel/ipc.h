@@ -426,6 +426,14 @@ void ipc_endpoint_unwatch(struct endpoint *ep, struct thread *t,
  */
 struct endpoint *ipc_endpoint_peek(struct thread *t, cap_t index);
 
+/*
+ * Whether the server at an endpoint is there. Returns 0 while a thread is
+ * waiting to receive or watching for a caller. Otherwise returns how many
+ * times this was called since the last receive, this call included, or
+ * IPC_ERR_BAD_CAP. The caller must hold the right to serve.
+ */
+long ipc_endpoint_asked(cap_t index);
+
 /* Answer a sender obtained from ipc_receive, unblocking it. */
 int ipc_reply(struct thread *sender, const struct message *msg);
 
