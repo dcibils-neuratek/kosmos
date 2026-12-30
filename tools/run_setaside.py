@@ -5,7 +5,11 @@
 it fails again. A driver that cannot be started again is told of without the
 button, and one stopped on purpose is not told of at all.
 
-Usage: run_setaside.py IMAGE
+With `--careful`, the start after one that never finished (*An unfinished
+start*): the drivers the desktop can do without are left out, the desktop
+comes up, and one message offers them one at a time, or all.
+
+Usage: run_setaside.py IMAGE [--careful]
 """
 
 import os
@@ -27,6 +31,118 @@ WIDTH, HEIGHT = 1920, 1200
 CARD = ("-netdev", "user,id=n1", "-device", "e1000e,netdev=n1",
         "-fw_cfg", "name=opt/kosmos/e1000fault,string=hangs",
         "-fw_cfg", "name=opt/kosmos/fb,string=%dx%d" % (WIDTH, HEIGHT))
+
+
+CAREFUL = ("-netdev", "user,id=n1", "-device", "e1000e,netdev=n1",
+           "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0",
+           "-fw_cfg", "name=kosmos-boot/start,string=careful",
+           "-fw_cfg", "name=opt/kosmos/wifi,string=intel",
+           "-fw_cfg", "name=opt/kosmos/iwx,string=simulated",
+           "-fw_cfg", "name=opt/kosmos/fb,string=%dx%d" % (WIDTH, HEIGHT))
+INIT_TICKS = b"""local function ran()
+  for _, p in ipairs(sys.processes()) do if p.id == 1 then return p.ticks end end
+end
+local before = ran() sys.sleep(1250) print("INIT", ran() - before, "of", 1250)
+"""
+LEFT_OUT = ("audio", "bluetooth", "iwx", "wifid", "backlight", "intelgpu")
+
+
+def click(guest, label):
+    """A press on the newest button of a message that says `label`."""
+    x, y, w, h = (int(v) for v in re.findall(r" button %s at (\d+),(\d+) (\d+)x(\d+)" % label, guest.seen)[-1])
+    time.sleep(1)
+    guest.mouse_to(*R._to_tablet(x + w // 2, y + h // 2, WIDTH, HEIGHT))
+    time.sleep(0.3)
+    guest.mouse_button(True)
+    time.sleep(0.2)
+    guest.mouse_button(False)
+
+
+def careful():
+    fails, checks = [], 0
+    telnet = scratch.port()
+    guest = S.boot(IMAGE, telnet, scratch.port(), extra=CAREFUL)
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            fails.append(complaint)
+
+    def row(session, name):
+        said = session.run("service").decode("utf-8", "replace")
+        found = re.search(r"^%s .*$" % name, said, re.M)
+        return found.group(0) if found else "no %s in: %s" % (name, said[-300:])
+
+    try:
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        guest.wait_for("is left out", "the drivers left out", 0)
+        guest.wait_for("setaside: told that these are left out: Wi-Fi, sound, Bluetooth, the graphics chip "
+                       "and the brightness", "the message", 0)
+        guest.wait_for(" button Try Wi-Fi at ", "the message on the screen", 0)
+        time.sleep(3)
+        top = int(re.findall(r" button Try Wi-Fi at \d+,(\d+)", guest.seen)[-1])
+        check(top > 100, "the message lies over the bar: its button at %d" % top)
+        check("stopped working" not in guest.seen and "died" not in guest.seen, "something ended without them")
+
+        if os.environ.get("KOSMOS_KEEP"):
+            with open(os.environ["KOSMOS_KEEP"], "wb") as out:
+                out.write(guest.screendump())
+
+        session = S.connect(telnet)
+
+        # The sound card interrupts for every period, and init holds the
+        # right to it only to pass it on.
+        session.put(INIT_TICKS, "/Temporary/ticks.lua")
+        said = session.run("/Temporary/ticks.lua").decode("utf-8", "replace")
+        ran = re.search(r"INIT\s+(\d+)\s+of\s+(\d+)", said)
+        check(ran is not None and int(ran.group(1)) * 20 < int(ran.group(2)), "init does not rest: " + said[-200:])
+
+        for name in LEFT_OUT:
+            check("left out" in row(session, name), "`service` does not say it: " + row(session, name))
+
+        check("running" in row(session, "e1000"), "the Ethernet card was left out too: " + row(session, "e1000"))
+
+        mark = len(guest.seen)
+        click(guest, "Try Wi-Fi")
+        guest.wait_for(" button Try Sound at ", "the next part offered", since=mark)
+        check("left out: sound, Bluetooth, the graphics chip and the brightness" in guest.seen[mark:],
+              "Wi-Fi is still said to be left out")
+        time.sleep(1.5)
+
+        if os.environ.get("KOSMOS_KEEP"):
+            with open(os.environ["KOSMOS_KEEP"] + ".2.ppm", "wb") as out:
+                out.write(guest.screendump())
+
+        click(guest, "Try Sound")
+        guest.wait_for(" button Try Bluetooth at ", "the part after offered", since=mark)
+        time.sleep(3)
+
+        for name in ("iwx", "wifid", "audio"):
+            check("running" in row(session, name), "it does not run after Try Again: " + row(session, name))
+
+        said = session.run("beep").decode("utf-8", "replace")
+        check("no such" not in said and "refused" not in said and "rror" not in said,
+              "there is no sound after Try Again: " + said)
+        check("left out" in row(session, "bluetooth"), "another part was started with them")
+        mark = len(guest.seen)
+        click(guest, "Try All")
+        time.sleep(4)
+        said = session.run("service").decode("utf-8", "replace")
+        check("left out" not in said, "Try All left some out: " + said[-300:])
+        check("setaside: told" not in guest.seen[mark:], "something was told after Try All")
+    except Exception as why:                    # noqa: BLE001 - said below
+        fails.append("%s\n%s" % (str(why)[:400], guest.seen[-900:]))
+    finally:
+        guest.close()
+
+    if fails:
+        print("FAIL: a start after one that did not finish:\n  " + "\n  ".join(fails))
+        return 1
+
+    print("PASS: %d checks on a start after one that did not finish - six drivers left out, the desktop up "
+          "without them, one message that offers them in turn, and all" % checks)
+    return 0
 
 
 def main():
@@ -103,4 +219,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(careful() if "--careful" in sys.argv else main())

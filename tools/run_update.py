@@ -223,7 +223,7 @@ def main():
             f.seek(U.ESP_AT)
             boot = f.read(M.ESP_MB * 1048576)
 
-        return re.findall(rb"KOSCHOIC.{8}", boot, re.S)
+        return set(re.findall(rb"KOSCHOIC.{4}(.{2})", boot, re.S))   # good, trying
 
     host = subprocess.run([os.path.join(HOST, "test_bootplace"), stick, kernel],
                           capture_output=True, text=True)
@@ -233,6 +233,7 @@ def main():
     guest = Stick(stick, work)
 
     try:
+        check(guest.wait("update: this start finished", 60), "the first start was not written down", guest.said)
         said = guest.run("system")
         check("Kosmos %s, started from place 1" % version in said, "the first start", said)
 
@@ -255,7 +256,7 @@ def main():
         guest.close()
 
         guest = Stick(stick, work)
-        kept = guest.wait("system: this Kosmos is kept", 60)
+        kept = guest.wait("update: this Kosmos is the one to start from now on", 60)
         check(kept, "the new one was not kept", guest.said)
         said = guest.run("system")
         check("started from place 2" in said and "starts next" not in said, "it did not start from place 2", said)
@@ -264,6 +265,8 @@ def main():
         guest.close()
 
         guest = Stick(stick, work)
+        check(guest.wait("update: this start finished", 60), "going back was not written down", guest.said)
+        check("did not finish" not in guest.said, "a start after one that finished was careful", guest.said)
         said = guest.run("system")
         check("started from place 1" in said and "did not reach" not in said, "it did not go back", said)
 
@@ -302,7 +305,7 @@ def main():
         guest.close()
 
         guest = Stick(stick, work)
-        check(guest.wait("system: this Kosmos is kept", 60), "the one pkg brought was not kept", guest.said)
+        check(guest.wait("update: this Kosmos is the one to start from now on", 60), "the one pkg brought was not kept", guest.said)
 
         # This one is really `version`, so the same number is no news.
         O.offer(kernel, offered, keys["ours"], version, "The same.")

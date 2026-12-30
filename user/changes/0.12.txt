@@ -1,3 +1,13 @@
+0.12.540  30 December 2026
+Starting: a start that never finished is followed by a careful one
+    If the computer stops before the desktop is up, the next start from the
+    stick leaves out Wi-Fi, sound, Bluetooth, the graphics chip and the
+    brightness, and offers to try them one at a time.
+Notifications: a message from while the desktop starts is shown
+    It was only in the history before. It also moves below the bar.
+Processor: Kosmos rests while sound plays or packets arrive
+    One of its own parts woke for each of them with nothing to do.
+
 0.12.539  30 December 2026
 Sound: no program can stop it for the others
     A program that changed the size of its sound while it played could end the

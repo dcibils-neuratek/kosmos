@@ -44,6 +44,7 @@ struct service_request {            /* 32 bytes */
 #define SERVICE_BACK     2u         /* started again when it dies */
 #define SERVICE_STOPPED  4u         /* stopped on purpose */
 #define SERVICE_GAVE_UP  8u         /* died too often in a minute */
+#define SERVICE_LEFT_OUT 16u        /* not started, since the last start did not finish */
 
 struct service_reply {              /* 104 bytes */
     uint32_t status;

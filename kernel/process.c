@@ -1946,6 +1946,29 @@ void process_grant_audio_band(struct process *p)
 }
 
 /*
+ * Ends the timed wait a holder of a device is in, so it looks at the device.
+ * The receive reports that nothing arrived. False when `p` is not in one.
+ *
+ * init is left alone. It holds every grant only to pass it on, and woken for
+ * each period and each frame it never rested.
+ */
+static bool wake_holder(struct process *p)
+{
+    struct thread *t = p->thread;
+
+    if (p->parent_id == 0 || t == NULL || t->state != THREAD_BLOCKED
+        || t->wake_at == 0) {
+        return false;
+    }
+
+    t->wake_at = 0;
+    ipc_timed_out(t);
+    futex_timed_out(t);
+    thread_wake(t);
+    return true;
+}
+
+/*
  * Wake whoever holds the sound device, because the device asked.
  *
  * Called from the interrupt path. There is exactly one such process - that
@@ -1971,28 +1994,8 @@ void process_wake_audio(void)
     for (i = 0; i < procs_made(); i++) {
         struct process *p = proc(i);
 
-        if (p->in_use && p->owns_audio && p->thread != NULL
-            && p->thread->state == THREAD_BLOCKED
-            && p->thread->wake_at != 0) {
-            /*
-             * `wake_at` is the giveaway that this is the timed wait in
-             * `ipc_receive`, and clearing it before waking is what makes the
-             * receive report "nothing arrived" rather than believing a
-             * message came - `ipc_timed_out` does the unlinking that goes
-             * with it.
-             */
-            p->thread->wake_at = 0;
-            ipc_timed_out(p->thread);
-            futex_timed_out(p->thread);
-            thread_wake(p->thread);
-
-            /*
-             * **Every holder, not the first**, for the reason
-             * `process_wake_net` sets out at length: init holds every grant
-             * it passes on and comes first in this table, so stopping at the
-             * first one woke init and left the server that wanted the wake
-             * asleep until its own deadline.
-             */
+        if (p->in_use && p->owns_audio) {
+            (void)wake_holder(p);
         }
     }
 }
@@ -2100,8 +2103,7 @@ bool process_grant_net(struct process *p)
  * (`usb.md` 7d), by a wake that was added for a driver in userland and
  * changed nothing at all.
  *
- * Waking the others costs each of them one pass of a loop they were about to
- * make anyway. Waking the wrong one costs every packet a tenth of a second.
+ * init itself is not woken at all (`wake_holder`).
  *
  * Without any of it the stack has to come back and ask, which is a poll
  * wearing a different hat: it would look at the card at a rate somebody
@@ -2115,13 +2117,7 @@ unsigned process_wake_net(void)
     for (i = 0; i < procs_made(); i++) {
         struct process *p = proc(i);
 
-        if (p->in_use && p->owns_net && p->thread != NULL
-            && p->thread->state == THREAD_BLOCKED
-            && p->thread->wake_at != 0) {
-            p->thread->wake_at = 0;
-            ipc_timed_out(p->thread);
-            futex_timed_out(p->thread);
-            thread_wake(p->thread);
+        if (p->in_use && p->owns_net && wake_holder(p)) {
             woke++;
         }
     }

@@ -151,7 +151,7 @@ def main():
         shot("ready")
         since = len(guest.said)
         check(press("Restart"), "Restart was not there to press")
-        check(guest.wait("system: this Kosmos is kept", 150, since), "it did not start again and be kept")
+        check(guest.wait("update: this Kosmos is the one to start from now on", 150, since), "it did not start again and be kept")
         session = S.connect(port)
         said = session.run("system")
         said = said.decode("utf-8", "replace") if isinstance(said, bytes) else said

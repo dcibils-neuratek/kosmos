@@ -871,7 +871,7 @@ suite("x86-pdfview", "app", ["app:pdfview", "kit:pdf", "lib:pdf.lua", "lib:pdfpa
       "run_pdfview.py: the PDF Viewer - fit width, zoom, menus, sidebar thumbnails, find, copy")
 suite("x86-watchdog", "core", ["files:user/drivers/net/e1000.c", "files:user/init/init.lua"],
       "run_watchdog.py: a driver that hangs is ended and started again, its card cut off from memory meanwhile")
-suite("x86-setaside", "core", ["program:setaside", "program:service", "lib:services.lua", "lib:notify.lua",
+suite("x86-setaside x86-careful", "core", ["program:setaside", "program:service", "lib:services.lua", "lib:notify.lua",
                                "app:notifications", "files:user/include/serviceproto.h",
                                "files:user/init/init.lua", "files:user/drivers/net/e1000.c"],
       "run_setaside.py: a driver left off is said once with Try Again, which starts it")

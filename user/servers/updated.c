@@ -51,7 +51,7 @@ static struct bootplace place;
 static bool found;
 
 /* The work in hand. The worker writes these and the loop reads them. */
-enum job { JOB_INSTALL, JOB_BACK, JOB_KEEP, JOB_LOOK };
+enum job { JOB_INSTALL, JOB_BACK, JOB_KEEP, JOB_FINISHED, JOB_LOOK };
 
 static enum job job;
 static long worker = -1;
@@ -273,6 +273,24 @@ static uint32_t back(void)
     return from_bootplace(bootplace_keep(&disk, &place, other));
 }
 
+/* This start reached the desktop. */
+static uint32_t finished(void)
+{
+    enum bootplace_error e;
+
+    if (!find()) {
+        return UPDATE_ERR_NOWHERE;
+    }
+
+    e = bootplace_finished(&disk, &place);
+
+    if (e == BOOTPLACE_OK && job == JOB_KEEP) {
+        e = bootplace_keep(&disk, &place, started_from);
+    }
+
+    return from_bootplace(e);
+}
+
 static void work_main(unsigned long arg)
 {
     uint32_t e;
@@ -292,8 +310,7 @@ static void work_main(unsigned long arg)
     } else if (job == JOB_BACK) {
         e = back();
     } else {
-        e = find() ? from_bootplace(bootplace_keep(&disk, &place, started_from))
-                   : UPDATE_ERR_NOWHERE;
+        e = finished();
     }
 
     /* A stick that failed may have been pulled out: it is looked for again. */
@@ -304,9 +321,10 @@ static void work_main(unsigned long arg)
     say(console, e != UPDATE_OK ? "update: it could not be done\n"
         : job == JOB_INSTALL ? "update: a new Kosmos is on the stick, for the next start\n"
         : job == JOB_BACK ? "update: the Kosmos from before starts next\n"
+        : job == JOB_FINISHED ? "update: this start finished\n"
         : "update: this Kosmos is the one to start from now on\n");
     __atomic_store_n(&error, e, __ATOMIC_RELAXED);
-    __atomic_store_n(&phase, e != UPDATE_OK ? UPDATE_FAILED
+    __atomic_store_n(&phase, job == JOB_FINISHED ? UPDATE_IDLE : e != UPDATE_OK ? UPDATE_FAILED
                              : job == JOB_KEEP ? UPDATE_IDLE : UPDATE_READY, __ATOMIC_RELEASE);
     kosmos_thread_exit(0);
 }
@@ -398,9 +416,9 @@ static void answer(const struct message *in, uint64_t sender, long cap)
     } else if (req->op == UPDATE_OP_UP) {
         if (kosmos_sender(&who) != 0 || strcmp(who.from, UPDATE_CALLER) != 0) {
             rep->error = UPDATE_ERR_CALLER;
-        } else if (is_new) {
+        } else if (started_from != 0) {
+            rep->error = begin(is_new ? JOB_KEEP : JOB_FINISHED);
             is_new = false;
-            rep->error = begin(JOB_KEEP);
         }
     } else {
         rep->error = __atomic_load_n(&error, __ATOMIC_RELAXED);

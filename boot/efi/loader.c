@@ -1069,6 +1069,7 @@ struct place {
     unsigned number;            /* 1 or 2; 0 on a stick with one place */
     uint64_t size;              /* the Kosmos's own bytes; 0: the file's */
     bool back;                  /* a new one was tried, and did not get there */
+    bool careful;               /* the last start did not finish */
 };
 
 /* Writes `c` over the older record. False when the stick would not take it. */
@@ -1119,8 +1120,9 @@ static void choose_place(struct source *src, struct place *p)
     struct choice c;
     struct line l;
     uint64_t got = 0;
-    bool changed = false;
+    bool changed = false, noted, careful;
 
+    p->careful = false;
     p->kernel = u"\\boot\\kosmos.bin";
     p->sums = u"\\boot\\kosmos.sums";
     p->number = 0;
@@ -1144,13 +1146,24 @@ static void choose_place(struct source *src, struct place *p)
     }
 
     p->number = choice_start(&c, &changed);
+    noted = choice_begin(&c, p->number, &careful);
 
-    if (changed && !keep_choice(src->root, &c)) {
-        say("the stick will not take a note that the new Kosmos was tried, "
-            "so the one from before starts");
-        p->number = c.good;
-        changed = false;
+    /* Careful only where a start can be written down: a stick that takes no
+     * notes would be careful for ever. */
+    if (!changed && !noted) {
+        careful = false;
+    } else if (!keep_choice(src->root, &c)) {
+        careful = false;
+
+        if (changed) {
+            say("the stick will not take a note that the new Kosmos was tried, "
+                "so the one from before starts");
+            p->number = c.good;
+            changed = false;
+        }
     }
+
+    p->careful = careful;
 
     new_one = changed;
     p->back = c.trying != 0 && p->number == c.good;
@@ -1168,6 +1181,11 @@ static void choose_place(struct source *src, struct place *p)
                  : p->back ? ": the new one was started and did not get there"
                  : ", the one that worked last");
     send(&l);
+
+    if (careful) {
+        say("the last start did not finish: the drivers the desktop can do "
+            "without are left out of this one");
+    }
 }
 
 /*------------------------------------------------------------------------
@@ -2188,6 +2206,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
                                                       : " kosmos-boot/place=2");
         append(cmdline, &cmdline_n, new_one ? " kosmos-boot/new=1"
                                     : place.back ? " kosmos-boot/new=back" : "");
+        append(cmdline, &cmdline_n, place.careful ? " kosmos-boot/start=careful" : "");
     }
 
     find_screen(&screen);

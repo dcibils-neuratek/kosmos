@@ -251,13 +251,20 @@ that number moved. It posts "The Ethernet adapter stopped working" with Try Agai
 that fails again is told again, in place of the first message. A driver that is not made to come back yet (Wi-Fi's,
 USB's) and dies is told of too, without the button. init posts nothing itself, so it never waits for an application.
 
-**An unfinished start, the second half, to be built.** A driver is a process, so one that hangs does not stop the
+**An unfinished start, the second half, built in 0.12.540.** A driver is a process, so one that hangs does not stop the
 others or the desktop. What is left is hardware that freezes the whole computer. The next start has to know, after the
 power was cut, and the stick is not reachable until the USB driver runs, so the driver at fault cannot be written down
-as it starts. What can be: the loader notes in `\boot\choice` that a start began, and `updated` clears it once the
-desktop is up. A start that finds the note leaves out every driver the desktop does not need (Wi-Fi, sound, Bluetooth,
-the graphics chip's, the backlight's) and says which, with Try Again for each. That is wider than the one driver agreed
-on 29 December; Diego agreed to it on 30 December. A computer started from the network has nowhere to keep the note.
+as it starts. So the loader notes in `\boot\choice` that a start began, and `updated` clears it once the desktop has been
+up for ten seconds. A start that finds the note leaves out every driver the desktop can do without: Wi-Fi, sound,
+Bluetooth, the graphics chip's and the brightness. Diego agreed to all of them on 30 December.
+
+If that careful start does not finish either, leaving them out is no help, and the ones after are whole again until one
+finishes. The same rule keeps a stick whose note can be written but never cleared from being careful at every start.
+A stick that takes no notes is never careful, and neither is a computer started from the network.
+
+Calls to a driver left out are refused, as to one that was left off. `setaside` posts one message that names what is
+missing. Its button starts the first ("Try Wi-Fi"), the message then offers the next, and Try All starts the rest.
+A message a part was tried first: five of them, where the screen shows three.
 
 ## Step 5: a system application
 

@@ -7147,9 +7147,10 @@ query. `find` and `watch` are built on exactly these two calls.
     end
   end
 
-  -- **A new Kosmos, started for the first time**, is kept once it is up
-  -- (`docs/selfupdate.md`). One that is never kept is passed over next time.
-  if sys.boot("kosmos-boot/new") == "1" then
+  -- **A start from a stick is written down as finished once it is up**, and
+  -- a new Kosmos as the one to keep (`docs/selfupdate.md`). After one that
+  -- never finished, the next leaves drivers out (`docs/restart.md`).
+  if sys.boot("kosmos-boot/place") then
     local boot_word = tostring(sys.boot("opt/kosmos/boot") or ""):match("^(%S+)")
 
     run_program("system", boot_word == "wm" and "started desktop" or "started", true)
@@ -7859,6 +7860,13 @@ if role == ROLE_INIT then
   -- after to learn whether a server is still there.
   local watchdog = { serve = sys.serve, serving = {}, left_off = 0 }
 
+  -- What the desktop can do without, by role: left out of the start after
+  -- one that did not finish.
+  watchdog.WITHOUT = sys.boot("kosmos-boot/start") == "careful"
+                     and { [ROLE_AUDIO] = "audio", [ROLE_BLUETOOTH] = "bluetooth", [40] = "wifid",
+                           [41] = "iwx", [ROLE_BACKLIGHT] = "backlight", [ROLE_INTELGPU] = "intelgpu" }
+                     or {}
+
   function sys.serve(endpoint)
     local cap, err = watchdog.serve(endpoint)
 
@@ -7876,12 +7884,22 @@ if role == ROLE_INIT then
                 id = id, started = sys.ticks(), total = 0,
                 stopped = false, gave_up = false }
 
-    names[id] = what
-    kept[id] = k
+    if id then names[id], kept[id] = what, k end
     services[#services + 1] = k
+    return k
   end
 
   local function spawned(what, role, caps, flags, back)
+    if watchdog.WITHOUT[role] then
+      local k = keep(nil, what, function() return sys.spawn(role, caps, flags) end, back, caps)
+
+      k.name, k.left_out, k.gave_up = watchdog.WITHOUT[role], true, true
+      watchdog.left_off = watchdog.left_off + 1
+      for _, door in ipairs(k.doors) do sys.server_left(door, true) end
+      line("init: " .. what .. " is left out, since the last start did not finish")
+      return
+    end
+
     local id, err = sys.spawn(role, caps, flags)
 
     if id then
@@ -7894,7 +7912,7 @@ if role == ROLE_INIT then
   local function start(what, role, caps, flags, back)
     local id, err = spawned(what, role, caps, flags, back)
 
-    if not id then
+    if err then
       line("init: could not start " .. what .. ": " .. tostring(err))
       sys.exit(1)
     end
@@ -8116,6 +8134,7 @@ if role == ROLE_INIT then
   RADIO.usb_radio = RADIO.usb and RADIO.wifi_radio or sys.endpoint()
   RADIO.usb_door = RADIO.usb and RADIO.wifi_door or sys.endpoint()
   RADIO.iwx_frames = RADIO.iwx_radio and sys.endpoint() or nil
+  if not RADIO.iwx_radio then watchdog.WITHOUT[41] = nil end
   do
     local _, err = spawned("the Intel Wi-Fi driver", 41, -- ROLE_IWX in main.c
                            RADIO.iwx_radio
@@ -8879,6 +8898,7 @@ if role == ROLE_INIT then
     end
 
     k.id, k.started, k.gave_up, k.stopped = new, sys.ticks(), false, false
+    k.left_out = false
     k.before = k.before + watchdog.unanswered(k)
     kept[new] = k
     names[new] = k.what
@@ -9053,7 +9073,7 @@ if role == ROLE_INIT then
 
     local now = sys.ticks()
     local flags = (k.id and 1 or 0) | (k.back and 2 or 0)
-                  | (k.stopped and 4 or 0) | (k.gave_up and 8 or 0)
+                  | (k.stopped and 4 or 0) | (k.gave_up and 8 or 0) | (k.left_out and 16 or 0)
     local up = (k.id and counter_hz > 0) and (now - k.started) // counter_hz or 0
 
     return string.pack(REPLY, status, flags, k.id or 0, k.total,

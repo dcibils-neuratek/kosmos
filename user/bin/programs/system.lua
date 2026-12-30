@@ -7,8 +7,9 @@
 --                             system.txt and system.sig (`docs/selfupdate.md`)
 --   system back               the one from before, at the next start
 --
--- `system started [desktop]` is what a new Kosmos runs by itself: once it
--- is up, it is the one to start from then on.
+-- `system started [desktop]` runs by itself at every start from a stick: once
+-- Kosmos is up the start is written down as finished, and a new Kosmos is the
+-- one to start from then on.
 --
 
 local update = use("/Kosmos/Libraries/selfupdate.lua")
@@ -56,11 +57,14 @@ elseif words[1] == "started" then
   end
 
   if up <= 10 then
-    print("system: the desktop did not come up; the next start is the Kosmos from before")
+    print("system: the desktop did not come up")
     return
   end
 
-  finish(update.started(), "not taken", "this Kosmos is kept")
+  update.wait()                         -- something else may be asking of the stick
+  local ok, why = update.started()      -- the update server says how it went
+
+  if not ok then print("system: this start could not be written down: " .. tostring(why)) end
 elseif not words[1] then
   local r, why = update.state()
 

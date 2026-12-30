@@ -310,6 +310,13 @@ enum bootplace_error bootplace_keep(const struct bootplace_disk *disk, struct bo
     return record(disk, p, &c);
 }
 
+enum bootplace_error bootplace_finished(const struct bootplace_disk *disk, struct bootplace *p)
+{
+    struct choice c = p->now;
+
+    return choice_finished(&c) ? record(disk, p, &c) : BOOTPLACE_OK;
+}
+
 /* Writes the sums of `kernel`, a work buffer at a time. */
 static bool put_sums(const struct bootplace_disk *disk, uint64_t lba, const uint8_t *kernel,
                      uint64_t bytes, uint8_t *work, size_t room)

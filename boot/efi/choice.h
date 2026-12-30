@@ -25,6 +25,8 @@ struct choice {
     uint8_t good;           /* the place that last reached the desktop, 1 or 2 */
     uint8_t trying;         /* the place of a new one, or 0 */
     bool tried;             /* the new one has been started */
+    uint8_t begun;          /* the place of a start not known to have finished, or 0 */
+    uint8_t begins;         /* how many in a row did not, 3 at most */
     uint64_t size[2];       /* the bytes of the Kosmos in each place */
 };
 
@@ -40,6 +42,18 @@ unsigned choice_write(struct choice *c, uint8_t sector[CHOICE_SECTOR]);
  * started once, and one that was started and never kept is passed over.
  */
 unsigned choice_start(struct choice *c, bool *changed);
+
+/*
+ * A start of `place` begins, and is written down until it finishes. True in
+ * `*careful` when the one before it did not: the drivers the desktop can do
+ * without are then left out. After a careful one that did not finish either,
+ * leaving them out is no help, and starts are whole again until one finishes.
+ * Returns whether the record changed.
+ */
+bool choice_begin(struct choice *c, unsigned place, bool *careful);
+
+/* The start reached the desktop. Returns whether the record changed. */
+bool choice_finished(struct choice *c);
 
 /* The place an update is written to: the one that is not the good one. */
 unsigned choice_spare(const struct choice *c);

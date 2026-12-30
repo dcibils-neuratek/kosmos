@@ -11,6 +11,9 @@
   3. A record that cannot be read: the first one starts.
   4. A stick that cannot be written: the first one starts, since a new one
      that hung could not be passed over.
+  5. A start cut off before the desktop: the next one leaves out the drivers
+     the desktop can do without, and says so to the kernel. If that one is cut
+     off too, leaving them out is no help, and the one after is whole.
 
 Usage: run_places.py kosmos.bin BOOTX64.EFI
 """
@@ -65,7 +68,7 @@ def start(stick, until, work, readonly=False):
 
             if b"kosmos>" in said and not asked:
                 asked = True
-                guest.stdin.write(b'print("PLACE", sys.boot("kosmos-boot/place"), '
+                guest.stdin.write(b'print("START", sys.boot("kosmos-boot/start"), "OVER", "PLACE", sys.boot("kosmos-boot/place"), '
                                   b'sys.boot("kosmos-boot/new"), "END")\n')
                 guest.stdin.flush()
 
@@ -105,6 +108,8 @@ def main():
                 fails.append(complaint + ":\n    " + "\n    ".join(
                     l for l in said.splitlines() if "place" in l.lower() or "Kosmos" in l)[-900:])
 
+    one = M.choice_record(1, 1, 0, 0, (size, 0)) + bytes(512)
+
     def stick(name, second=None, choice=offered):
         path = os.path.join(work, name + ".img")
         shutil.copy(first, path)
@@ -126,6 +131,16 @@ def main():
         check("the new one was started and did not get there" in said and "PLACE 1 back END" in said,
               "after a new one that nobody kept, the first was not started", said)
 
+    def cut_off():
+        path = stick("cut", None, one)
+        whole = start(path, b"END\r", work)
+        careful = start(path, b"END\r", work)
+        after = start(path, b"END\r", work)
+        check("START nil OVER" in whole, "the first start was careful", whole)
+        check("the last start did not finish" in careful and "START careful OVER" in careful,
+              "the start after one cut off was not careful", careful)
+        check("START nil OVER" in after, "every start after one cut off is careful", after)
+
     def damaged():
         wrong = bytearray(built)
         wrong[5 * 4096 + 9] ^= 1
@@ -144,7 +159,7 @@ def main():
         check("will not take a note" in said and "PLACE 1 back END" in said,
               "on a stick that cannot be written, the first was not started", said)
 
-    threads = [threading.Thread(target=t) for t in (once, damaged, torn, unwritable)]
+    threads = [threading.Thread(target=t) for t in (once, damaged, torn, unwritable, cut_off)]
 
     for t in threads:
         t.start()
@@ -154,13 +169,14 @@ def main():
 
     shutil.rmtree(work, ignore_errors=True)
 
-    if fails or checks[0] != 7:
+    if fails or checks[0] != 10:
         print("FAIL: %d of %d checks on two Kosmoses on a stick:" % (len(fails), checks[0]))
         print("\n".join("  " + f for f in fails))
         return 1
 
-    print("PASS: 7 checks on two Kosmoses on a stick: a new one started once and passed over, one "
-          "with a wrong byte refused, and the first started when the record cannot be read or written.")
+    print("PASS: 10 checks on two Kosmoses on a stick: a new one started once and passed over, one "
+          "with a wrong byte refused, the first started when the record cannot be read or written, "
+          "and a careful start after one cut off.")
     return 0
 
 

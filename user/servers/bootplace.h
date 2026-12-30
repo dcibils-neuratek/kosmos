@@ -75,6 +75,9 @@ enum bootplace_error bootplace_whole(const struct bootplace_disk *disk,
                                      const struct bootplace *p, unsigned place,
                                      uint8_t *work, size_t work_bytes);
 
+/* Records that this start finished. */
+enum bootplace_error bootplace_finished(const struct bootplace_disk *disk, struct bootplace *p);
+
 /* Records the Kosmos in `place`, 1 or 2, as the good one. */
 enum bootplace_error bootplace_keep(const struct bootplace_disk *disk, struct bootplace *p,
                                     unsigned place);

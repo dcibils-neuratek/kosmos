@@ -129,6 +129,35 @@ int main(void)
     check(now().good == 2, "the newer record was lost when the count wrapped");
     check(!choice_read(file, CHOICE_BYTES - 1, &c), "half a file was read");
 
+    /* A start that does not finish: the next is careful, once. */
+    {
+        static const bool expected[] = { false, true, false, false, false };
+        bool careful;
+        unsigned i;
+
+        memset(file, 0, sizeof(file));
+        c = (struct choice){ .good = 1, .size = { 50, 60 } };
+        store(&c);
+
+        for (i = 0; i < 5; i++) {
+            c = now();
+            check(choice_begin(&c, 1, &careful) == (i < 3) && careful == expected[i],
+                  "the starts after one that did not finish were wrong");
+            store(&c);
+        }
+
+        c = now();
+        check(choice_finished(&c) && !choice_finished(&c), "a start could not finish");
+        store(&c);
+        c = now();
+        check(choice_begin(&c, 1, &careful) && !careful, "a finished start was not forgotten");
+        store(&c);
+        c = now();
+        check(choice_begin(&c, 2, &careful) && !careful, "another Kosmos was started carefully");
+        store(&c);
+        check(now().good == 1 && now().size[1] == 60, "the rest of the record was lost");
+    }
+
     if (failed) {
         printf("FAIL: %d of %d checks on which Kosmos to start\n", failed, checks);
         return 1;

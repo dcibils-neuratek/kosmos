@@ -13,6 +13,7 @@
 #define AT_GOOD         12u
 #define AT_TRYING       13u
 #define AT_TRIED        14u
+#define AT_BEGUN        15u     /* the place, and how many times above it */
 #define AT_SIZES        16u
 #define AT_CHECK        32u
 
@@ -47,6 +48,8 @@ static bool read_one(const uint8_t *s, struct choice *out)
     out->good = s[AT_GOOD];
     out->trying = s[AT_TRYING];
     out->tried = s[AT_TRIED] != 0;
+    out->begun = s[AT_BEGUN] & 15u;
+    out->begins = s[AT_BEGUN] >> 4;
     out->size[0] = get(s + AT_SIZES, 8);
     out->size[1] = get(s + AT_SIZES + 8, 8);
 
@@ -91,6 +94,7 @@ unsigned choice_write(struct choice *c, uint8_t sector[CHOICE_SECTOR])
     sector[AT_GOOD] = c->good;
     sector[AT_TRYING] = c->trying;
     sector[AT_TRIED] = c->tried;
+    sector[AT_BEGUN] = (uint8_t)(c->begun | c->begins << 4);
     put(sector + AT_SIZES, c->size[0], 8);
     put(sector + AT_SIZES + 8, c->size[1], 8);
     put(sector + AT_CHECK, sums_fnv(sector, AT_CHECK), 8);
@@ -108,6 +112,32 @@ unsigned choice_start(struct choice *c, bool *changed)
 
     c->tried = true;
     return c->trying;
+}
+
+bool choice_begin(struct choice *c, unsigned place, bool *careful)
+{
+    uint8_t before = c->begun == place ? c->begins : 0;
+
+    *careful = before == 1;
+
+    if (before == 3) {
+        return false;
+    }
+
+    c->begun = (uint8_t)place;
+    c->begins = before + 1;
+    return true;
+}
+
+bool choice_finished(struct choice *c)
+{
+    if (c->begun == 0) {
+        return false;
+    }
+
+    c->begun = 0;
+    c->begins = 0;
+    return true;
 }
 
 unsigned choice_spare(const struct choice *c)

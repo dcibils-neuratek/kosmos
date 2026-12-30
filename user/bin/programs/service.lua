@@ -34,7 +34,7 @@ if verb == "" or verb == "list" then
 
   for _, s in ipairs(all) do
     local state = s.running and "running" or s.stopped and "stopped"
-                  or s.gave_up and "gave up" or "ended"
+                  or s.left_out and "left out" or s.gave_up and "gave up" or "ended"
 
     print(("%-14s %-8s %6s %8s  %-7s %s%s"):format(
       s.name ~= "" and s.name or "?", state, s.running and s.process or "-",

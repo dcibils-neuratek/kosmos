@@ -55953,3 +55953,25 @@ for a typed command that a log line had fallen inside.
 Not tried: an application's own window and the desktop, which take requests from
 other programs too; the console, whose one watcher any program can replace;
 and a program that stays running and asks for watches without end.
+
+## 18.1451 A start that never finished, and an init that never rested (0.12.540, 30 December 2026)
+
+`x86-careful` starts the desktop as the loader starts it after one that did not
+finish: six drivers left out, the desktop up, one message, and its buttons
+starting them. `x86-places` cuts a start off on a stick: the next is careful and
+the one after whole. `test_choice` holds the record itself, 636 checks. On no
+real computer yet; the T14's stick has the old layout.
+
+Looking at the picture found three faults that were there before:
+
+- **init used a quarter of a processor** on a machine with a sound card. Nebula
+  ends the timed wait of whoever holds the sound or the network at each period
+  and each frame. init holds both only to pass them on, and has waited with a
+  deadline since 0.12.532. It is left alone now. `ticks` of init in 1,250, on
+  one processor in QEMU: 298 before, under 62 now. The M700 did not show it at
+  rest, where nothing plays.
+- **A message posted while the desktop starts was never shown**, only kept in
+  the history: the banners began with what came after them. An alert less than a
+  minute old is shown.
+- **It then lay over the bar**, placed before the bar was there. The banners
+  move when their place does.

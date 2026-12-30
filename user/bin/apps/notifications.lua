@@ -326,6 +326,14 @@ end
 
 local function banners()
   local seen = notify.newest()
+
+  -- An alert from while the desktop was starting has not been shown yet.
+  for _, e in ipairs(notify.all(0)) do
+    if e.alert and notify.age(e) < 60 then
+      seen = e.id - 1
+      break
+    end
+  end
   local stack = {}             -- { e = entry, ends = counter or nil }, newest first
   local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
   local tick_hz = (sys.info() or {}).tick_hz or 100
@@ -440,6 +448,14 @@ local function banners()
 
   local view
   local say_buttons          -- below, beside `hit`
+  local at_x, at_y           -- where the stack is
+
+  -- The bar came, went or moved, so the stack belongs somewhere else.
+  local function misplaced()
+    local x, y = corner(CARD_W + 2 * EDGE)
+
+    return x ~= at_x or y ~= at_y
+  end
 
   local function fit()
     local h = stack_h()
@@ -448,6 +464,7 @@ local function banners()
     if win then
       win:resize(CARD_W + 2 * EDGE, h)
       win:move(x, y)
+      at_x, at_y = x, y
       view:resize(CARD_W + 2 * EDGE, h)
       win.dirty = true
       say_buttons(x, y)
@@ -535,6 +552,7 @@ local function banners()
       return
     end
 
+    at_x, at_y = x, y
     print(("notifications: banners at %d,%d %dx%d"):format(x, y, w, h))
     say_buttons(x, y)
 
@@ -619,7 +637,7 @@ local function banners()
         return false
       end
 
-      if changed then fit() end
+      if changed or misplaced() then fit() end
 
       -- Its age moves once a minute; repainting each second keeps "now"
       -- honest without a clock of its own.

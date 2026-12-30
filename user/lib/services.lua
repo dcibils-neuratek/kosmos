@@ -51,6 +51,7 @@ local function ask(op, index, name)
     deaths_minute = minute, up_seconds = up, count = count, left_off = left_off,
     running = flags & 1 ~= 0, back = flags & 2 ~= 0,
     stopped = flags & 4 ~= 0, gave_up = flags & 8 ~= 0,
+    left_out = flags & 16 ~= 0,
   }
 
   if status ~= 0 then return nil, ERRORS[status] or ("error " .. status), row end
