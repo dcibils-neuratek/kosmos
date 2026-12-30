@@ -185,8 +185,8 @@ def main():
             time.sleep(0.2)
         return None
 
-    def launch(path):
-        body = 'fs.send("/Running/wm", { type = "launch", program = "%s" })\n' % path
+    def launch(path, args=""):
+        body = 'fs.send("/Running/wm", { type = "launch", program = "%s", args = "%s" })\n' % (path, args)
         session.put(body.encode(), "/Temporary/ns-open.lua")
         session.run("/Temporary/ns-open.lua")
 
@@ -208,7 +208,7 @@ def main():
 
         # E0. The page, its lease and its link.
         mark = len(guest.seen)
-        launch("/Kosmos/Apps/network.lua")
+        launch("/Kosmos/Apps/network.lua", "ethernet")
         now = line(r"network: ethernet now wired 10\.0\.2\.15 dhcp \S+ off=false link=(\S+)\r?\n", mark, 40)
         check(now, "the page did not hear the lease from QEMU's DHCP", guest.seen[mark:])
         check(now and now.group(1) == "1000_Mbps,_full_duplex",

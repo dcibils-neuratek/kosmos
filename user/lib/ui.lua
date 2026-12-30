@@ -3745,7 +3745,7 @@ function ui.sidebar(spec)
           local nw = gfx.measure(tostring(it.note), small())
 
           g:text(right - nw, r.y + (r.h - gfx.height(small())) // 2,
-                 tostring(it.note), bright and theme.text_on or theme.text_dim,
+                 tostring(it.note), bright and theme.text_on or theme[it.note_ink or "text_dim"],
                  nil, small())
           right = right - nw - 6
         end

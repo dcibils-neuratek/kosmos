@@ -1,3 +1,10 @@
+0.12.533  30 December 2026
+Network: every connection in one place, and which one is in use
+    A first page, Connections, says how this computer is online, lists the
+    cable and Wi-Fi in the order they are used, and lets you drag them into
+    another. When a cable comes out, a message says Wi-Fi took over and why.
+    The picture at the top of the screen is the one in use, and opens this page.
+
 0.12.532  30 December 2026
 Drivers and servers: one that stops answering is started again
     The Ethernet driver, the network, the sound, the graphics driver and

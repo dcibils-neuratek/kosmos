@@ -55761,3 +55761,22 @@ Control: `hal_device_let_go` made to say it and do nothing; bus mastering found 
 
 The suite's first version read the card with the guest running. Both use the same two ports, and it read another
 device's answer. It stops the guest now and checks the address it asked for.
+
+## 18.1442 Network's Connections page (0.12.533, 30 December 2026)
+
+`docs/netadapters.html`, decisions 1, 2 and 4. `x86-connections`, a PC with an e1000e and the simulated radio, its cable
+pulled out and put back through QEMU's monitor while a program on the machine reads the page:
+
+- both on: the cable in use with its address and speed, Wi-Fi joined and ready;
+- the cable out: Wi-Fi in use, "The cable was unplugged at 15:47.", one notification saying why, Wi-Fi's arcs in the bar;
+- the cable back: in use again, with no notification;
+- Wi-Fi dragged above the cable with the pointer: in use although the cable works, the order kept in
+  `/Home/Preferences/network`, and dragged back the cable in use again.
+
+Against 0.12.532 it fails on every point. The words are `tools/test_connections.lua`'s, on the Mac. That suite's first
+run found one fault: for a second after the cable was put first again, the page said it had been unplugged. It says
+"Moving to the cable." now.
+
+A run under load found another: the page looks again every second and a half, and a look that landed between the press
+on a row and its first movement replaced the rows, so the drag was lost. The page holds still while a row is held. The
+suite holds a row for 2.5 s before it moves it, and fails without that.

@@ -317,6 +317,110 @@ static int l_link(lua_State *L)
     return 1;
 }
 
+/* The kinds' words, by `NET_ADAPTER_*`. */
+static const char *const adapter_words[NET_ADAPTER_KINDS + 1u] = {
+    NULL, "ethernet", "usb", "wifi",
+};
+
+/*
+ * `net.adapters(cap)` - every adapter, the first used first
+ * (`NET_OP_ADAPTERS`): `kind` is "ethernet", "usb" or "wifi", `link` "up",
+ * "down" or "unsaid", and `changed` the seconds since its link changed, nil
+ * when it has not. `gone` is one unplugged, or whose driver is not answering.
+ * And after them the order of the kinds, `{ "ethernet", "usb", "wifi" }`.
+ */
+static int l_adapters(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    struct net_request req;
+    struct net_reply rep;
+    struct net_adapters all;
+    unsigned i;
+
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_ADAPTERS;
+
+    if (exchange(L, cap, &req, &rep) != 0 || rep.status != NET_OK || rep.length != sizeof(all)) {
+        return failed(L, rep.status);
+    }
+
+    memcpy(&all, rep.payload, sizeof(all));
+    lua_createtable(L, NET_ADAPTERS_MOST, 0);
+
+    for (i = 0; i < all.count && i < NET_ADAPTERS_MOST; i++) {
+        struct net_adapter a = all.at[i];
+
+        if (a.kind == 0 || a.kind > NET_ADAPTER_KINDS) {
+            break;
+        }
+
+        lua_createtable(L, 0, 7);
+        lua_pushstring(L, adapter_words[a.kind]);
+        lua_setfield(L, -2, "kind");
+        lua_pushstring(L, a.link == NET_WIRED_UP ? "up" : a.link == NET_WIRED_DOWN ? "down" : "unsaid");
+        lua_setfield(L, -2, "link");
+        lua_pushinteger(L, a.mbps);
+        lua_setfield(L, -2, "mbps");
+        lua_pushboolean(L, (a.state & NET_ADAPTER_IN_USE) != 0);
+        lua_setfield(L, -2, "in_use");
+        lua_pushboolean(L, (a.state & NET_ADAPTER_OFF) != 0);
+        lua_setfield(L, -2, "off");
+        lua_pushboolean(L, (a.state & NET_ADAPTER_GONE) != 0);
+        lua_setfield(L, -2, "gone");
+        lua_pushlstring(L, (const char *)a.mac, sizeof(a.mac));
+        lua_setfield(L, -2, "mac");
+
+        if ((a.state & NET_ADAPTER_CHANGED) != 0) {
+            lua_pushinteger(L, a.changed_seconds);
+            lua_setfield(L, -2, "changed");
+        }
+
+        lua_rawseti(L, -2, (lua_Integer)i + 1);
+    }
+
+    lua_createtable(L, NET_ADAPTER_KINDS, 0);
+
+    for (i = 0; i < NET_ADAPTER_KINDS && all.order[i] <= NET_ADAPTER_KINDS; i++) {
+        lua_pushstring(L, adapter_words[all.order[i]]);
+        lua_rawseti(L, -2, (lua_Integer)i + 1);
+    }
+
+    return 2;
+}
+
+/* `net.order(cap, { "usb", "ethernet", "wifi" })` - which is used first
+ * (`NET_OP_ORDER`). A word that is no kind is an error. */
+static int l_order(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    struct net_request req;
+    struct net_reply rep;
+    unsigned k;
+
+    luaL_checktype(L, 2, LUA_TTABLE);
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_ORDER;
+
+    while (req.length < NET_ADAPTER_KINDS
+           && lua_rawgeti(L, 2, (lua_Integer)req.length + 1) == LUA_TSTRING) {
+        const char *word = lua_tostring(L, -1);
+
+        for (k = 1; k <= NET_ADAPTER_KINDS && strcmp(word, adapter_words[k]) != 0; k++) {
+        }
+
+        luaL_argcheck(L, k <= NET_ADAPTER_KINDS, 2, "an adapter is \"ethernet\", \"usb\" or \"wifi\"");
+        req.payload[req.length++] = (uint8_t)k;
+        lua_pop(L, 1);
+    }
+
+    if (exchange(L, cap, &req, &rep) != 0 || rep.status != NET_OK) {
+        return failed(L, rep.status);
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 /*
  * `net.ifconfig(cap, "wired" | "radio", settings)` - an interface's own
  * settings (`NET_OP_IFCONFIG`), or nil to forget them:
@@ -1732,6 +1836,8 @@ void kosmos_net_kit(lua_State *L)
         { "configure", l_configure },
         { "dhcp",      l_dhcp },
         { "link",      l_link },
+        { "adapters",  l_adapters },
+        { "order",     l_order },
         { "ifconfig",  l_ifconfig },
         { "ping",      l_ping },
         { "connect",   l_connect },

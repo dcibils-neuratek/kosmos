@@ -308,6 +308,46 @@
  */
 #define NET_OP_ABORT      26u
 
+/*
+ * **Every adapter, and the order they are used in** (`docs/netadapters.html`).
+ * `NET_OP_ADAPTERS` fills `payload` with a `struct net_adapters`: the order
+ * of the kinds, and the adapters met so far, the first one used first. Frames
+ * go through the first that works, so at most one is `NET_ADAPTER_IN_USE`.
+ *
+ * `NET_OP_ORDER` sets the order: `payload` is `length` bytes of
+ * `NET_ADAPTER_*`, each kind once. A kind left out comes after those named.
+ * It takes effect at once.
+ */
+#define NET_OP_ADAPTERS   27u
+#define NET_OP_ORDER      28u
+
+#define NET_ADAPTER_BUILT_IN  1u    /* a cable's card in the computer */
+#define NET_ADAPTER_USB       2u    /* a cable's adapter in a USB socket */
+#define NET_ADAPTER_RADIO     3u    /* Wi-Fi */
+#define NET_ADAPTER_KINDS     3u
+
+#define NET_ADAPTER_IN_USE    1u    /* frames go through it */
+#define NET_ADAPTER_OFF       2u    /* turned off (`NET_OP_LINK`) */
+#define NET_ADAPTER_CHANGED   4u    /* its link was seen to change */
+#define NET_ADAPTER_GONE      8u    /* unplugged, or its driver not answering */
+#define NET_ADAPTERS_MOST     3u
+
+struct net_adapter {
+    uint32_t kind;                  /* NET_ADAPTER_BUILT_IN, _USB, _RADIO */
+    uint32_t state;                 /* NET_ADAPTER_IN_USE, _OFF, _CHANGED */
+    uint32_t link;                  /* NET_WIRED_* */
+    uint32_t mbps;                  /* 0: not said */
+    uint32_t changed_seconds;       /* since its link changed, with _CHANGED */
+    uint8_t  mac[6];
+    uint8_t  reserved[2];
+};
+
+struct net_adapters {
+    uint8_t  order[NET_ADAPTER_KINDS];
+    uint8_t  count;
+    struct net_adapter at[NET_ADAPTERS_MOST];
+};
+
 #define NET_IFACE_NONE    0u
 #define NET_IFACE_WIRED   1u
 #define NET_IFACE_RADIO   2u
@@ -455,8 +495,10 @@ struct net_kept {                           /* in one page */
     struct net_ifconf conf[NET_IFACES];     /* each interface's settings (`NET_OP_IFCONFIG`) */
     uint32_t named;                         /* how many of `network` are used */
     struct net_named network[NET_KEPT_NAMED];
+    uint8_t  order[NET_ADAPTER_KINDS];      /* `NET_OP_ORDER`'s, or noughts */
 };
 
+_Static_assert(sizeof(struct net_adapter) == 28, "net_adapter is 28 bytes");
 _Static_assert(sizeof(struct net_kept) <= 4096, "the stack's kept settings fit their page");
 
 /*
@@ -493,6 +535,7 @@ struct net_poll_entry {
  * and this is room for the ones that are not, without a message being
  * mostly padding. */
 #define NET_PAYLOAD_MAX   128u
+_Static_assert(sizeof(struct net_adapters) <= NET_PAYLOAD_MAX, "the adapters fit a reply");
 
 /*
  * An address, as four bytes.

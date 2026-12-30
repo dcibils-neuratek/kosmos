@@ -356,7 +356,7 @@ def cable():
 
     wired = "net: an address from DHCP: 10.0.2.15"
     radio = "net: an address from DHCP: 10.77.0.2"
-    moved = re.compile(r"net: frames go through wire \d now; wire \d carries nothing")
+    moved = re.compile(r"net: frames go through wire \d now; wire \d (?:carries nothing|comes after it)")
 
     try:
         guest.wait_for("kosmos> ", "reached a prompt")
@@ -513,7 +513,8 @@ def window_main():
         launch("/Kosmos/Apps/network.lua", "wifi")
         check(line(r"network: open on wifi,", mark), "Network did not open on its Wi-Fi page",
               guest.seen[mark:])
-        heard = line(r"network: wifi heard (\d+), (\d+) networks: ([^\r\n]*)\r?\n", mark, 40)
+        # A page open before the radio's first scan ended says 0 first.
+        heard = line(r"network: wifi heard ([1-9]\d*), (\d+) networks: ([^\r\n]*)\r?\n", mark, 40)
         check(heard and heard.group(1) == "3" and heard.group(2) == "2"
               and "Kosmos WPA2" in heard.group(3) and "Kosmos Open" in heard.group(3)
               # both at the top level (-48 and -52 dBm), so by name
@@ -587,21 +588,19 @@ def window_main():
         check(listed is not None and "Kosmos WPA2" not in listed and "Kosmos Open" in listed,
               "Passwords still lists Kosmos WPA2 after Forget, or lost Kosmos Open", str(listed))
 
-        # N7. The arcs: drawn while Wi-Fi is the way out, pressed, and the
-        # list they open sending a forgotten network to Network's sheet and
-        # joining a remembered one from its row.
+        # N7. The bar's one picture stays the port, since the cable is in
+        # use. Pressed, it opens Connections. Quick settings' list sends a
+        # forgotten network to Network's sheet and joins a remembered one.
         mark = len(guest.seen)
         step("N7", 'try("join", net:press("button/Join Kosmos Open"))\n')
         check(line(r"network: wifi joined Kosmos Open", mark, 40), "the open network was not joined again",
               guest.seen[mark:])
-        check(line(r"deskbar: (?:network wifi-\d|wifi wifi-\d at)", mark, 15),
-              "the Deskbar did not draw Wi-Fi's arcs, filled", guest.seen[mark:])
+        check("deskbar: network wifi-" not in guest.seen[mark:],
+              "the Deskbar drew Wi-Fi's arcs with the cable in use", guest.seen[mark:])
         bars = re.findall(r"wm: window Deskbar(?: strip)? at (\d+),(\d+) (\d+)x(\d+)", guest.seen)
-        # Beside the port when a cable carries, else in the network's place.
-        at = (re.findall(r"deskbar: wifi wifi-\d at (\d+)", guest.seen)
-              or re.findall(r"deskbar: the network at (\d+)", guest.seen))
+        at = re.findall(r"deskbar: the network at (\d+)", guest.seen)
         width, height, _ = R.parse_ppm(guest.screendump())
-        check(bars and at, "the Deskbar did not say where its arcs are")
+        check(bars and at, "the Deskbar did not say where the network's picture is")
 
         if bars and at:
             bx, by, _, bh = (int(v) for v in bars[-1])
@@ -611,8 +610,11 @@ def window_main():
             guest.mouse_button(True)
             time.sleep(0.2)
             guest.mouse_button(False)
-            check(line(r"deskbar: the Wi-Fi list asked for", mark, 10),
-                  "a press on the arcs asked for nothing", guest.seen[mark:])
+            check(line(r"deskbar: the connections asked for", mark, 10)
+                  and line(r"network: open on connections", mark, 30),
+                  "a press on the network's picture did not open Connections", guest.seen[mark:])
+            mark = len(guest.seen)
+            launch("/Kosmos/Apps/quick.lua", "wifi")
             check(line(r"quick: the Wi-Fi list at ", mark, 30), "the Wi-Fi list did not open",
                   guest.seen[mark:])
             check(line(r"quick: wifi heard 2: ", mark, 30), "the Wi-Fi list did not list the networks",

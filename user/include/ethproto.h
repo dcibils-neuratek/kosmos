@@ -54,6 +54,7 @@ struct eth_reply {
  */
 #define ETH_KIND_WIRE   0u
 #define ETH_KIND_RADIO  1u
+#define ETH_KIND_USB    2u          /* a cable, in an adapter in a USB socket */
 
 _Static_assert(sizeof(struct eth_request) == 8, "eth_request is 8 bytes");
 _Static_assert(sizeof(struct eth_reply) == 20, "eth_reply is 20 bytes");

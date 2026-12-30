@@ -6,20 +6,23 @@
 -- kosmos: name Network
 -- kosmos: section System
 -- kosmos: about Wired, Wi-Fi and VPN: what this machine is on and how to change it
--- kosmos: needs network vpn keyring-wifi
+-- kosmos: needs network vpn firewall keyring-wifi
 -- kosmos: opens conf
+-- kosmos: place connections | Connections | adapters in use order internet online
 -- kosmos: place ethernet | Ethernet | cable wired address router dns
 -- kosmos: place wifi | Wi-Fi | wireless internet
 -- kosmos: place vpn | VPN | wireguard private
 -- What this machine is on the network, and how to change it.
 --
 --   wm network
+--   wm network:ethernet             open on the cable's page
 --   wm network:vpn                  open on the VPN page
 --   wm network:wifi                 open on the Wi-Fi page
 --   wm network:"wifi Kosmos WPA2"   and the password sheet for that network
 --   wm network:/Home/Downloads/x.conf   a provider's file, to add
 --
--- Three pages, as `docs/vpn.html` and `docs/wifi.html` draw them (`docs/vpn.md`
+-- **Connections** first, every adapter and which one is in use
+-- (`docs/netadapters.html`, `connview.lua`), then a page a kind, as `docs/vpn.html` and `docs/wifi.html` draw them (`docs/vpn.md`
 -- V5, `docs/wifi.md` W9a): **Wi-Fi** between the other two, drawn below
 -- with its own section; **Ethernet**,
 -- the card, its addresses and a way to try them - a settings window that
@@ -27,14 +30,6 @@
 -- now *and* survives a reboot - and **VPN**, every VPN this machine keeps,
 -- the switch that is the one way to turn one on, and how the one that is
 -- on is going.
---
--- **The device list is one row long and that is not a placeholder.** This
--- machine has one network card, `hal_net_init` takes the first one it finds,
--- and a list that offered a choice between one thing would be an interface
--- pretending to a generality the system does not have. It shows what was
--- found; when there are two cards, choosing between them is a real feature
--- with a real question behind it - which one is the default route - and it
--- can be built then.
 --
 -- **A VPN's private key is never in this window**: a provider's file is
 -- read, its key handed to `wgd`'s keyring door through `/Network/VPN` and
@@ -97,7 +92,7 @@ local driven, undriven = hardware.network(sys.bus())
 local opened, opened_rest = files.words(args, 1)
 opened = opened[1]
 local page = (opened == "vpn" or (opened and opened:lower():match("%.conf$"))) and "vpn"
-             or opened == "wifi" and "wifi" or "ethernet"
+             or (opened == "wifi" or opened == "ethernet") and opened or "connections"
 local join_on_open = opened == "wifi" and opened_rest ~= "" and opened_rest or nil
 
 --------------------------------------------------------------------------
@@ -120,7 +115,8 @@ local rebuild                       -- forward: the list calls it
 -- with what it is doing at its right ("Joined"), as the drawing has them.
 local side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2,
                          name = "Pages",
-                         items = { { id = "ethernet", name = "Ethernet", icon = "wired" },
+                         items = { { id = "connections", name = "Connections", icon = "lan" },
+                                   { id = "ethernet", name = "Ethernet", icon = "wired" },
                                    { id = "wifi", name = "Wi-Fi", icon = "wifi" },
                                    { id = "vpn", name = "VPN", icon = "shield" },
                                    { gap = true },
@@ -167,6 +163,65 @@ local function head_for(id, right)
 end
 
 --------------------------------------------------------------------------
+-- Connections (`docs/netadapters.html`): what is heard of every adapter, on
+-- the window's own clock, and what the other pages show of it.
+--------------------------------------------------------------------------
+
+local conn = { last = 0, notes = {} }
+
+conn.lib = use("/Kosmos/Libraries/connections.lua")
+conn.ASK = [[return use("/Kosmos/Libraries/connections.lua").look()]]
+
+conn.ASK_ORDER = [[local order = ...
+local ok, why = fs.net_order("/Network", order)
+if not ok then return nil, why end
+local prefs = use("/Kosmos/Libraries/prefs.lua")
+local saved = prefs.read("network")
+saved.order = table.concat(order, " ")
+local put, pwhy = prefs.write("network", saved)
+return true, not put and ("set, but not kept: " .. tostring(pwhy)) or nil]]
+
+-- The cable in use, or the first one there is: its name, its model as the
+-- bus or the USB port names it, and its hardware address.
+function conn.cable()
+  local at
+
+  for _, a in ipairs(conn.look and conn.look.adapters or {}) do
+    if a.kind ~= "wifi" and (not at or a.in_use) then at = a end
+  end
+
+  if not at then return nil end
+
+  local model
+
+  if at.kind == "usb" then
+    model = conn.look.usb_name
+  else
+    for _, d in ipairs(driven) do
+      if not d.radio and not model then model = d.name end
+    end
+  end
+
+  return { kind = at.kind, name = conn.lib.NAMES[at.kind], model = model or conn.lib.NAMES[at.kind],
+           mac = at.mac, in_use = at.in_use }
+end
+
+-- What a page starts with: whether what it is about carries this computer.
+function conn.band(id)
+  local note = conn.notes[id]
+  local cable = id == "ethernet"
+
+  if note == "In use" then
+    return "In use", cable and "Everything goes through this cable." or "Everything goes through Wi-Fi."
+  end
+
+  if note == "Ready" then
+    return "Ready", cable and "Wi-Fi is in use. The cable takes over if Wi-Fi loses its network."
+                    or "The cable is in use. Wi-Fi takes over if it is unplugged."
+  end
+end
+
+--------------------------------------------------------------------------
 -- Ethernet: the card, as facts rather than as a control, and its
 -- addresses.
 --------------------------------------------------------------------------
@@ -177,6 +232,13 @@ end
 -- type a MAC address is a settings window that lies about what it can do.
 --
 local function device_row()
+  local here = conn.cable()
+
+  if here then
+    return { label = here.model,
+             note = ("%s · %s · MTU %d"):format(here.name, mac_text(here.mac), info and info.mtu or 0) }
+  end
+
   if not info or not info.card then
     -- A controller found and not driven is not "no card", and on a laptop
     -- with an Ethernet port that is the case this row is most likely to say.
@@ -508,6 +570,10 @@ local function page_ethernet()
   if link then device[2] = { label = "Link", value = off and "Off" or link } end
 
   local groups = { { name = "Device", rows = device } }
+  local word, line = conn.band("ethernet")
+
+  if word and not off then table.insert(groups, 1, { rows = { { label = word, note = line } } }) end
+
   local rows = { { label = "Configure IPv4", control = ipv4_choice } }
 
   if manual and not off then
@@ -1106,12 +1172,16 @@ local function side_note()
   local note = nil
 
   if wl.joining then note = "Joining"
-  elseif s and s.state == "connected" then note = "Joined"
-  elseif s and s.state == "off" then note = "Off" end
+  else note = conn.notes.wifi or (s and s.state == "off" and "Off") or nil end
 
-  if side.items[2].note ~= note then
-    side.items[2].note = note
-    win.dirty = true
+  for i, want in pairs{ [2] = conn.notes.ethernet, [3] = note or "" } do
+    want = want ~= "" and want or nil
+
+    if side.items[i].note ~= want then
+      side.items[i].note = want
+      side.items[i].note_ink = want == "In use" and "good" or nil
+      win.dirty = true
+    end
   end
 end
 
@@ -1668,7 +1738,11 @@ local function hint_words()
   end
   if s.radio == "none" then return NO_RADIO end
   if s.state == "off" then return "Wi-Fi is off. The radio sends nothing until it is on again." end
-  return "Joined networks are joined again when Kosmos starts. A cable plugged in is used first."
+
+  local word, line = conn.band("wifi")
+
+  if word then return word .. ". " .. line end
+  return "Joined networks are joined again when Kosmos starts."
 end
 
 -- The line under the joined network's name.
@@ -2155,7 +2229,103 @@ end
 
 --------------------------------------------------------------------------
 
-local PAGES = { ethernet = page_ethernet, wifi = page_wifi, vpn = page_vpn }
+--
+-- The Connections page: a view of its own, as Wi-Fi's is. A new order is
+-- shown at once and told to the network stack after.
+--
+conn.view = use("/Kosmos/Libraries/connview.lua").new{
+  x = SIDE, y = L.head, w = W - SIDE, h = H - L.head, win = win,
+  open = function(id)
+    print("network: connections opened " .. id)
+    side.on_select(side, id)
+    if id ~= "firewall" then side.selected = id end
+  end,
+  order = function(order)
+    print("network: order " .. table.concat(order, " "))
+    saved.order = table.concat(order, " ")
+    conn.set(order)
+    win:ask(conn.ASK_ORDER, order, function(ok, why)
+      status.text = ok and (why or "") or ("The order was not changed: " .. tostring(why))
+      conn.last = 0
+    end, "order")
+  end,
+}
+win:add(conn.view)
+
+conn.more = ui.iconbutton{ icon = "more", name = "more" }
+conn.more.on_click = function()
+  win:open_menu(win.origin_x + SIDE + conn.more.x, win.origin_y + L.head, {
+    { text = "Network Monitor", on_choose = function()
+      fs.send("/Running/wm", { type = "launch", program = "sysmon", args = "network" })
+    end },
+  })
+end
+head_for("connections", { conn.more })
+
+function conn.show()
+  if not conn.look then return end
+
+  local p = conn.lib.page(conn.look)
+
+  conn.notes, conn.online = p.notes, p.online
+  conn.view:show(p, conn.look.order)
+  if page == "connections" then header.sub = p.online and "online" or "not online" end
+
+  local said = p.say .. " " .. p.more
+
+  if said ~= conn.said then
+    conn.said = said
+    print("network: connections " .. said)
+    print(("network: connections rows at %d,%d, %d each"):format(
+          conn.view.x + conn.view.PADX, conn.view.y + conn.view.card_y, conn.view.ROWH))
+  end
+end
+
+-- The adapters in a new order, before the network stack has answered.
+function conn.set(order)
+  local rank = {}
+
+  if not conn.look then return end
+
+  for i, k in ipairs(order) do rank[k] = i end
+  conn.look.order = order
+  conn.stale = conn.asking            -- what is being asked now is the old order
+  table.sort(conn.look.adapters, function(a, b) return (rank[a.kind] or 9) < (rank[b.kind] or 9) end)
+  conn.show()
+end
+
+function conn.tick()
+  local now = sys.ticks()
+
+  if conn.asking or now - conn.last < HZ * 3 // 2 then return end
+
+  conn.asking, conn.last = true, now
+  win:ask(conn.ASK, nil, function(look)
+    local stale = conn.stale
+
+    conn.asking, conn.stale = false, false
+    if not look or stale then return end
+
+    local had = table.concat({ conn.notes.ethernet or "", conn.notes.wifi or "" }, "|")
+
+    conn.look = look
+    conn.show()
+    side_note()
+
+    -- The other pages say whether they are in use, so they follow a change.
+    if had ~= table.concat({ conn.notes.ethernet or "", conn.notes.wifi or "" }, "|") then
+      if page == "ethernet" then rebuild() end
+      if page == "wifi" then rebuild_wifi() end
+    end
+  end, "connections")
+end
+
+local function page_connections()
+  header.title = "Connections"
+  header.sub = conn.look and (conn.online and "online" or "not online") or ""
+end
+
+local PAGES = { connections = page_connections, ethernet = page_ethernet, wifi = page_wifi, vpn = page_vpn }
 local shown_state = nil
 
 rebuild = function()
@@ -2163,12 +2333,13 @@ rebuild = function()
   header = heads[page]
   status.text = ""
 
-  -- The Wi-Fi page is a view of its own; the other two are cards.
+  -- Connections and Wi-Fi are views of their own; the other two are cards.
   wifi_page.hidden = page ~= "wifi"
-  cards.hidden = page == "wifi"
+  conn.view.hidden = page ~= "connections"
+  cards.hidden = page == "wifi" or page == "connections"
 
-  if page == "wifi" then
-    PAGES.wifi()
+  if cards.hidden then
+    PAGES[page]()
     status.y = H - 30
     win.dirty = true
     return
@@ -2195,7 +2366,9 @@ local last = 0
 
 function win:on_frame()
   self.poll_wait_ticks = 125
+  conn.tick()
 
+  if page == "connections" then return false end
   if page == "wifi" then return wifi_tick() end
   if page == "ethernet" then return ethernet_tick() end
   if page ~= "vpn" or sheet then return false end

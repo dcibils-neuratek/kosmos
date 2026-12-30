@@ -242,8 +242,8 @@ local listen, news, open_history = indicators.listen, indicators.news, indicator
 -- W9a): while the station has a radio, the network's picture is the arcs
 -- filled to the joined network's signal - `heard.network` "wifi-3" to
 -- "wifi-0" - dashed while it joins ("wifi-joining"), and struck through
--- with nothing joined and no cable ("wifi-off"). A cable carrying with
--- nothing joined stays the port. Asked on the bar's own second with the
+-- with nothing joined and no cable ("wifi-off"). While a cable is in use it
+-- is the port, whatever Wi-Fi is doing. Asked on the bar's own second with the
 -- rest, after them, and never from the draw; a machine whose station says
 -- it has no radio keeps the picture `indicators.lua` chose.
 --
@@ -271,8 +271,6 @@ listen = function()
 
   local ok, s = pcall(wifi.state)
 
-  heard.wifi = nil
-
   if not ok or type(s) ~= "table" or s.radio == "none" then return end
 
   look_for_signin(s)
@@ -285,12 +283,8 @@ listen = function()
     word = "wifi-joining"
   end
 
-  -- With a cable carrying, the port stays and the arcs go beside it.
-  if heard.network == "wired" then
-    heard.wifi = word
-  else
-    heard.network = word
-  end
+  -- One picture, for the one in use: the port while a cable carries.
+  if heard.radio or heard.network == "offline" then heard.network = word end
 end
 
 -- The network's picture at `x, y`: the arcs drawn for Wi-Fi, the line
@@ -311,19 +305,10 @@ local function draw_network(g, x, y, net, ink, size)
   end
 end
 
--- A click on the arcs lists the networks around, under them (question
--- 4): quick settings' Wi-Fi list, a program of its own, so a slow station
--- holds its panel and not this bar. The port still opens quick settings.
--- `from`, the one bar's tray's anchor in words (`dock.from_words`), opens
--- the list from the bar's edge.
-local function network_click(net, from)
-  if net and net:sub(1, 5) == "wifi-" then
-    return function()
-      fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua",
-                               args = from and ("wifi " .. from) or "wifi" })
-      print("deskbar: the Wi-Fi list asked for")
-    end
-  end
+-- A click on the network's picture opens Network on its Connections page.
+local function network_click()
+  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/network.lua" })
+  print("deskbar: the connections asked for")
 end
 
 
@@ -1845,20 +1830,6 @@ function bar:draw(g)
     self.network_x = nil
   end
 
-  -- Wi-Fi beside the port while a cable carries, so a network can be joined.
-  if heard.wifi then
-    x = x - PAD - LINE
-    draw_network(g, x, ly, heard.wifi, (theme.strip_text or theme.tab_text), LINE)
-    self.wifi_x = x
-
-    if self.wifi_said ~= heard.wifi then
-      print(("deskbar: wifi %s at %d"):format(heard.wifi, x))
-      self.wifi_said = heard.wifi
-    end
-  else
-    self.wifi_x = nil
-  end
-
   --
   -- **The USB ports**: the plug and how many devices are on them, which a
   -- click opens This Machine on (5q). Said in the log when it changes.
@@ -2151,11 +2122,7 @@ local function bar_target(self, x)
   end
 
   if self.network_x and x >= self.network_x - 4 and x < self.network_x + LINE + 4 then
-    return "network", network_click(heard.network) or open_quick
-  end
-
-  if self.wifi_x and x >= self.wifi_x - 4 and x < self.wifi_x + LINE + 4 then
-    return "wifi", network_click(heard.wifi)
+    return "network", network_click
   end
 
   if self.vpn_x and x >= self.vpn_x - 4 and x < self.vpn_x + LINE + 4 then
@@ -2548,7 +2515,6 @@ if DOCKED then
 
     if heard.vpn then out[#out + 1] = { key = "vpn", glyph = heard.vpn } end
     if heard.network then out[#out + 1] = { key = "network", network = heard.network } end
-    if heard.wifi then out[#out + 1] = { key = "wifi", network = heard.wifi } end
 
     if heard.usb then
       out[#out + 1] = { key = "usb", glyph = "usb", gap = 3,
@@ -2745,12 +2711,9 @@ if DOCKED then
       return key, function() dock_menu(UPRIGHT and b.y or b.x, vpn_rows()) end
     end
 
-    local wifi = key == "network" and network_click(heard.network, from)
-                 or key == "wifi" and network_click(heard.wifi, from) or nil
-
     return key, function()
       tray_lit("icons")
-      if wifi then wifi() else open_quick(from) end
+      if key == "network" then network_click() else open_quick(from) end
     end
   end
 
@@ -3798,8 +3761,7 @@ if DOCKED then
 
     if reach then return reach, reach_act end
     if near(strip.volume_x) then return "volume", open_quick end
-    if near(strip.network_x) then return "network", network_click(heard.network) or open_quick end
-    if near(strip.wifi_x) then return "wifi", network_click(heard.wifi) end
+    if near(strip.network_x) then return "network", network_click end
     if near(strip.bluetooth_x) then return "bluetooth", open_bluetooth end
     if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
@@ -3865,14 +3827,14 @@ if DOCKED then
       if time ~= S[1] or count ~= S[2] or heard.level ~= S[3]
          or heard.muted ~= S[4] or heard.network ~= S[5] or percent ~= S[6]
          or theme.desktop_text ~= S[7] or update_progress ~= S[8]
-         or update_banner ~= S[9] or heard.wifi ~= S[10] or tune.now ~= S[11]
-         or (tune.now and tune.now.paused) ~= S[12]
-         or blue ~= S[13] or ports ~= S[14] then
+         or update_banner ~= S[9] or tune.now ~= S[10]
+         or (tune.now and tune.now.paused) ~= S[11]
+         or blue ~= S[12] or ports ~= S[13] then
         S[1], S[2], S[3], S[4] = time, count, heard.level, heard.muted
         S[5], S[6], S[7] = heard.network, percent, theme.desktop_text
-        S[8], S[9], S[10] = update_progress, update_banner, heard.wifi
-        S[11], S[12] = tune.now, tune.now and tune.now.paused
-        S[13], S[14] = blue, ports
+        S[8], S[9] = update_progress, update_banner
+        S[10], S[11] = tune.now, tune.now and tune.now.paused
+        S[12], S[13] = blue, ports
         topstrip:paint()
       end
     end

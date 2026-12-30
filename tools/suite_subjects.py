@@ -499,6 +499,11 @@ suite("x86-screens", "app", ["app:screens", "lib:rfb.lua", "program:vncd", "kit:
 suite("x86-netsettings", "app", [NET, WM, "app:network", "lib:ipv4.lua", "lib:hardware.lua", "driver:net/e1000",
                                  "program:service", "files:tools/run_netsettings.py"],
       "run_netsettings.py: Network's Ethernet page - the cable off and on, its link, DHCP or typed in, kept across a stack restart")
+suite("x86-connections", "app", [NET, WM, "app:network", "app:deskbar", "lib:connections.lua", "lib:connview.lua",
+                                 "lib:indicators.lua", "lib:wifi.lua", "driver:net/e1000",
+                                 "files:tools/run_connections.py", "files:tools/run_wifi.py"],
+      "run_connections.py: Network's Connections page - the cable and Wi-Fi, one in use, the cable out "
+      "and back, and the order dragged and kept")
 suite("x86-remoteterm", "app", ["app:remoteterm", "lib:remotehosts.lua", "lib:knownhosts.lua",
                                 "kit:ssh", "kit:vt", "program:sshd", "lib:netstream.lua",
                                 "files:tools/run_remoteterm.py"],

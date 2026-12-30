@@ -39,7 +39,7 @@ the look named Starlight (Night until 1 December 2026). One boot, driven over Te
      Bar set to One bar, and no strip at the top - the strip closed and
      none opened, the room from the screen's top; the bar the whole width
      along the foot, the Kosmos button at its start from the left and the
-     clock at its far end; quick settings opened from the tray's network,
+     clock at its far end; quick settings opened from the tray's sound,
      above the bar with its right edge at the tray; a maximised Terminal
      clear of the bar; then upright on the left edge, the whole height, the
      tray at its foot and the Terminal beside it; then back along the foot.
@@ -1023,14 +1023,13 @@ def main():
             trays = re.findall(r"deskbar: the tray at ([^\n]*)", guest.seen)
             said["one tray"] = trays[-1] if trays else None
 
-            # Quick settings from the tray's network - the port in QEMU,
-            # which opens quick settings as the strip's does - above the
-            # bar, its right edge at the tray's end.
-            net = re.search(r"network (\d+),(\d+)", said["one tray"] or "")
+            # Quick settings from the tray's sound, above the bar, its
+            # right edge at the tray's end.
+            sound = re.search(r"volume (\d+),(\d+)", said["one tray"] or "")
 
-            if net:
+            if sound:
                 mark = len(guest.seen)
-                click(int(net.group(1)), int(net.group(2)), width, height)
+                click(int(sound.group(1)), int(sound.group(2)), width, height)
                 said["one quick asked"] = maybe("deskbar: quick settings asked for, from the tray",
                                                 "quick settings asked for from the tray", mark, 20)
                 said["one quick"] = maybe("wm: window Quick Settings at ", "quick settings' window",

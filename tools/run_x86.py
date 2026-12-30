@@ -6726,12 +6726,17 @@ def usb_stack(image, check):
              "-netdev", "user,id=usbnet",
              "-device", "usb-net,bus=usb0.0,netdev=usbnet,mac=" + mac)
 
-    out = boot(image, None, 120.0, extra=extra, typed=("ping 10.0.2.2",))
+    out = boot(image, None, 120.0, extra=extra, typed=(
+        'for _, a in ipairs(fs.net_adapters("/Network")) do print("adapter " .. a.kind, a.in_use) end',
+        "ping 10.0.2.2"))
 
     if out is None:
         check(False, "the machine would not boot with a USB Ethernet adapter "
                      "and no card")
         return
+
+    check(re.search(r"^adapter usb\s+true", out, re.M),
+          "the network stack does not say that its adapter is in a USB socket")
 
     out = out.replace("\r", "")
     said = [l for l in out.splitlines() if "xhci:" in l or "ping" in l]

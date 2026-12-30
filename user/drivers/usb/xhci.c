@@ -12781,6 +12781,7 @@ static struct ether *attached_adapter(struct controller **c_out,
 static void eth_about(struct eth_reply *rep, const struct ether *e)
 {
     rep->present = 1;
+    rep->kind = ETH_KIND_USB;
     rep->mtu = e->max_segment;
     memcpy(rep->mac, e->mac, sizeof(rep->mac));
 }

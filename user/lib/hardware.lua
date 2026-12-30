@@ -259,6 +259,7 @@ function hardware.network(bus)
   for _, d in ipairs(bus or {}) do
     local name
 
+    -- `radio` is a Wi-Fi card, which a page about a cable leaves out.
     if d.class == 0 then
       if d.device == 1 then name = hardware.VIRTIO[1] end
     elseif (d.class >> 16) == 0x02 then
@@ -272,7 +273,7 @@ function hardware.network(bus)
     if name then
       local list = d.claimed and driven or undriven
 
-      list[#list + 1] = { name = name, place = hardware.place(d) }
+      list[#list + 1] = { name = name, place = hardware.place(d), radio = (d.class >> 8) == 0x0280 }
     end
   end
 

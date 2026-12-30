@@ -937,9 +937,9 @@ static void arp_learn(const struct net_addr *ip, const uint8_t *mac)
  * rings of the wires not in use are kept, which is how their links are
  * seen to come back, and whatever arrives on them is let go.
  *
- * In the order init passes them, which is the order they should be
- * preferred: a card on the bus before an adapter in a socket, because the
- * socket is the one somebody may want for something else; and the radio
+ * In the order of their kinds, which a person may change (`NET_OP_ORDER`).
+ * Until then a card on the bus comes before an adapter in a socket, because
+ * the socket is the one somebody may want for something else; and the radio
  * last, so a cable is taken whenever one carries anything.
  *
  * One link at a time still: one address, one lease, one gateway, so a move
@@ -956,6 +956,9 @@ struct wire_at {
     uint32_t          mtu;
     uint8_t           mac[6];
     bool              radio;            /* `ETH_KIND_RADIO`: not a cable */
+    uint8_t           kind;             /* NET_ADAPTER_*, once attached */
+    uint32_t          link;             /* its link as last looked at */
+    uint64_t          changed_at;       /* counter, when that changed, or 0 */
     uint64_t          looked_at;        /* counter, the last SEND */
 };
 
@@ -1034,6 +1037,84 @@ static bool wire_carries(unsigned i)
 static void iface_apply(void);
 static unsigned iface_now(void);
 
+/* The kinds, the first used first (`NET_OP_ORDER`). */
+static uint8_t wire_kinds[NET_ADAPTER_KINDS] = {
+    NET_ADAPTER_BUILT_IN, NET_ADAPTER_USB, NET_ADAPTER_RADIO,
+};
+
+/* The wires in that order into `order`, those never attached last. */
+static void wire_sort(unsigned order[WIRES_MAX])
+{
+    unsigned n = 0, k, i;
+
+    for (k = 0; k < NET_ADAPTER_KINDS; k++) {
+        for (i = 0; i < wire.count; i++) {
+            if (wire.at[i].kind == wire_kinds[k]) {
+                order[n++] = i;
+            }
+        }
+    }
+
+    for (i = 0; i < wire.count; i++) {
+        if (wire.at[i].kind == 0) {
+            order[n++] = i;
+        }
+    }
+}
+
+/*
+ * `length` kinds, the first used first. False, and nothing changed, for one
+ * that is no kind or is named twice.
+ */
+static bool wire_order_set(const uint8_t *kinds, uint32_t length)
+{
+    uint8_t want[NET_ADAPTER_KINDS];
+    unsigned n = 0, k;
+    uint32_t named = 0;
+
+    if (length == 0 || length > NET_ADAPTER_KINDS) {
+        return false;
+    }
+
+    for (n = 0; n < length; n++) {
+        if (kinds[n] == 0 || kinds[n] > NET_ADAPTER_KINDS || (named & (1u << kinds[n])) != 0) {
+            return false;
+        }
+
+        named |= 1u << kinds[n];
+        want[n] = kinds[n];
+    }
+
+    for (k = 1; k <= NET_ADAPTER_KINDS; k++) {
+        if ((named & (1u << k)) == 0) {
+            want[n++] = (uint8_t)k;
+        }
+    }
+
+    memcpy(wire_kinds, want, sizeof(wire_kinds));
+    return true;
+}
+
+/* When each link changed, for whoever asks (`NET_OP_ADAPTERS`). */
+static void wire_watch(void)
+{
+    unsigned i;
+
+    for (i = 0; i < wire.count; i++) {
+        struct wire_at *w = &wire.at[i];
+        uint32_t link = w->attached ? w->ring->link : ETH_LINK_DOWN;
+
+        /* Its first word is not a change, and saying nothing is no word. */
+        if (w->kind != 0 && link != w->link && link != ETH_LINK_UNSAID) {
+            if (w->link != ETH_LINK_UNSAID) {
+                w->changed_at = kosmos_ticks();
+            }
+
+            w->link = link;
+        }
+    }
+}
+
 /*
  * **Which wire frames go through**: the first that carries anything, and
  * when none does, the one already in use - or the first attached, so a
@@ -1047,11 +1128,14 @@ static void wire_choose(void)
     struct say_line line;
     int best = -1;
     int was = wire.active;
+    unsigned order[WIRES_MAX];
     unsigned i;
 
+    wire_sort(order);
+
     for (i = 0; i < wire.count && best < 0; i++) {
-        if (wire_carries(i)) {
-            best = (int)i;
+        if (wire_carries(order[i])) {
+            best = (int)order[i];
         }
     }
 
@@ -1060,8 +1144,8 @@ static void wire_choose(void)
     }
 
     for (i = 0; i < wire.count && best < 0; i++) {
-        if (wire.at[i].attached && !wire_off(i)) {
-            best = (int)i;
+        if (wire.at[order[i]].attached && !wire_off(order[i])) {
+            best = (int)order[i];
         }
     }
 
@@ -1103,7 +1187,8 @@ static void wire_choose(void)
     say_text(&line, " now; wire ");
     say_dec(&line, (unsigned)was + 1u);
     say_text(&line, wire_off((unsigned)was) ? " is turned off"
-                    : wire.at[was].attached ? " carries nothing" : " is gone");
+                    : !wire.at[was].attached ? " is gone"
+                    : wire_carries((unsigned)was) ? " comes after it" : " carries nothing");
     say_send(net.console, &line);
 
     memset(net.arp, 0, sizeof(net.arp));
@@ -1238,6 +1323,8 @@ static bool wire_attach(void)
         w->attached = true;
         w->looked_at = kosmos_ticks();
         w->radio = rep.kind == ETH_KIND_RADIO;
+        w->kind = w->radio ? NET_ADAPTER_RADIO
+                : rep.kind == ETH_KIND_USB ? NET_ADAPTER_USB : NET_ADAPTER_BUILT_IN;
         w->mtu = rep.mtu;
         memcpy(w->mac, rep.mac, sizeof(w->mac));
 
@@ -5238,6 +5325,62 @@ static void wired_said(struct net_reply *r)
     }
 }
 
+/* `NET_OP_ADAPTERS`: each one in the order they are used. */
+static void adapters_said(struct net_reply *r)
+{
+    struct net_adapters all;
+    unsigned order[WIRES_MAX];
+    unsigned i;
+
+    memset(&all, 0, sizeof(all));
+    memcpy(all.order, wire_kinds, sizeof(all.order));
+
+    /* The kernel's card, which says nothing of its link. */
+    if (wire.count == 0 && net.has_card) {
+        struct net_adapter *a = &all.at[all.count++];
+
+        a->kind = NET_ADAPTER_BUILT_IN;
+        a->link = NET_WIRED_UNSAID;
+        a->state = (net.off & OFF_WIRED) != 0 ? NET_ADAPTER_OFF : NET_ADAPTER_IN_USE;
+        memcpy(a->mac, net.mac, sizeof(a->mac));
+    }
+
+    wire_sort(order);
+
+    for (i = 0; i < wire.count; i++) {
+        const struct wire_at *w = &wire.at[order[i]];
+        struct net_adapter *a = &all.at[all.count];
+        uint32_t link;
+
+        if (w->kind == 0) {
+            continue;                   /* no adapter there yet */
+        }
+
+        link = w->attached ? w->ring->link : ETH_LINK_DOWN;
+        a->kind = w->kind;
+        a->link = link == ETH_LINK_UP ? NET_WIRED_UP
+                : link == ETH_LINK_DOWN ? NET_WIRED_DOWN : NET_WIRED_UNSAID;
+        a->mbps = link == ETH_LINK_DOWN ? 0u : w->ring->link_mbps;
+        a->state = wire_off(order[i]) ? NET_ADAPTER_OFF
+                 : (int)order[i] == wire.active && link != ETH_LINK_DOWN ? NET_ADAPTER_IN_USE : 0u;
+
+        if (!w->attached) {
+            a->state |= NET_ADAPTER_GONE;
+        }
+
+        if (w->changed_at != 0) {
+            a->state |= NET_ADAPTER_CHANGED;
+            a->changed_seconds = (uint32_t)((kosmos_ticks() - w->changed_at) / net.hz);
+        }
+
+        memcpy(a->mac, w->mac, sizeof(a->mac));
+        all.count++;
+    }
+
+    memcpy(r->payload, &all, sizeof(all));
+    r->length = sizeof(all);
+}
+
 /* Kept for a stack started after this one. */
 static void iface_keep(void)
 {
@@ -5245,6 +5388,7 @@ static void iface_keep(void)
         unsigned i, kept = 0;
 
         net_kept->off = net.off;
+        memcpy(net_kept->order, wire_kinds, sizeof(net_kept->order));
         memcpy(net_kept->conf, net.conf, sizeof(net_kept->conf));
 
         for (i = 0; i < table_count(&net.named) && kept < NET_KEPT_NAMED; i++) {
@@ -5700,6 +5844,23 @@ static void serve(const struct message *msg, uint64_t sender)
 
     case NET_OP_LINK:
         reply.status = iface_link(&req);
+        answer(sender, &reply);
+        return;
+
+    case NET_OP_ADAPTERS:
+        adapters_said(&reply);
+        answer(sender, &reply);
+        return;
+
+    case NET_OP_ORDER:
+        reply.status = NET_ERR_BAD_OP;
+
+        if (wire_order_set(req.payload, req.length)) {
+            iface_keep();
+            wire_choose();
+            reply.status = NET_OK;
+        }
+
         answer(sender, &reply);
         return;
 
@@ -7286,6 +7447,7 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
         unsigned k;
 
         net.off = net_kept->off & OFF_WIRED;
+        (void)wire_order_set(net_kept->order, sizeof(net_kept->order));
         memcpy(net.conf, net_kept->conf, sizeof(net.conf));
 
         for (k = 0; k < net_kept->named && k < NET_KEPT_NAMED; k++) {
@@ -7435,6 +7597,7 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
             }
 
             /* A link that went down or came back, read from the rings. */
+            wire_watch();
             wire_choose();
             network_follow();
             wire_let_go();

@@ -1958,6 +1958,24 @@ local function new_namespace()
     return net.link(capability, iface, on)
   end
 
+  -- Every adapter, the first used first, and that order set
+  -- (`NET_OP_ADAPTERS`, `NET_OP_ORDER`).
+  function ns.net_adapters(path)
+    local net, capability, why = net_at(path or "/Network")
+
+    if not net then return nil, why end
+
+    return net.adapters(capability)
+  end
+
+  function ns.net_order(path, order)
+    local net, capability, why = net_at(path or "/Network")
+
+    if not net then return nil, why end
+
+    return net.order(capability, order)
+  end
+
   function ns.net_ifconfig(path, iface, settings, network)
     local net, capability, why = net_at(path or "/Network")
 
@@ -8523,6 +8541,18 @@ if role == ROLE_INIT then
     end
 
     local settings = settings_of(saved, address, netmask, gateway, dns)
+
+    -- Which adapter is used first, as Network's Connections page keeps it.
+    if type(saved.order) == "string" then
+      local order = {}
+
+      for word in saved.order:gmatch("%a+") do order[#order + 1] = word end
+
+      local ok, set, why = pcall(mine.net_order, "/Network", order)
+
+      line("init: adapters used in the order " .. saved.order
+           .. ((ok and set) and "" or (" was refused: " .. tostring(ok and why or set))))
+    end
 
     if saved.wired == "off" then
       local off, why_off = mine.net_link("/Network", "wired", false)

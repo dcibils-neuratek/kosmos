@@ -214,6 +214,8 @@ function M.battery_glyph(bat)
          or "battery-low"
 end
 
+local connections = use("/Kosmos/Libraries/connections.lua")
+
 --
 -- One bar's indicators: `who` is the name it says things under. Each has
 -- its own `heard`, and its own last reading of the processor - busy is a
@@ -268,7 +270,21 @@ function M.new(who)
     looked = looked or heard.newest
     heard.now = clock.now()
     heard.level, heard.muted = volume_now()
-    heard.network = network_now() and "wired" or "offline"
+
+    -- The one in use, and a word when it is no longer the one a person chose.
+    local adapters = network_now() and fs.net_adapters("/Network") or nil
+    local used = connections.used(adapters)
+    local moved = heard.adapters and adapters and connections.moved(heard.adapters, adapters)
+
+    heard.adapters = adapters
+    heard.network = used and "wired" or "offline"
+    heard.radio = used and used.kind == "wifi" or false
+
+    if moved then
+      notify.post{ title = moved }
+      print(who .. ": " .. moved)
+    end
+
     heard.vpn, heard.vpn_status = vpn_now()
     heard.battery = battery_now()
 
