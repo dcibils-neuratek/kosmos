@@ -369,9 +369,11 @@ end
 
 --
 -- **One package fetched, checked and put in place.** True, or nil and why -
--- and only one process at it at a time (`packages.hold`, above).
+-- and only one process at it at a time (`packages.hold`, above). `still`,
+-- when given, is asked once the package is this one's to install: false when
+-- another brought it since the caller looked, and nothing is fetched.
 --
-function packages.install(p, server, progress)
+function packages.install(p, server, progress, still)
   local mine, word = packages.hold(p.name, progress)
 
   if not mine then
@@ -381,7 +383,12 @@ function packages.install(p, server, progress)
 
     if m and packages.current(p) then return true, m, "another" end
 
-    return packages.install(p, server, progress)
+    return packages.install(p, server, progress, still)
+  end
+
+  if still and not still() then
+    packages.let_go(p.name, word)
+    return true, packages.installed(p.name), "another"
   end
 
   local quarter = ((fs.read("/Devices/cpu") or {}).counter_hz or 4) // 4
@@ -1192,7 +1199,8 @@ function packages.command(words, say, note)
     else
       local before = packages.installed(p.name)
       local started = sys.ticks()
-      local ok, err, word = packages.install(p, server, progress)
+      local ok, err, word = packages.install(p, server, progress, verb == "update"
+                                             and function() return not packages.current(p) end or nil)
 
       done = done + (p.zip or 0)
 

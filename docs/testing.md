@@ -55642,3 +55642,27 @@ the driver writes the register that makes the firmware stop. The driver had it r
 over the cable answered throughout, and the network was joined again by itself. That took 37 seconds, 25 of them `wifid`
 waiting for its ordinary half-minute look. A radio that comes back is now looked through at once: 17 seconds.
 
+## 18.1436 Two Kosmoses on a stick (0.12.527, 30 December 2026)
+
+**The first step of Kosmos updating itself** (`selfupdate.md` U1). The start-up partition has two places of 80 MB, each a
+file made at its full size, and `\\boot\\choice`: two sectors, each a whole record of which place is good, which is new,
+whether the new one was tried, and each one's own size. A new record goes over the older, so a write that is cut leaves
+the other. The loader writes that a new one was tried before it loads it, and starts the good one when it cannot write
+that. A new one that is refused, by its sums or its header, restarts the machine into the good one after eight seconds.
+The kernel is told the place, and whether a new one was given up on.
+
+`test_choice` holds the record on the host: a new one once, kept, passed over, going back, a write cut at each of 512
+bytes, and every byte of a record changed (617 checks). `x86-places` starts sticks with OVMF over USB: a new one that
+nobody keeps, one with a wrong byte, a record of zeros, and a stick that cannot be written (7 checks, 22 seconds). A
+stick that carries a disk image has one place, as before. No PC has started the new layout yet.
+
+**In the same revision, a package fetched twice.** `x86-updating` failed once in the whole run: `late` was fetched twice
+during the update at login. `systemapps` had asked whether it was current just before the click's own install ended, and
+then found the note free. `packages.install` takes a last question now, asked once the note is held, and the update at
+login and `pkg update` give one. Installing by name still installs again. `x86-install` holds it without a race: an
+installer told that another brought the package fetches nothing (20 checks; the build before fails that one).
+
+**And a lesson on the run itself.** Five package suites failed because a new `user/include/updateproto.h` was added while
+they ran: they work out the protocol stamp from those headers, and the image had been built with the stamp from before.
+They pass on the tree as committed. `x86-usb-2` failed in the whole run at 100.8 ms for the mouse against 90 (R1-29) and
+passed on its own.

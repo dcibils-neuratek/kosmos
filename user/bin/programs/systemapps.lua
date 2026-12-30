@@ -401,7 +401,7 @@ for i, t in ipairs(order) do
       local ok, oops, word = packages.install(p, server, function(got)
         it.got = got or 0
         tell(false)
-      end)
+      end, function() return wanted(p) end)
 
       if ok and word == "another" then
         -- A click brought it while this one waited on its note.

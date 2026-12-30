@@ -1,3 +1,11 @@
+0.12.527  30 December 2026
+Start-up: a stick has room for two Kosmoses
+    The first step of Kosmos updating itself. A new one is started once, and
+    if it does not reach the desktop the next start is the one from before.
+Packages: one brought by a click is not downloaded again
+    An application opened during the update at login could be fetched twice,
+    when its own install ended just as its turn came.
+
 0.12.526  30 December 2026
 Notifications: whole on the screen at every scale
     At 125% and over they were partly off its right edge, and so were Quick

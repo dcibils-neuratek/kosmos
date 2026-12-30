@@ -1699,6 +1699,10 @@ SUITES = [
                        "build/x86_64/kosmos-uefi-home.img",
                        "build/x86_64/kosmos-uefi-video.img"], x86=True),
 
+    # Two Kosmoses on one stick, and the loader's choice between them.
+    Suite("x86-places", ["python3", "tools/run_places.py", "build/x86_64/kosmos.bin",
+                         "build/x86_64/BOOTX64.EFI"], x86=True),
+
     # **And booted over the network, as the M700 is from the Mac** (18.348):
     # OVMF's PXE fetches the loader from QEMU's own TFTP, the loader the
     # kernel beside it, and `/Home` is the stick on USB - which must not be

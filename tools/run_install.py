@@ -98,8 +98,11 @@ def main():
         return "".join("\n" + P.facts_text(f) + "zip         %d\n" % f["zip"]
                        for f in offered.values()).encode()
 
+    asked = []
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            asked.append(self.path)
             body = index() if self.path == "/index.txt" else served.get(self.path[1:])
 
             if body is None:
@@ -231,6 +234,16 @@ def main():
         got = run('print("GOT " .. tostring(fs.read("/Home/Apps/Hello/hello.txt")))', "GOT ")
         check("pkg: hello - 1.0 -> 2.0 in /Home/Apps/Hello" in updated and "GOT the third" in got,
               "pkg update did not bring hello from 1.0 to 2.0: %r %r" % (updated[-300:], got[-200:]))
+
+        # One that another program brought since the caller looked is not
+        # fetched again, and its note is let go.
+        before = asked.count("/hello.zip")
+        twice = run('local p = use("/Kosmos/Libraries/packages.lua") local _, b = p.index(p.server()) '
+                    'local ok, _, w = p.install(b.hello, p.server(), nil, function() return false end) '
+                    'print("STILL " .. tostring(ok) .. " " .. tostring(w) .. " " '
+                    '.. tostring(fs.getattr(p.BUSY .. "/hello.busy")) .. " END")', " END\r\n")
+        check("STILL true another nil END" in twice and asked.count("/hello.zip") == before,
+              "a package another program had just brought was fetched again: %r" % twice[-200:])
 
         # **Installed packages kept to the server's at login** (P5,
         # `systemapps.lua`): a new version with the same files is left

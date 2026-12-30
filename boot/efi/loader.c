@@ -44,6 +44,7 @@
 #include <stdint.h>
 
 #include "mbi.h"
+#include "choice.h"
 #include "sums.h"
 
 #define EFIAPI __attribute__((ms_abi))
@@ -69,6 +70,7 @@ typedef void *efi_handle;
 #define CONVENTIONAL            7u
 
 #define FILE_MODE_READ          1ull
+#define FILE_MODE_WRITE         2ull
 #define PAGE                    4096u
 #define BELOW_4G                0xFFFFFFFFull
 
@@ -242,16 +244,21 @@ struct efi_file {
     void *delete_file;
     efi_status (EFIAPI *read)(struct efi_file *self, uint64_t *bytes,
                               void *buffer);
-    void *write;
+    efi_status (EFIAPI *write)(struct efi_file *self, uint64_t *bytes,
+                               const void *buffer);
     void *get_position;
-    void *set_position;
+    efi_status (EFIAPI *set_position)(struct efi_file *self, uint64_t at);
     efi_status (EFIAPI *get_info)(struct efi_file *self,
                                   const struct efi_guid *type,
                                   uint64_t *bytes, void *buffer);
+    void *set_info;
+    efi_status (EFIAPI *flush)(struct efi_file *self);
 };
 
 _Static_assert(offsetof(struct efi_file, get_info) == 64,
                "EFI_FILE_PROTOCOL.GetInfo");
+_Static_assert(offsetof(struct efi_file, flush) == 80,
+               "EFI_FILE_PROTOCOL.Flush");
 
 struct efi_file_system {
     uint64_t revision;
@@ -521,6 +528,9 @@ static bool over_network;
 
 #define FETCH_SECONDS   180u    /* the whole load, over the network */
 #define REFUSED_SECONDS 30u     /* a refusal's time on the screen, there */
+#define BACK_SECONDS    8u      /* and a new Kosmos's, before the old one */
+
+static bool new_one;            /* what is being loaded is an update, tried once */
 
 /*
  * Has the firmware restart the machine unless this is called again within
@@ -546,6 +556,16 @@ static efi_status refuse(const char *why, efi_status status)
     }
 
     send(&l);
+
+    if (new_one) {
+        say("This is a new Kosmos and it cannot start. The machine restarts "
+            "into the one from before.");
+        restart_after(BACK_SECONDS);
+
+        for (;;) {
+            boot->stall(1000000);
+        }
+    }
 
     if (over_network) {
         restart_after(REFUSED_SECONDS);
@@ -831,6 +851,7 @@ struct source {
     struct efi_file *root;
     struct efi_pxe *pxe;
     struct efi_ip server;
+    bool places;                /* a stick whose files have room to spare */
 };
 
 /* A TFTP block that fits an Ethernet frame whole: 1500 less the IP, UDP
@@ -983,6 +1004,12 @@ static const char *against_build(const struct source *src, const char16 *name,
         return NULL;
     }
 
+    if (src->places && sums_size > SUMS_HEADER) {
+        uint64_t need = SUMS_HEADER + (size + SUMS_PAGE - 1) / SUMS_PAGE * 8u;
+
+        sums_size = need < sums_size ? need : sums_size;
+    }
+
     if (sums_size > 64u * 1024 * 1024
         || boot->allocate_pool(LOADER_DATA, sums_size + 1, &pool) != EFI_SUCCESS
         || source_read(src, name, net_name, pool, sums_size, &got) != EFI_SUCCESS
@@ -1031,6 +1058,116 @@ static const char *against_build(const struct source *src, const char16 *name,
         send(&l);
         return "the build's sums on this stick are damaged";
     }
+}
+
+/*------------------------------------------------------------------------
+ * Which Kosmos on the stick to start (`choice.h`, `docs/selfupdate.md`).
+ *----------------------------------------------------------------------*/
+
+struct place {
+    const char16 *kernel, *sums;
+    unsigned number;            /* 1 or 2; 0 on a stick with one place */
+    uint64_t size;              /* the Kosmos's own bytes; 0: the file's */
+    bool back;                  /* a new one was tried, and did not get there */
+};
+
+/* Writes `c` over the older record. False when the stick would not take it. */
+static bool keep_choice(struct efi_file *root, struct choice *c)
+{
+    uint8_t sector[CHOICE_SECTOR];
+    struct efi_file *file;
+    uint64_t n = sizeof(sector);
+    unsigned at = choice_write(c, sector);
+    bool ok;
+
+    if (root->open(root, &file, u"\\boot\\choice",
+                   FILE_MODE_READ | FILE_MODE_WRITE, 0) != EFI_SUCCESS) {
+        return false;
+    }
+
+    ok = file->set_position(file, at * CHOICE_SECTOR) == EFI_SUCCESS
+         && file->write(file, &n, sector) == EFI_SUCCESS
+         && n == sizeof(sector)
+         && file->flush(file) == EFI_SUCCESS;
+
+    return file->close(file) == EFI_SUCCESS && ok;
+}
+
+/* The size the build's sums give the Kosmos in the first place. */
+static uint64_t summed_size(const struct source *src)
+{
+    uint8_t head[SUMS_HEADER];
+    uint64_t got = 0;
+
+    if (source_read(src, u"\\boot\\kosmos.sums", NULL, head, sizeof(head),
+                    &got) != EFI_SUCCESS
+        || got != sizeof(head) || get64(head) != SUMS_MAGIC) {
+        return 0;
+    }
+
+    return get64(head + 8);
+}
+
+/*
+ * The place to load from. A new Kosmos is written down as tried before it is
+ * loaded, so one that hangs is started once; if that cannot be written, the
+ * one that works is started instead.
+ */
+static void choose_place(struct source *src, struct place *p)
+{
+    uint8_t file[CHOICE_BYTES];
+    struct choice c;
+    struct line l;
+    uint64_t got = 0;
+    bool changed = false;
+
+    p->kernel = u"\\boot\\kosmos.bin";
+    p->sums = u"\\boot\\kosmos.sums";
+    p->number = 0;
+    p->size = 0;
+    p->back = false;
+
+    if (src->root == NULL
+        || source_read(src, u"\\boot\\choice", NULL, file, sizeof(file),
+                       &got) != EFI_SUCCESS) {
+        return;
+    }
+
+    src->places = true;
+
+    if (!choice_read(file, got, &c)) {
+        say("which Kosmos to start cannot be read on this stick; the first "
+            "one is");
+        p->number = 1;
+        p->size = summed_size(src);
+        return;
+    }
+
+    p->number = choice_start(&c, &changed);
+
+    if (changed && !keep_choice(src->root, &c)) {
+        say("the stick will not take a note that the new Kosmos was tried, "
+            "so the one from before starts");
+        p->number = c.good;
+        changed = false;
+    }
+
+    new_one = changed;
+    p->back = c.trying != 0 && p->number == c.good;
+    p->size = c.size[p->number - 1];
+
+    if (p->number == 2) {
+        p->kernel = u"\\boot\\second.bin";
+        p->sums = u"\\boot\\second.sums";
+    }
+
+    begin(&l);
+    add_text(&l, "the Kosmos in place ");
+    add_dec(&l, p->number);
+    add_text(&l, new_one ? ", new, for the first time"
+                 : p->back ? ": the new one was started and did not get there"
+                 : ", the one that worked last");
+    send(&l);
 }
 
 /*------------------------------------------------------------------------
@@ -1671,6 +1808,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     struct efi_file_system *volume;
     struct efi_file *root, *file;
     struct source src;
+    struct place place = { .number = 0 };
     struct kernel k;
     struct screen screen;
     struct line l;
@@ -1784,11 +1922,17 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
      * size is allocated.
      */
     if (src.root != NULL) {
-        status = open_file(root, u"\\boot\\kosmos.bin", &file, &kernel_size);
+        choose_place(&src, &place);
+        status = open_file(root, place.kernel, &file, &kernel_size);
 
         if (status != EFI_SUCCESS) {
             return refuse("there is no \\boot\\kosmos.bin on this stick",
                           status);
+        }
+
+        /* A place is bigger than the Kosmos in it. */
+        if (place.size != 0 && place.size < kernel_size) {
+            kernel_size = place.size;
         }
 
         head_bytes = kernel_size < sizeof(head) ? kernel_size : sizeof(head);
@@ -1847,7 +1991,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
         uint64_t got = 0;
 
         k.a = pool;
-        status = source_read(&src, u"\\boot\\kosmos.bin", "boot/kosmos.bin",
+        status = source_read(&src, place.kernel, "boot/kosmos.bin",
                              pool, kernel_size, &got);
 
         if (status == EFI_SUCCESS && got != kernel_size) {
@@ -1871,7 +2015,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
         send(&l);
     }
 
-    why = against_build(&src, u"\\boot\\kosmos.sums", "boot/kosmos.sums",
+    why = against_build(&src, place.sums, "boot/kosmos.sums",
                         "the kernel", k.a, kernel_size, &kernel_checked);
 
     if (why != NULL) {
@@ -2037,6 +2181,14 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     /* And where it was read from, for the kernel's line about it. */
     append(cmdline, &cmdline_n, " kosmos-boot/from=");
     append(cmdline, &cmdline_n, src.root != NULL ? "stick" : "network");
+
+    /* Which place, and whether a new one was given up on, for `updated`. */
+    if (place.number != 0) {
+        append(cmdline, &cmdline_n, place.number == 1 ? " kosmos-boot/place=1"
+                                                      : " kosmos-boot/place=2");
+        append(cmdline, &cmdline_n, new_one ? " kosmos-boot/new=1"
+                                    : place.back ? " kosmos-boot/new=back" : "");
+    }
 
     find_screen(&screen);
 

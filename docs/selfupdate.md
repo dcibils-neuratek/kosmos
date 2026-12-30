@@ -5,7 +5,7 @@ Diego, 30 December 2026: "I want a way for you to keep pushing updates and I
 can put them on the t14 and try new builds", "Can't we just use some sort of
 self updating with the packages system for new kernels and else as well?"
 
-R1-28 in `release1.md`. Designed, not built.
+R1-28 in `release1.md`. U1 built in 0.12.527 (`testing.md` 18.1436); the rest designed.
 
 ## What a person can do
 
@@ -30,7 +30,7 @@ R1-28 in `release1.md`. Designed, not built.
 ## On the stick
 
 The start-up partition is 192 MB and a Kosmos is about 50. It gets a second
-place for one, `\boot\second.bin` with its sums, and `\boot\choice`, which says
+place for one, `\boot\second.bin` with its sums, each place of 80 MB, and `\boot\choice`, which says
 which place is the good one, whether the other is to be tried, and each one's
 size. The image makes all three at their full size and in one piece, so
 an update writes over a file's own blocks and never changes the filesystem.

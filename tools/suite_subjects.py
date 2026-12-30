@@ -141,6 +141,8 @@ suite("x86-bin", "core", ["core", "files:boot/*", "files:tools/test_efiboot.c"],
 suite("x86-uefi", "core", ["core", "files:boot/efi/*", "files:hal/pc/loader_fb.c", "files:hal/pc/fb.c",
                            "files:tools/mkusb_image.py", "files:tools/homeimage.py"],
       "run_uefi.py: OVMF, Kosmos's loader and the image - the loader's framebuffer, /Home on the stick")
+suite("x86-places", "core", ["core", "files:boot/efi/*", "files:tools/mkusb_image.py"],
+      "run_places.py: two Kosmoses on a stick, a new one tried once, and the one from before")
 suite("x86-netboot", "core", ["core", "files:boot/efi/*", "files:tools/netboot.py", "driver:usb/xhci"],
       "run_netboot.py: PXE/TFTP loader, kernel over the network, /Home on a USB stick, long cmdline")
 suite("x86-stickcheck", "core", ["files:tools/stickcheck.py", "files:tools/mkusb_image.py",

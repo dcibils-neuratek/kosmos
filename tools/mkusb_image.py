@@ -76,6 +76,16 @@ import zlib
 ESP_MB = 192
 
 #
+# The room each of the two Kosmoses has (`docs/selfupdate.md`). The files are
+# made at this size, so an update is written over a file's own blocks and the
+# filesystem does not change. The loader reads each one's own size from
+# `\\boot\\choice`.
+#
+PLACE_MB = 80
+PLACE_BYTES = PLACE_MB * 1024 * 1024
+PLACE_SUMS = 24 + PLACE_BYTES // 4096 * 8
+
+#
 # **The disk image is 32 MB or less, and a bigger one is refused - for now.**
 #
 # Measured on the ThinkPad with GRUB, not derived: GRUB carried the disk into
@@ -134,6 +144,16 @@ def run(argv, **kw):
     return result.stdout
 
 
+def fnv(chunk):
+    """FNV-1a, 64 bits, as `boot/efi/sums.c` has it."""
+    h = 0xcbf29ce484222325
+
+    for b in chunk:
+        h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
+
+    return h
+
+
 def page_sums(path):
     """The sums file the loader holds a read of `path` to (`boot/efi/sums.h`):
     "KOSMSUMS", the file's size, the page size, and FNV-1a over each 4096
@@ -146,14 +166,6 @@ def page_sums(path):
     with open(path, "rb") as handle:
         data = handle.read()
 
-    def fnv(chunk):
-        h = 0xcbf29ce484222325
-
-        for b in chunk:
-            h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
-
-        return h
-
     zeros = bytes(4096)
     zero_sum = fnv(zeros)
     out = bytearray(b"KOSMSUMS")
@@ -164,6 +176,43 @@ def page_sums(path):
         out += struct.pack("<Q", zero_sum if chunk == zeros else fnv(chunk))
 
     return bytes(out)
+
+
+def choice_record(sequence, good, trying, tried, sizes):
+    """A sector of `\\boot\\choice`, as `boot/efi/choice.c` writes it."""
+    record = struct.pack("<8sIBBBxQQ", b"KOSCHOIC", sequence, good, trying, tried, *sizes)
+    return (record + struct.pack("<Q", fnv(record))).ljust(512, b"\0")
+
+
+def put_places(image, kernel):
+    """The two places: the build in the first, and the second empty."""
+    size = os.path.getsize(kernel)
+
+    if size > PLACE_BYTES:
+        sys.exit("mkusb_image: %s is %.1f MB and a place on the stick is %d MB"
+                 % (kernel, size / 1048576.0, PLACE_MB))
+
+    whole = image + ".place"
+
+    for name, first, room in (("kosmos.bin", kernel, PLACE_BYTES), ("kosmos.sums", None, PLACE_SUMS),
+                              ("second.bin", None, PLACE_BYTES), ("second.sums", None, PLACE_SUMS)):
+        with open(whole, "wb") as f:
+            if first:
+                with open(first, "rb") as source:
+                    f.write(source.read())
+            elif name == "kosmos.sums":
+                f.write(page_sums(kernel))
+
+            f.truncate(room)
+
+        run(["mcopy", "-i", image, whole, "::/boot/" + name])
+
+    # The first record in the second sector, where an odd one goes.
+    with open(whole, "wb") as f:
+        f.write(bytes(512) + choice_record(1, 1, 0, 0, (size, 0)))
+
+    run(["mcopy", "-i", image, whole, "::/boot/choice"])
+    os.remove(whole)
 
 
 def put_sums(image, path, name):
@@ -199,11 +248,15 @@ def build_esp(kernel, loader, out, args="", disk=None):
         run(["mmd", "-i", out, d])
 
     run(["mcopy", "-i", out, loader, "::/EFI/BOOT/BOOTX64.EFI"])
-    run(["mcopy", "-i", out, kernel, "::/boot/kosmos.bin"])
 
-    # And the build's sums of it, which the loader holds its read to: a stick
-    # that hands back other bytes is refused on the screen, with the page.
-    put_sums(out, kernel, "::/boot/kosmos.sums")
+    # The kernel, and the build's sums of it, which the loader holds its read
+    # to: a stick that hands back other bytes is refused on the screen, with
+    # the page. A stick that carries a disk image has one place and no more.
+    if disk:
+        run(["mcopy", "-i", out, kernel, "::/boot/kosmos.bin"])
+        put_sums(out, kernel, "::/boot/kosmos.sums")
+    else:
+        put_places(out, kernel)
 
     # The kernel's command line, a file the loader reads rather than a line
     # in a GRUB script. The words were checked in main().
