@@ -785,23 +785,41 @@ local function screen_window(session)
   local function top() return full and 0 or L.head end
   local function bottom() return full and H or H - FOOT end
 
+  -- One of this screen's pixels, in the window's points: what a pixel of the
+  -- other screen is shown as at its actual size.
+  local function pixel()
+    return win and win.sharp and 100 / win.pct or 1
+  end
+
+  -- What a frame is drawn on, and its drawing ended.
+  local function begin()
+    return win:surface() and (win.sharp and win:canvas() or win:surface())
+  end
+
+  local function finish(s)
+    if win.sharp then win:paint_canvas(s) end
+  end
+
   -- Where the picture is in the window, and at what scale.
   local function placement()
     local cw, ch = W, bottom() - top()
     local rw, rh = session.w or 1, session.h or 1
+    local one = pixel()
 
     if mode == "fit" then
-      local scale = math.min(1, cw / rw, ch / rh)
+      local scale = math.min(one, cw / rw, ch / rh)
       local dw, dh = math.max(1, math.floor(rw * scale)), math.max(1, math.floor(rh * scale))
 
       return (cw - dw) // 2, top() + (ch - dh) // 2, dw, dh, scale
     end
 
+    if one ~= 1 then rw, rh = math.floor(rw * one), math.floor(rh * one) end
+
     scroll_x = math.max(0, math.min(scroll_x, rw - cw))
     scroll_y = math.max(0, math.min(scroll_y, rh - ch))
 
     return rw < cw and (cw - rw) // 2 or -scroll_x,
-           top() + (rh < ch and (ch - rh) // 2 or -scroll_y), rw, rh, 1
+           top() + (rh < ch and (ch - rh) // 2 or -scroll_y), rw, rh, one
   end
 
   -- The picture's part inside `cx, cy, cw, ch` of the window, drawn.
@@ -819,7 +837,7 @@ local function screen_window(session)
 
     local x, y, dw, dh, scale = placement()
 
-    if scale == 1 then
+    if scale == pixel() then
       local x0, y0 = math.max(cx, x), math.max(cy, y)
       local x1, y1 = math.min(cx + cw, x + dw), math.min(cy + ch, y + dh)
 
@@ -843,7 +861,7 @@ local function screen_window(session)
 
     if session.stage == "normal" then
       words[1] = { ("%d \u{d7} %d, shown at %d%%"):format(session.w, session.h,
-                                                          math.floor(scale * 100 + 0.5)) }
+                                                          math.floor(scale / pixel() * 100 + 0.5)) }
       words[2] = { session.encoding or "" }
       words[3] = { ("%d frame%s a second"):format(stats.fps, stats.fps == 1 and "" or "s") }
       words[4] = { rate(stats.rate) }
@@ -975,11 +993,11 @@ local function screen_window(session)
   end
 
   local function draw_all()
-    local s = win:surface()
+    local s = begin()
 
     if not s then return false end
 
-    W, H = s:size()
+    if win.sharp then W, H = win.w, win.h else W, H = s:size() end
 
     if not full then draw_header(s) draw_foot(s) end
 
@@ -988,6 +1006,7 @@ local function screen_window(session)
     if full and bar_shown then draw_bar(s) end
     if session.stage == "failed" then draw_ended(s) end
 
+    finish(s)
     owed = {}
     return win:commit{ x = 0, y = 0, w = W, h = H }
   end
@@ -995,7 +1014,7 @@ local function screen_window(session)
   -- What changed on the remote screen, drawn - and what was drawn last
   -- time, since a commit flips two surfaces and each must catch up.
   local function draw_changes()
-    local s = win:surface()
+    local s = begin()
     local x, y, dw, dh, scale = placement()
     local now = {}
 
@@ -1034,6 +1053,7 @@ local function screen_window(session)
 
     if full and bar_shown then draw_bar(s) end
 
+    finish(s)
     win:commit{ x = x0, y = y0, w = x1 - x0, h = y1 - y0 }
     owed = now
 
@@ -1042,6 +1062,8 @@ local function screen_window(session)
 
   local function open_window()
     local sw, sh = screen_size()
+
+    if not full then sw, sh = ui.screen() end
 
     if full then
       W, H = sw, sh
@@ -1059,7 +1081,7 @@ local function screen_window(session)
       end
 
       win = ui.window{ title = NAME, w = W, h = H, x = 60, y = 50, direct = true, header = true,
-                       resizable = true }
+                       resizable = true, sharp = true }
     end
 
     if not win or not win:surface() then
@@ -1067,7 +1089,7 @@ local function screen_window(session)
       return false
     end
 
-    W, H = win:surface():size()
+    if win.sharp then W, H = win.w, win.h else W, H = win:surface():size() end
     wmproto.track(win.handle, true)
     whole = 2
 
@@ -1255,7 +1277,10 @@ local function screen_window(session)
       stats.frames, stats.got, stats.at = session.frames, session.got, t
 
       if changed and not full then
-        draw_foot(win:surface())
+        local s = begin()
+
+        draw_foot(s)
+        finish(s)
         win:commit{ x = 0, y = H - FOOT, w = W, h = FOOT }
         whole = math.max(whole, 1)
       end

@@ -8,12 +8,15 @@
 --     local mapstyle = use("/Kosmos/Libraries/mapstyle.lua")
 --     local colours, style = mapstyle.style_for(dark)
 --     tile:draw(surface, x, y, size, zoom, style)
+--
+-- `thick` makes every line that many times as wide, for a map drawn at the
+-- screen's pixels under a scale.
 
 local map = use("/Kosmos/Kits/map")
 
 local mapstyle = {}
 
-function mapstyle.style_for(dark)
+function mapstyle.style_for(dark, thick)
   local c = dark and {
     -- Land and water far enough apart that a coast is seen at a glance -
     -- the M700, 8 October: at 0x1d2433 against 0x10233f Africa was barely
@@ -27,7 +30,7 @@ function mapstyle.style_for(dark)
     motor = 0xf6bb6a, path = 0xc8bfae, border = 0x9c84b3, border_minor = 0xcfc3da,
   }
 
-  return c, map.style{ background = c.land, rules = {
+  local rules = {
     { layer = "landuse", classes = "residential,commercial,industrial,retail", fill = c.block },
     { layer = "landcover", classes = "wood,forest,grass,farmland,meadow", fill = c.park },
     { layer = "park", fill = c.park },
@@ -51,7 +54,15 @@ function mapstyle.style_for(dark)
     { layer = "transportation", classes = "primary,secondary,tertiary,trunk", line = c.major,
       width = { 10, 1.2, 18, 26 } },
     { layer = "transportation", classes = "motorway", line = c.motor, width = { 8, 1.6, 18, 32 } },
-  } }
+  }
+
+  for _, rule in ipairs(rules) do
+    local w = rule.width
+
+    if w and thick then w[2], w[4] = w[2] * thick, w[4] * thick end
+  end
+
+  return c, map.style{ background = c.land, rules = rules }
 end
 
 return mapstyle

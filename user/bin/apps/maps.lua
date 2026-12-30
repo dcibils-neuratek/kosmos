@@ -117,7 +117,7 @@ local W = math.min(1100, sw - 80)
 local H = math.min(700, sh - 120)
 
 local win = ui.window{ title = "Maps", w = W, h = H, direct = true, header = true,
-                       resizable = true, centre = true }
+                       resizable = true, centre = true, sharp = true }
 
 if not win or not win:surface() then
   print("maps: no window")
@@ -142,7 +142,8 @@ local function is_dark()
   return lum < 1280
 end
 
-local colours, style = style_for(is_dark())
+local colours, style = style_for(is_dark(), win.pct / 100)
+local style_pct = win.pct
 
 print("maps: the map is " .. (is_dark() and "dark" or "light"))
 
@@ -154,7 +155,15 @@ print("maps: the map is " .. (is_dark() and "dark" or "light"))
 local cx, cy = map.project(info.lon, info.lat)
 local zoom = math.max(info.min_zoom, math.min(info.max_zoom, (info.zoom or 14) > 0 and info.zoom or 14))
 local MIN_ZOOM, MAX_ZOOM = math.max(2, info.min_zoom - 1), info.max_zoom + 3
-local TILE = 512
+local TILE_PX, TILE                    -- a tile's side at its own zoom: in the screen's
+                                       -- pixels, a whole number of them, and in points
+
+local function size_tiles()
+  TILE_PX = win:px(512)
+  TILE = TILE_PX * 100 / win.pct
+end
+
+size_tiles()
 
 --------------------------------------------------------------------------
 -- The world, from the network (`docs/maps.md` M6d): the tiles server
@@ -1013,9 +1022,9 @@ draw_labels = function(s, drawn, mx, my, mw, mh)
 end
 
 -- One zoom level's tiles over the map's rectangle, each handed to `each`
--- with where it goes and how large.
-local function over_tiles(z, mx, my, mw, mh, each)
-  local size = TILE * 2 ^ (zoom - z)
+-- with where it goes in the layer and how large, in pixels.
+local function over_tiles(z, mw, mh, each)
+  local size = TILE_PX * 2 ^ (zoom - z)
   local n = 1 << z
   local left, top = cx * n * size - mw / 2, cy * n * size - mh / 2
   local x0, y0 = math.floor(left / size), math.floor(top / size)
@@ -1023,7 +1032,7 @@ local function over_tiles(z, mx, my, mw, mh, each)
 
   for ty = math.max(0, y0), math.min(n - 1, y1) do
     for tx = math.max(0, x0), math.min(n - 1, x1) do
-      each(tx, ty, mx + tx * size - left, my + ty * size - top, size, n)
+      each(tx, ty, tx * size - left, ty * size - top, size, n)
     end
   end
 
@@ -1119,10 +1128,13 @@ end
 local layer, spare, kept_at = nil, nil, {}
 
 local function draw_map(s)
-  local mx, my, mw, mh = map_box()
+  local mx, my, pw, ph = map_box()
   local t0 = sys.ticks()
   local drawn = {}
-  local ws = TILE * 2 ^ zoom
+  local ws = TILE_PX * 2 ^ zoom
+  local at = 100 / win.pct              -- points a pixel
+  local mw = win:px(mx + pw) - win:px(mx)
+  local mh = win:px(my + ph) - win:px(my)
 
   drawn_tiles = 0
 
@@ -1174,9 +1186,8 @@ local function draw_map(s)
 
     wants = {}
 
-    local n = over_tiles(z, mx, my, mw, mh, function(tx, ty, ox, oy, size, n)
+    local n = over_tiles(z, mw, mh, function(tx, ty, lx, ly, size, n)
       local t = net_tile(z, tx, ty)
-      local lx, ly = ox - mx, oy - my
 
       if t then
         onto(function(x, y, w, h)
@@ -1186,7 +1197,8 @@ local function draw_map(s)
           end
         end)
         drawn[#drawn + 1] = { t = t, key = "n" .. z .. "/" .. tx .. "/" .. ty,
-                              ox = ox, oy = oy, size = size, n = n, tx = tx, ty = ty }
+                              ox = mx + lx * at, oy = my + ly * at, size = size * at,
+                              n = n, tx = tx, ty = ty }
         drawn_tiles = drawn_tiles + 1
       elseif t == nil then
         local p, up = net_parent(z, tx, ty)
@@ -1217,9 +1229,8 @@ local function draw_map(s)
   if z >= info.min_zoom and z <= info.max_zoom + 3 then
     z = math.min(info.max_zoom, z)
 
-    over_tiles(z, mx, my, mw, mh, function(tx, ty, ox, oy, size, n)
+    over_tiles(z, mw, mh, function(tx, ty, lx, ly, size, n)
       local t = tile_at(z, tx, ty)
-      local lx, ly = ox - mx, oy - my
 
       if t then
         onto(function(x, y, w, h)
@@ -1228,14 +1239,15 @@ local function draw_map(s)
           end
         end)
         drawn[#drawn + 1] = { t = t, key = z .. "/" .. tx .. "/" .. ty,
-                              ox = ox, oy = oy, size = size, n = n, tx = tx, ty = ty }
+                              ox = mx + lx * at, oy = my + ly * at, size = size * at,
+                              n = n, tx = tx, ty = ty }
         drawn_tiles = drawn_tiles + 1
       end
     end)
   end
 
-  s:blit(layer, 0, 0, mw, mh, mx, my)
-  draw_labels(s, drawn, mx, my, mw, mh)
+  s:blit(layer, 0, 0, pw, ph, mx, my)
+  draw_labels(s, drawn, mx, my, pw, ph)
 
   drawn_ms = (sys.ticks() - t0) * 1000 / counter_hz
   kept_at.drawn = drawn
@@ -1244,17 +1256,20 @@ end
 -- The map alone, with its names and none of its controls, as a surface.
 local function map_picture()
   local mx, my, mw, mh = map_box()
-  local whole, out = gfx.surface{ w = W, h = H }, gfx.surface{ w = mw, h = mh }
+  local whole = gfx.surface{ w = win:px(W), h = win:px(H) }
+  local out = gfx.surface{ w = kept_at.w, h = kept_at.h }
+  local g = win:canvas()
 
-  whole:blit(layer, 0, 0, mw, mh, mx, my)
-  draw_labels(whole, kept_at.drawn, mx, my, mw, mh)
-  out:blit(whole, mx, my, mw, mh, 0, 0)
+  g:blit(layer, 0, 0, mw, mh, mx, my)
+  draw_labels(g, kept_at.drawn, mx, my, mw, mh)
+  ui.paint_ops(whole, g.ops, win.pct)
+  out:blit(whole, win:px(mx), win:px(my), kept_at.w, kept_at.h, 0, 0)
   whole:free()
   return out
 end
 
 local function draw_all()
-  local s = win:surface()
+  local s = win:canvas()
 
   place_controls()
   draw_map(s)
@@ -1262,6 +1277,7 @@ local function draw_all()
   draw_card(s)
   draw_sidebar(s)
   draw_header(s)
+  win:paint_canvas(s)
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -1577,6 +1593,13 @@ while win.running do
       dirty = true
     elseif ev.type == "resize" then
       W, H = ev.w, ev.h
+
+      if win.pct ~= style_pct then
+        size_tiles()
+        colours, style = style_for(is_dark(), win.pct / 100)
+        style_pct = win.pct
+      end
+
       print(("maps: resized to %dx%d"):format(W, H))
       dirty = true
     elseif ev.type == "close" then
@@ -1584,7 +1607,7 @@ while win.running do
     elseif ev.type == "theme" then
       -- The look changed (applied by `direct_event`): the dark map for a
       -- dark look, the light one for a light look.
-      colours, style = style_for(is_dark())
+      colours, style = style_for(is_dark(), win.pct / 100)
       print("maps: the map is " .. (is_dark() and "dark" or "light"))
       dirty = true
     elseif ev.type == "key" then

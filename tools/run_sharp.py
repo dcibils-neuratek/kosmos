@@ -48,7 +48,14 @@ WORDS = ('local ui = use("/Kosmos/Libraries/ui.lua")\n'
 APPS = {
     "pdfview": ("pdfview /Temporary/doc.pdf", "pdfview"),
     "writer": ("writer /Temporary/words.txt", "writer"),
+    "maps": ("maps", "maps"),
+    "groove": ("groove --size 1400x860", "groove"),
+    "screens": ("screens", "screens"),
 }
+
+# What one says once it has drawn, where that can take longer than the window
+# manager waits before showing a window.
+SAYS = {"maps": ("maps: at ",)}
 
 
 def main():
@@ -59,7 +66,7 @@ def main():
     guest = S.boot(image, telnet, web, extra=("-fw_cfg", "name=opt/kosmos/fb,string=1920x1200"))
     fails, checks = [], 0
 
-    def opened(since):
+    def opened(since, drawn):
         """The last window opened since, once it is drawn and still: its
         place, and the screen."""
         end = time.monotonic() + 40
@@ -67,7 +74,7 @@ def main():
             guest._read_available()
             where = re.findall(r"wm: window (?!Deskbar)([^\r\n]*?) at (-?\d+),(-?\d+) (\d+)x(\d+)",
                                guest.seen[since:])
-            if where and " drawn, shown after" in guest.seen[since:]:
+            if where and re.search(drawn, guest.seen[since:]):
                 break
             time.sleep(0.2)
         else:
@@ -81,10 +88,10 @@ def main():
             before = dump
         return [int(v) for v in where[-1][1:]], dump
 
-    def look(name, since, want):
+    def look(name, since, want, drawn=" drawn, shown after"):
         nonlocal checks
         checks += 1
-        got = opened(since)
+        got = opened(since, drawn)
         if not got:
             fails.append("%s: no window opened" % name)
             return
@@ -125,7 +132,7 @@ def main():
             line, process = APPS[app]
             mark = len(guest.seen)
             session.run("/Temporary/open.lua " + line)
-            look(app, mark, False)
+            look(app, mark, False, *SAYS.get(app, ()))
             session.run("/Temporary/kill.lua " + process)
     except Exception as e:                                  # noqa: BLE001 - said below
         fails.append("the machine did not get there: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))

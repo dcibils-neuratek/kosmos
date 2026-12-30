@@ -591,10 +591,11 @@ end
 
 --
 -- Where the document lands in the view, and which of its pixels at which
--- level: the visible part only, composited at the level's own pixels.
+-- level: the visible part only, composited at the level's own pixels. The
+-- level is the one the screen's own pixels want, at any scale of the desktop.
 --
 local function frame()
-  local level = level_for(scale)
+  local level = level_for(scale * (win.pct or 100) / 100)
   local k = 1 << level                          -- level pixels to document pixels
   local s = scale * k                           -- screen pixels for one level pixel
   local lw, lh = (doc.w + k - 1) // k, (doc.h + k - 1) // k
@@ -667,7 +668,7 @@ function view:draw(g)
     x = g.ox + f.dx, y = g.oy + f.dy,
     dw = (f.dw ~= f.w or f.dh ~= f.h) and f.dw or nil,
     dh = (f.dw ~= f.w or f.dh ~= f.h) and f.dh or nil,
-    smooth = (f.dw < f.w) or nil,
+    smooth = (f.dw * (win.pct or 100) ~= f.w * 100 and f.dw * (win.pct or 100) < f.w * 200) or nil,
   }
 
   local x, y = (win.origin_x or 0) + self.x + f.dx, (win.origin_y or 0) + self.y + f.dy

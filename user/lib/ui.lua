@@ -11812,9 +11812,11 @@ end
 --
 ui.hearing = {}
 
+-- `s` is the surface drawn on, or the window itself, for one that is `sharp`
+-- and draws words without the kit's canvas. Places are in points.
 function ui.hear(s, kind, label, x, y, w, h)
   for win in pairs(ui.hearing) do
-    if win.hear_on == s and #win.hear_now < 600
+    if (win.hear_on == s or win == s) and #win.hear_now < 600
        and x + w > 0 and y + h > 0 and x < win.w and y < win.h then
       win.hear_now[#win.hear_now + 1] = { kind = kind, label = label, x = x, y = y, w = w, h = h }
     end

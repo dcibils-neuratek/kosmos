@@ -157,6 +157,12 @@ def scaled_main(image):
                 # moves, so where the first one landed does not show a wrong place.
                 if title == "Notifications":
                     checks += 1
+
+                    try:
+                        guest.wait_for_line("notifications: banners at ", "the banner's place", mark)
+                    except Exception:              # noqa: BLE001 - its check says
+                        pass
+
                     m = re.search(r"notifications: banners at (\d+),(\d+) (\d+)x(\d+)",
                                   guest.seen[mark:])
                     x, y, w, h = (int(v) for v in m.groups()) if m else (-1, -1, 0, 0)

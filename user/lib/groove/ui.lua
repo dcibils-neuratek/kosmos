@@ -86,37 +86,59 @@ end
 
 local function bool(v) return v and 1 or 0 end
 
+-- **Points in, the buffer's pixels kept**: Groove places everything in
+-- points, and at a scale of the desktop each call is recorded at the pixels
+-- it lands on - a rectangle by its two edges, so neighbours still meet, and
+-- text in its face at that size.
+local WIN                                    -- the window being drawn
+local PCT = 100
+local faces = {}                             -- a face at 100% -> the same at PCT
+
+local function P(v) return PCT == 100 and v or floor(v * PCT / 100 + 0.5) end
+
 -- The recorder, with the kit's surface's methods and its arguments.
 local R = {}
 
-function R:fill(x, y, w, h, c) rec(1, x, y, x + w, y + h, x, y, w, h, c) end
-function R:fill_round(x, y, w, h, c, r) rec(2, x, y, x + w, y + h, x, y, w, h, c, r) end
-function R:frame_round(x, y, w, h, c, r) rec(3, x, y, x + w, y + h, x, y, w, h, c, r) end
+local function box(op, x, y, w, h, c, r)
+  local x0, y0 = P(x), P(y)
+  local x1, y1 = P(x + w), P(y + h)
+  rec(op, x0, y0, x1, y1, x0, y0, x1 - x0, y1 - y0, c, r)
+end
+
+function R:fill(x, y, w, h, c) box(1, x, y, w, h, c) end
+function R:fill_round(x, y, w, h, c, r) box(2, x, y, w, h, c, r and P(r)) end
+function R:frame_round(x, y, w, h, c, r) box(3, x, y, w, h, c, r and P(r)) end
 
 function R:line(x0, y0, x1, y1, width, c)
-  local e = (width or 1) / 2 + 1
+  x0, y0, x1, y1, width = P(x0), P(y0), P(x1), P(y1), P(width or 1)
+  local e = width / 2 + 1
   rec(4, min(x0, x1) - e, min(y0, y1) - e, max(x0, x1) + e, max(y0, y1) + e,
       x0, y0, x1, y1, width, c)
 end
 
 function R:disc(x, y, r, c, filled)
+  x, y, r = P(x), P(y), P(r)
   rec(5, x - r - 1, y - r - 1, x + r + 1, y + r + 1, x, y, r, c, bool(filled))
 end
 
 function R:text(x, y, s, c, _, face)
+  ui.hear(WIN, "words", s, x, y, gfx.measure(s, face), gfx.height(face))
+  x, y, face = P(x), P(y), faces[face] or face
   local h = heights[face]
   if not h then h = gfx.height(face); heights[face] = h end
   rec(6, x - 2, y - 2, x + gfx.measure(s, face) + 2, y + h + 2, x, y, c, nil, nil,
       nil, nil, nil, nil, nil, s, face)
-  ui.hear(REAL, "words", s, x, y, gfx.measure(s, face), h)
 end
 
 function R:triangle(ax, ay, bx, by, cx, cy, c)
+  local k = PCT / 100
+  if PCT ~= 100 then ax, ay, bx, by, cx, cy = ax * k, ay * k, bx * k, by * k, cx * k, cy * k end
   rec(7, min(ax, bx, cx), min(ay, by, cy), max(ax, bx, cx), max(ay, by, cy),
       ax, ay, bx, by, cx, cy, c)
 end
 
 function R:arc(x, y, r, width, ax, ay, bx, by, big, c)
+  x, y, r, width = P(x), P(y), P(r), P(width)
   local e = r + width + 1
   rec(8, x - e, y - e, x + e, y + e, x, y, r, width, ax, ay, bx, by, bool(big), c)
 end
@@ -148,8 +170,14 @@ local function same(C, P, i)
   return true
 end
 
-function U.target(surface)
-  REAL = surface
+-- The window this frame is for: its surface, and the pixels a hundred
+-- points of it take.
+function U.target(win)
+  if win.pct ~= PCT then
+    PCT = win.pct
+    U.scale_faces()
+  end
+  WIN, REAL = win, win:surface()
   L = spare or newList()
   spare = nil
   L.n = 0
@@ -206,8 +234,8 @@ end
 
 -- **The frame, onto the window**: drawn whole into a buffer the first time,
 -- and after that only where its calls differ from those last drawn into the
--- same buffer. Answers the rectangle to hand over, or nil when nothing
--- changed at all.
+-- same buffer. Answers the rectangle to hand over, in the buffer's pixels,
+-- or nil when nothing changed at all.
 function U.flush()
   local W, H = REAL:size()
   local P = lastIn[REAL]
@@ -269,6 +297,7 @@ function U.flush()
     U.wrong = (U.wrong or 0) + wrong
   end
 
+  if damage then damage.pixels = true end
   return damage
 end
 
@@ -302,6 +331,14 @@ end
 
 function U.load()
   U.fS, U.fM, U.fL = font(11), font(13), font(20)
+  U.scale_faces()
+end
+
+function U.scale_faces()
+  faces = {}
+  for _, f in ipairs(PCT ~= 100 and { U.fS, U.fM, U.fL } or {}) do
+    faces[f.face] = ui.sized("ui", P(f.px))
+  end
 end
 
 ---------------------------------------------------------------- drawing

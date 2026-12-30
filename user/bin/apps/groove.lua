@@ -100,7 +100,7 @@ do
 end
 
 local win = ui.window{ title = "Groove", w = W, h = H, direct = true, header = true,
-                       resizable = true,
+                       resizable = true, sharp = true,
                        maximised = whole or nil, centre = not whole or nil }
 
 if not win or not win:surface() then
@@ -108,7 +108,7 @@ if not win or not win:surface() then
   return
 end
 
-W, H = win:surface():size()
+W, H = win.w, win.h
 
 -- The pointer when no button is down, which PulseMusic's hover needs: a
 -- launcher lights its row, a knob its label.
@@ -416,7 +416,7 @@ local function frame(touched)
   last = t
 
   app.update(dt, hz)
-  U.target(win:surface())
+  U.target(win)
   app.draw()
 
   -- Drawn only where it changed, and only that handed over; nothing, when

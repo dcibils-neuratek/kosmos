@@ -97,13 +97,16 @@ try("and no address", off and text(off.address) == "0.0.0.0" and off.addressed_b
     off and (text(off.address) .. " " .. tostring(off.addressed_by)))
 local went, why = echo()
 try("an echo to the router refused with the cable off", not went, "it was answered")
-try("off kept in the settings", prefs.read("network").wired == "off", prefs.read("network").wired)
+-- Kept after the stack is told, so a moment later.
+try("off kept in the settings", until_(10, function() return prefs.read("network").wired == "off" end),
+    prefs.read("network").wired)
 try("cable on", net:set("Ethernet", "on"))
 local back = until_(30, function() local i = info() return i.addressed_by == "dhcp" and i end)
 try("the lease back with the cable on", back and text(back.address) == "10.0.2.15",
     back and text(back.address) or "no lease")
 try("the router answers an echo", until_(15, function() return (echo()) end), "no answer")
-try("on kept in the settings", prefs.read("network").wired == nil, prefs.read("network").wired)
+try("on kept in the settings", until_(10, function() return prefs.read("network").wired == nil end),
+    prefs.read("network").wired)
 ''',
     "E2": r'''
 try("manually", net:choose("Manually"))

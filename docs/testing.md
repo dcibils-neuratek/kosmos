@@ -55853,3 +55853,28 @@ since the call took endpoints.
 
 The gate: 296 of 297, that one apart; `x86-player`, `x86-player-exact` and
 `x86-evenvolume` starved and passed alone.
+
+## 18.1447 Maps, Groove, Remote Screen and Paint at a scale (0.12.537, 30 December 2026)
+
+`x86-sharp` opens Maps and Groove at 125% beside PDF Viewer and Kosmos Write
+and finds none of them stretched; its control, a window known to be stretched,
+is still told apart. Maps takes 1.6 s to draw its first frame under emulation,
+longer than the window manager waits before showing a window, so the suite
+waits for Maps to say it has drawn. The pictures were looked at. `x86-maps` (27 checks) and
+`x86-screens` (45, the remote picture held pixel for pixel) pass at 100%.
+`x86-sharp` opens Remote Screen at its list of computers; a connected picture
+has not been looked at with a scale. Groove
+has no suite of its own beyond `x86-sharp` and `run_synth.py`.
+
+**0.12.536 on the T14 was not tried.** Its restart failed without being
+noticed, and `kill iwx` ran on 0.12.535, whose network stack waits for ever on
+a driver that is gone - the fault 18.1446 fixes. The machine left the network.
+The M700 runs 0.12.536; it has no Wi-Fi.
+
+The whole run over 0.12.536 and 0.12.537: 300 of 303 suites. One of the three
+was this change: Groove had stopped publishing its words to scripts, since a
+sharp window's surface is not listened to; `ui.hear` takes the window itself
+now, and `x86-scriptable-1` finds its controls again. The other two were checks
+that looked too soon, `x86-netsettings` at a setting kept after the stack is
+told and `x86-scaled` at a line printed after the window's; both wait now. Nine
+suites near the fix pass. The whole run was not made again after it.

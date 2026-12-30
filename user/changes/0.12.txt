@@ -1,3 +1,8 @@
+0.12.537  30 December 2026
+Maps, Groove and Remote Screen: sharp at every display size
+    Their words, lines and maps are drawn at the screen's own pixels at 125%
+    and any other size. Paint shows a picture at its own pixels too.
+
 0.12.536  30 December 2026
 Wi-Fi: it comes back by itself when its driver or its service ends
     Kosmos starts the part that ended again and joins the network again. A

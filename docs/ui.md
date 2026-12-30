@@ -1468,6 +1468,9 @@ untouched. What crosses the edge is converted:
   to `blit` was made in the window's pixels. A window that does not cover
   all of itself fills its ground first: a line one point thick leaves a row
   of pixels at 125% that nothing else draws.
+  Maps, Groove and Remote Screen followed (0.12.537). Maps renders a tile at
+  the scale and its style's lines with it; a remote computer's pixel at
+  actual size is one pixel of the screen, so its window is smaller in points.
 - **The window manager's own chrome** - the title bar, its boxes and its
   words, the borders, the grip - scales with everything else, since those
   sizes are its, not an application's.
