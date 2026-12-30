@@ -53,7 +53,7 @@ struct service_reply {              /* 104 bytes */
     uint32_t deaths_minute;         /* within the last sixty seconds */
     uint32_t up_seconds;            /* since it was last started */
     uint32_t count;                 /* how many rows the list has */
-    uint32_t pad;
+    uint32_t left_off;              /* times one failed and was not started again */
     char     name[SERVICE_NAME];    /* its process name: `binfs` */
     char     what[SERVICE_WHAT];    /* said in the log: `the program store` */
 };

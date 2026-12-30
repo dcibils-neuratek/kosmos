@@ -55815,3 +55815,11 @@ numbers when asked for a new key, and refuses. `x86-watchdog` boots a machine wi
 
 In the same gate `x86-mail-4` failed once, its test server closing the connection under load, and passed three times
 alone; `x86-equaliser`, `x86-crossfade` and `x86-player-exact` were starved and passed when run again.
+
+## 18.1445 A driver left off, said to a person (0.12.535, 30 December 2026)
+
+`x86-setaside`, 7 checks on a desktop with a second network card whose driver hangs a second after every start
+(`opt/kosmos/e1000fault=hangs`). After the third restart it is left off and one message says so; Try Again, pressed with
+the pointer, starts it; it hangs once more and is said again. `kill backlight`, a driver that is not started again, is
+said without the button and refused to `setaside backlight`. `service stop wgd` says nothing, and cannot be undone that
+way either. The first run found a refusal printed as "nil": a refusal's reason goes in `error`.

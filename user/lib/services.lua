@@ -44,11 +44,11 @@ local function ask(op, index, name)
   if not reply then return nil, tostring(why) end
   if #reply ~= 104 then return nil, "init sent a reply of the wrong size" end
 
-  local status, flags, process, deaths, minute, up, count, _, n, what =
+  local status, flags, process, deaths, minute, up, count, left_off, n, what =
     string.unpack(REPLY, reply)
   local row = {
     name = text(n), what = text(what), process = process, deaths = deaths,
-    deaths_minute = minute, up_seconds = up, count = count,
+    deaths_minute = minute, up_seconds = up, count = count, left_off = left_off,
     running = flags & 1 ~= 0, back = flags & 2 ~= 0,
     stopped = flags & 4 ~= 0, gave_up = flags & 8 ~= 0,
   }
@@ -72,6 +72,14 @@ function services.list()
     out[#out + 1] = row
     i = i + 1
   end
+end
+
+-- How many times one failed and was not started again, since the computer
+-- started: one short question, to learn whether the list is worth asking for.
+function services.left_off()
+  local row, why = ask(OP_LIST, 0)
+
+  return row and row.left_off, why
 end
 
 function services.stop(name) return ask(OP_STOP, 0, name) end

@@ -227,7 +227,8 @@ end
 -- `systemapps` is the update at login (`docs/updating.md`), the system's
 -- own work rather than a program a person started.
 local SYSTEM = { ["/Kosmos/Programs/wm.lua"] = true,
-                 ["/Kosmos/Programs/systemapps.lua"] = true }
+                 ["/Kosmos/Programs/systemapps.lua"] = true,
+                 ["/Kosmos/Programs/setaside.lua"] = true }
 
 -- And the processes built into the image, by what a person calls them.
 local BUILT_IN = { xhci = "USB", drives = "Drives", diskfs = "Disk", net = "Network",

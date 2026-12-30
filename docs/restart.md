@@ -190,7 +190,7 @@ started with, and a second service would need that power and a watcher too.
 | H1 | **`init` asks each one whether it is there**, and ends one that stays silent; step 2 then starts it again. The thread that does the work answers, or a stuck driver would say it is well. Each has a time limit of its own, and says "still working" while it waits for its device: a slow disk is not a hung one | Release 1 |
 | H2 | **A dead driver's device is switched off**: its access to memory (bus mastering) ends with the process, before its memory is given to anyone else. Nothing found in the tree does this today | Release 1 |
 | H3 | **A driver that keeps failing is set aside**: left off, the person told, and Try again offered. If a start never finishes, the next one leaves out the driver it stopped at. Never deleted, since a loose cable looks the same | Release 1 |
-| H4 | USB, the disk server and the console come back (the rest of step 4) | after |
+| H4 | USB, the graphics chip, the disk server and the console come back (the rest of step 4) | after |
 | H5 | Nebula restarts the computer if `init` stops answering | after |
 | H6 | The computer's own watchdog restarts it if Nebula stops | after |
 
@@ -204,10 +204,10 @@ It ends one a look, the longest silent first, since a server waiting for a hung
 driver is silent too and answers again once the driver is ended. Three restarts
 in five minutes are allowed, and the fourth leaves it off.
 
-Every server that comes back today is looked after: the program and library
-stores, the network stack, the Intel Ethernet and graphics drivers, sound,
-notifications, the VPN, Bluetooth, the firewall and the names of the local
-network. None waits fifteen
+Every server that comes back today is looked after, eleven of them: the program and library
+stores, the network stack, the Intel Ethernet driver, sound, notifications, the VPN, Bluetooth, the firewall, the names
+of the local network and Kosmos's updating. The graphics driver is not one of them, though this said so until 0.12.535;
+nor are the Wi-Fi driver and its station, which matter most on a laptop and come next. None waits fifteen
 seconds for its device, so there is one limit and no "still working". A driver
 that does wait that long needs the word before it joins them.
 
@@ -233,6 +233,20 @@ which needs the IOMMU (`security.md` X13).
 **The checks**: a driver made to hang on purpose is back within its limit while a
 download and the desktop go on; one that is slow and says so is left alone; one that
 hangs four times is set aside and said; a device whose driver was killed writes nothing.
+
+**H3's first half, built in 0.12.535**: `setaside` runs with the desktop and holds `/Services`. Every five seconds it
+asks init one short question, how many were left off (`left_off` in `serviceproto.h`), and asks for the list only when
+that number moved. It posts "The Ethernet adapter stopped working" with Try Again, which starts the driver again. One
+that fails again is told again, in place of the first message. A driver that is not made to come back yet (Wi-Fi's,
+USB's) and dies is told of too, without the button. init posts nothing itself, so it never waits for an application.
+
+**An unfinished start, the second half, to be built.** A driver is a process, so one that hangs does not stop the
+others or the desktop. What is left is hardware that freezes the whole computer. The next start has to know, after the
+power was cut, and the stick is not reachable until the USB driver runs, so the driver at fault cannot be written down
+as it starts. What can be: the loader notes in `\boot\choice` that a start began, and `updated` clears it once the
+desktop is up. A start that finds the note leaves out every driver the desktop does not need (Wi-Fi, sound, Bluetooth,
+the graphics chip's, the backlight's) and says which, with Try Again for each. That is wider than the one driver agreed
+on 29 December, so it is for Diego to confirm. A computer started from the network has nowhere to keep the note.
 
 ## Step 5: a system application
 

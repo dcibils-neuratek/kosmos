@@ -7175,6 +7175,15 @@ query. `find` and `watch` are built on exactly these two calls.
     end
   end
 
+  -- What tells a person that a driver was left off (`docs/restart.md` H3).
+  if tostring(sys.boot("opt/kosmos/boot") or ""):match("^(%S+)") == "wm" then
+    local ok, why = run_program("setaside", "", true)
+
+    if not ok then
+      out("boot: setaside: " .. tostring(why) .. "\n")
+    end
+  end
+
   -- The time from the network (`docs/timesync.md` T3), in the background:
   -- `timed` waits for an address itself.
   if ns.getattr("/Network") then
@@ -7839,7 +7848,7 @@ if role == ROLE_INIT then
 
   -- The endpoints given out to be served, by capability: what `init` asks
   -- after to learn whether a server is still there.
-  local watchdog = { serve = sys.serve, serving = {} }
+  local watchdog = { serve = sys.serve, serving = {}, left_off = 0 }
 
   function sys.serve(endpoint)
     local cap, err = watchdog.serve(endpoint)
@@ -8857,6 +8866,7 @@ if role == ROLE_INIT then
 
     if #recent > watchdog.MOST then
       k.gave_up = true
+      watchdog.left_off = watchdog.left_off + 1
       line(("init: %s died %d times in %s; not started again")
            :format(k.what, #recent, k.silent and "five minutes" or "a minute"))
       return
@@ -8982,8 +8992,10 @@ if role == ROLE_INIT then
     -- A clean exit is a choice - a driver with no device - and stays
     -- ended, as does one stopped on purpose. Anything else, for one that
     -- comes back, is started again.
-    if k and k.back and not k.stopped then
+    if k and k.back then
       again(k)
+    elseif k then
+      watchdog.left_off = watchdog.left_off + 1
     end
   end
 
@@ -9003,7 +9015,7 @@ if role == ROLE_INIT then
 
   local function row(status, k)
     if not k then
-      return string.pack(REPLY, status, 0, 0, 0, 0, 0, #services, 0, "", "")
+      return string.pack(REPLY, status, 0, 0, 0, 0, 0, #services, watchdog.left_off, "", "")
     end
 
     local now = sys.ticks()
@@ -9012,7 +9024,7 @@ if role == ROLE_INIT then
     local up = (k.id and counter_hz > 0) and (now - k.started) // counter_hz or 0
 
     return string.pack(REPLY, status, flags, k.id or 0, k.total,
-                       #recent_deaths(k, now), up, #services, 0,
+                       #recent_deaths(k, now), up, #services, watchdog.left_off,
                        (k.name or ""):sub(1, 24), k.what:sub(1, 48))
   end
 

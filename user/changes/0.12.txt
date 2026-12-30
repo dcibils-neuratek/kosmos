@@ -1,3 +1,8 @@
+0.12.535  30 December 2026
+Drivers and servers: a message when one keeps failing, with Try Again
+    When a driver fails several times and is left off, a message says which
+    part of the computer stopped working. Try Again starts it once more.
+
 0.12.534  30 December 2026
 Network: when the cable reaches no internet, Wi-Fi takes over
     Kosmos notices that nothing on the internet answers through the cable,
@@ -16,8 +21,8 @@ Network: every connection in one place, and which one is in use
 
 0.12.532  30 December 2026
 Drivers and servers: one that stops answering is started again
-    The Ethernet driver, the network, the sound, the graphics driver and
-    five more are looked at every three seconds. One silent for fifteen is
+    The Ethernet driver, the network, the sound, Bluetooth, the firewall
+    and six more are looked at every three seconds. One silent for fifteen is
     ended and started again, and left off if it keeps happening. A driver's
     device can no longer write to memory once its driver has ended.
 
