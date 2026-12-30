@@ -55341,3 +55341,25 @@ The worst is 20 ms: the pair used its turn up and waited for the busy one's. Wit
 Tracker at login, so Photo Viewer finds another free place, 72 pixels to the left, and the suite clicked fixed places on
 the screen. Its clicks now follow the window (4 of 4 pass). `x86-equaliser` and `x86-player-exact` were held off by the
 Mac for 296 and 322 ms and passed alone.
+
+### 18.1425 System Monitor's window, Overview and Processor page (0.12.518, 29 December 2026)
+
+Steps R1 to R4 of `sysmonitor-redesign.md`. The Series Kit draws a filled line, a two-way one and a histogram, whose
+bars keep the same samples as time passes, so a busy second stays in its bar. `verdict.lua` says how the machine is in
+one sentence, held by `tools/test_verdict.lua`. `x86-sysmon` (74 checks) starts four processors now, since one has
+nothing to show core by core; `x86-sysmon-cores` is new and starts twenty-four.
+
+Corrected while it was brought in: a machine that gives its power and no temperature had its watts called °C, and an
+idle two-way graph showed the second line's orange over the first's blue.
+
+On the M700, beside a Cafesa3D render: every core's minute, 2.89 GHz, 62 °C and 6 W, and each core's speed and heat
+when shown. One picture over VNC had the lower half of four graphs a second behind; eight more in a row were whole, so
+it was the picture, taken while the screen was being redrawn.
+
+Different from the drawing, for the next steps: the icons of Overview, Memory and Network, and the pages from Memory
+on, which keep their old design inside the new window.
+
+**The gate**: 289 of 291 in 1390 s. `x86-wallpapers` and `x86-copyfiles` each used one fixed place of the desk, which
+the wider window covers at login. The first now counts the desk's colour across the screen and the second finds a free
+patch to press (4 of 4 each). `x86-crossfade`, `x86-equaliser`, `x86-player-exact` and `x86-evenvolume` passed alone.
+Seen on the way: a login window placed before the dock appears can have its foot behind the dock (`roadmap.md`).

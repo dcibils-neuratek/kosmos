@@ -175,16 +175,17 @@ def main():
             check(False, "nothing was chosen")
 
         # A solid colour, as the row's colour cards send it: the desk drawn
-        # in it, seen at the screen's right edge, half way down, where
-        # nothing else is.
+        # in it wherever no window is.
         session.put(b'local r = fs.send("/Running/wm", { type = "wallpaper", path = "colour:0a5fb4" })\n'
                     b'print("SET " .. tostring(r and r.ok))\n', "/Temporary/colour.lua")
         said = session.run("/Temporary/colour.lua").decode(errors="replace")
         time.sleep(1.5)
         width, height, at = R.pixel_reader(guest.screendump())
-        seen_at = at(width - 6, height // 2)
-        check("SET true" in said and seen_at == (0x0a, 0x5f, 0xb4),
-              "the colour Blue was not the desk's: %r, %r at the right edge" % (said.strip()[-40:], seen_at))
+        places = [(x, y) for x in range(20, width, 40) for y in range(20, height, 40)]
+        blue = sum(at(x, y) == (0x0a, 0x5f, 0xb4) for x, y in places)
+        check("SET true" in said and blue > len(places) // 20,
+              "the colour Blue was not the desk's: %r, seen at %d of %d places"
+              % (said.strip()[-40:], blue, len(places)))
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the machine stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:

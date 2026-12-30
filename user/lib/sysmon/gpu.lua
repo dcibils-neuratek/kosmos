@@ -96,7 +96,7 @@ function M.new(spec)
   local pace = spec.pace
   local prefix = spec.prefix or "sysmon: gpu"
 
-  local page = { name = "gpu", title = "GPU", w = M.WIDTH }
+  local page = { name = "gpu", title = "Graphics", w = M.WIDTH }
 
   -- The GPU's snapshot, its rates and its power, as the sample last heard.
   local function now() return S.gpu_lib and S.gpu.now or nil end
@@ -342,15 +342,18 @@ function M.new(spec)
         picture = function(pg, px, py) ui.processor_chip(pg, px, py, CHIP, "", "GPU") end,
         size = CHIP, maker = "", model = NO_GPU,
       })
-      side(g, m.main, self.h)
+      side(g, m.main, math.max(self.h, self.room or 0))
       return
     end
 
     local rates = { { ("%d%%"):format(math.floor((S.gpu.busy or 0) * 100 + 0.5)), "busy", GPU_COLOUR },
-                    { clock_words(s), "clock" },
-                    { r and ("%.0f%%"):format(r.asleep * 100) or "-", "asleep" } }
+                    { clock_words(s), "clock" } }
 
-    if S.gpu.watts then rates[#rates + 1] = { ("%.1f W"):format(S.gpu.watts), "power", WATT_COLOUR } end
+    -- In a narrow page these are in the column on the right alone.
+    local wide = m.inner >= 600
+
+    if wide then rates[#rates + 1] = { r and ("%.0f%%"):format(r.asleep * 100) or "-", "asleep" } end
+    if wide and S.gpu.watts then rates[#rates + 1] = { ("%.1f W"):format(S.gpu.watts), "power", WATT_COLOUR } end
 
     ui.meter_card(g, x, m.card, m.inner, CARD_H, {
       picture = function(pg, px, py) ui.processor_chip(pg, px, py, CHIP, "intel", "GPU") end,
@@ -374,7 +377,7 @@ function M.new(spec)
     heading(g, x, m.holders_heading, m.inner, "Buffers", ("%d"):format(#s.buffers))
     holders(g, x, m.holders, m.inner)
 
-    side(g, m.main, self.h)
+    side(g, m.main, math.max(self.h, self.room or 0))
   end
 
   --------------------------------------------------------------------------

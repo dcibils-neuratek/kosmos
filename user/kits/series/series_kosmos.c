@@ -21,13 +21,17 @@
  *   h:column(step, index)       -> means, highests, at | nil: column `index`,
  *                               counted from 0, while it is held
  *   h:most(step, upto, count)   the largest highest of those columns
+ *   h:busiest(step, from, to)   the busiest column from `from` to before `to`:
+ *                               its series added up, and its number
  *   h:draw(surface, x, y, w, h, spec) -> most
  *                               the columns into a surface (spec below)
  *   h:paint(surface, op)        a `series` drawing command, for `paint.lua`
  *
  * `spec`, and a command's fields beside its `x`, `y`, `w`, `h`:
  *
- *   mode     "stacked" (unsaid), "mirrored", "line"
+ *   mode     "stacked" (unsaid), "mirrored", "line", "area" (the series
+ *            added up, a line filled to the floor), "two-way" (a filled
+ *            line up and one down from the middle), "histogram"
  *   step     0, 1 or 2 (0)
  *   columns  how many fill the width (60)
  *   count    how many of the newest are drawn (all that are held)
@@ -36,6 +40,10 @@
  *            line: 100)
  *   peaks    each column's highest marked over its mean (S7)
  *   colours  one a series, numbers
+ *   fills    under each filled line; a histogram's older bars
+ *   ground   what a filled line's edge is mixed with
+ *   per      a histogram's columns to a bar (1)
+ *   least    a histogram's floor (0)
  *   cx, cy, cw, ch   the clip in force (none)
  *   pct      the scale it is drawn at (100)
  *
@@ -287,25 +295,64 @@ static int l_most(lua_State *L)
 
 /* ------------------------------------------------------------ the drawing */
 
+static enum series_mode mode_of(const char *word)
+{
+    static const char *const words[] = {
+        [SERIES_STACKED] = "stacked", [SERIES_MIRRORED] = "mirrored",
+        [SERIES_LINE] = "line", [SERIES_AREA] = "area",
+        [SERIES_TWO_WAY] = "two-way", [SERIES_HISTOGRAM] = "histogram",
+    };
+    unsigned i;
+
+    for (i = 0; word != NULL && i < sizeof words / sizeof words[0]; i++) {
+        if (strcmp(word, words[i]) == 0) {
+            return (enum series_mode)i;
+        }
+    }
+
+    return SERIES_STACKED;
+}
+
+/* The list `name` of the look at `t`, a colour a series; black past its end. */
+static void read_colours(lua_State *L, int t, const char *name, uint32_t *out, uint32_t n)
+{
+    bool list = lua_getfield(L, t, name) == LUA_TTABLE;
+    uint32_t i;
+
+    for (i = 0; i < n; i++) {
+        out[i] = 0xff000000u;
+
+        if (list) {
+            if (lua_geti(L, -1, (lua_Integer)i + 1) == LUA_TNUMBER) {
+                out[i] = (uint32_t)lua_tointeger(L, -1);
+            }
+            lua_pop(L, 1);
+        }
+    }
+
+    lua_pop(L, 1);
+}
+
+/* A look's colours: each line's, and what goes under it. */
+struct look_colours {
+    uint32_t line[SERIES_MAX];
+    uint32_t under[SERIES_MAX];
+};
+
 /*
  * The look and the place from the table at `t` - a `spec`, or a drawing
  * command - with `colours` as the room the look's colours are read into.
  */
 static void read_look(lua_State *L, int t, struct series *s, struct series_look *look,
-                      struct series_place *place, uint32_t *colours)
+                      struct series_place *place, struct look_colours *colours)
 {
     const struct series_ring *r = series_ring_of_c(s);
-    const char *mode;
     uint64_t upto, count;
-    uint32_t i;
 
     memset(look, 0, sizeof *look);
 
     lua_getfield(L, t, "mode");
-    mode = lua_tostring(L, -1);
-    look->mode = mode != NULL && strcmp(mode, "mirrored") == 0 ? SERIES_MIRRORED
-                 : mode != NULL && strcmp(mode, "line") == 0 ? SERIES_LINE
-                 : SERIES_STACKED;
+    look->mode = mode_of(lua_tostring(L, -1));
     lua_pop(L, 1);
 
     look->step = (unsigned)field_integer(L, t, "step", 0);
@@ -321,7 +368,7 @@ static void read_look(lua_State *L, int t, struct series *s, struct series_look 
     lua_getfield(L, t, "most");
     if (lua_type(L, -1) == LUA_TNUMBER) {
         look->most = (double)lua_tonumber(L, -1);
-    } else if (look->mode == SERIES_MIRRORED) {
+    } else if (look->mode == SERIES_MIRRORED || look->mode == SERIES_TWO_WAY) {
         look->most = series_most(s, look->step, look->upto, look->count);
     } else {
         look->most = 100;
@@ -332,24 +379,19 @@ static void read_look(lua_State *L, int t, struct series *s, struct series_look 
     look->peaks = lua_toboolean(L, -1);
     lua_pop(L, 1);
 
-    lua_getfield(L, t, "colours");
-    for (i = 0; i < r->series; i++) {
-        int isnum = 0;
+    read_colours(L, t, "colours", colours->line, r->series);
+    look->colours = colours->line;
 
-        colours[i] = 0xff000000u;
-        if (lua_istable(L, -1)) {
-            lua_Integer c;
-
-            lua_geti(L, -1, (lua_Integer)i + 1);
-            c = lua_tointegerx(L, -1, &isnum);
-            if (isnum) {
-                colours[i] = (uint32_t)c;
-            }
-            lua_pop(L, 1);
-        }
+    if (look->mode >= SERIES_AREA) {
+        read_colours(L, t, "fills", colours->under, r->series);
+        look->fills = colours->under;
+        look->ground = (uint32_t)field_integer(L, t, "ground", 0xff000000);
+        look->per = (unsigned)field_integer(L, t, "per", 1);
+        lua_getfield(L, t, "least");
+        look->least = (double)lua_tonumber(L, -1);
+        lua_pop(L, 1);
     }
-    lua_pop(L, 1);
-    look->colours = colours;
+
     look->ncolours = r->series;
 
     /* No clip said is a clip as large as `gc`'s own, which is no clip. */
@@ -361,6 +403,33 @@ static void read_look(lua_State *L, int t, struct series *s, struct series_look 
     lua_getfield(L, t, "pct");
     place->pct = lua_type(L, -1) == LUA_TNUMBER ? (double)lua_tonumber(L, -1) : 100;
     lua_pop(L, 1);
+}
+
+/* `ring:busiest(step, from, to)`: the busiest column from `from` to before
+ * `to`, as its sum and its number; nothing where every one is a gap. */
+static int l_busiest(lua_State *L)
+{
+    struct series *s = check(L);
+    unsigned step = step_arg(L, 2);
+    lua_Integer from = luaL_checkinteger(L, 3), to = luaL_checkinteger(L, 4);
+    uint64_t at = 0;
+    double most;
+
+    if (from < 0) {
+        from = 0;
+    }
+    if (to <= from) {
+        return 0;
+    }
+
+    most = series_busiest(s, step, (uint64_t)from, (uint64_t)to, &at);
+    if (most != most) {
+        return 0;
+    }
+
+    lua_pushnumber(L, (lua_Number)most);
+    lua_pushinteger(L, (lua_Integer)at);
+    return 2;
 }
 
 static void fill_surface(void *ctx, long x, long y, long w, long h, uint32_t colour)
@@ -376,7 +445,7 @@ static int l_draw(lua_State *L)
     long y = (long)luaL_checkinteger(L, 4);
     long w = (long)luaL_checkinteger(L, 5);
     long h = (long)luaL_checkinteger(L, 6);
-    uint32_t colours[SERIES_MAX];
+    struct look_colours colours;
     struct series_look look;
     struct series_place place;
 
@@ -387,7 +456,7 @@ static int l_draw(lua_State *L)
     }
     luaL_checktype(L, 7, LUA_TTABLE);
 
-    read_look(L, 7, s, &look, &place, colours);
+    read_look(L, 7, s, &look, &place, &colours);
     series_draw(s, x, y, w, h, &look, &place, fill_surface, into);
 
     lua_pushnumber(L, (lua_Number)look.most);
@@ -398,12 +467,12 @@ static int l_paint(lua_State *L)
 {
     struct series *s = check(L);
     struct surface *into = gfx_surface_check(L, 2);
-    uint32_t colours[SERIES_MAX];
+    struct look_colours colours;
     struct series_look look;
     struct series_place place;
 
     luaL_checktype(L, 3, LUA_TTABLE);
-    read_look(L, 3, s, &look, &place, colours);
+    read_look(L, 3, s, &look, &place, &colours);
     series_draw(s, (long)field_integer(L, 3, "x", 0), (long)field_integer(L, 3, "y", 0),
                 (long)field_integer(L, 3, "w", 0), (long)field_integer(L, 3, "h", 0),
                 &look, &place, fill_surface, into);
@@ -421,6 +490,7 @@ void kosmos_series_kit(lua_State *L)
         { "written",  l_written },
         { "column",   l_column },
         { "most",     l_most },
+        { "busiest",  l_busiest },
         { "draw",     l_draw },
         { "paint",    l_paint },
         { NULL, NULL }

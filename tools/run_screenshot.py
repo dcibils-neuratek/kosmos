@@ -3581,26 +3581,9 @@ def count_windows(width, height, px, from_y=0):
 def check_idle(guest):
     """An idle desktop is idle.
 
-    Starts the monitor under the window manager, leaves it alone, and looks
-    at the processor meter: `sysmon` fills the bar red above eighty per cent
-    and green below, so a busy machine has a red run three hundred pixels
-    long and an idle one has no red at all.
-
-    Measured as the longest run of red rather than by counting coloured
-    pixels. Counting was the first version and it was wrong in the direction
-    that matters: at one per cent the green fill is three pixels wide, a scan
-    that steps by two can miss it entirely, and the phase then fails on a
-    machine that is behaving perfectly.
-
-    **The run tolerates gaps of two pixels, because the bar has them now.**
-    A processor meter is drawn in segments - six lit, two dark, BeOS Pulse's
-    look, `/Kosmos/Libraries/pulse.lua` - so the longest unbroken run of red in a meter
-    that is completely full is six. Left alone, this check would have gone
-    on passing and stopped meaning anything, which is worse than failing:
-    the threshold below is forty, and six can never reach it. Bridging the
-    dark pixel between segments keeps the question the same one it was -
-    *is there a long red bar on this screen* - against a bar that is no
-    longer continuous.
+    Starts System Monitor under the window manager, leaves it alone, and
+    reads how busy it says each processor is: a core over eighty per cent
+    twice, ten samples apart, is a thread that never blocks.
 
     This is the regression check for the thing that made it true, which is
     that nothing polls any more. The desktop used to ask the console for
@@ -3609,53 +3592,31 @@ def check_idle(guest):
     permanently runnable. The meter read ninety-six per cent on an empty
     desktop and was telling the truth.
     """
-    guest.type("wm sysmon")
+    mark = len(guest.seen)
+    guest.type("wm sysmon:--tell")
     started(guest)
 
-    width, height, px = parse_ppm(guest.screendump())
-
     if windows_on(guest) < 1:
-        raise Failure(
-            "the monitor did not open a window, so there is no meter to "
-            "read here."
-        )
+        raise Failure("System Monitor did not open a window.")
 
-    longest = 0
+    told = []
+    deadline = time.monotonic() + 60
 
-    # Two, which is the dark gap between two lit segments. Three would
-    # start bridging things that are not one bar.
-    GAP = 2
+    while len(told) < 3 and time.monotonic() < deadline:
+        time.sleep(0.5)
+        guest._read_available()
+        told = re.findall(r"sysmon: row 10 cpu: [^=\n]*= ([^\r\n]*)\r?\n", guest.seen[mark:])
 
-    for y in range(height):
-        run = 0
-        gap = 0
+    if len(told) < 3:
+        raise Failure("System Monitor did not say how busy each core is: %r" % told)
 
-        for x in range(width):
-            at = (y * width + x) * 3
+    # The first is said while the desktop is still starting.
+    busy = [set(c for c, v in re.findall(r"(\d+):(\d+)%", line) if int(v) > 80) for line in told[1:3]]
 
-            if (px[at], px[at + 1], px[at + 2]) == (0xda, 0x36, 0x33):
-                run += 1 + gap          # the gap was inside the bar
-                gap = 0
-
-                if run > longest:
-                    longest = run
-            else:
-                gap += 1
-
-                if gap > GAP:
-                    run = 0
-                    gap = 0
-
-    # The bar is a little over three hundred pixels wide, so a busy meter is
-    # a run of that order. Forty is far above any red incidental to the
-    # window and far below a meter that is filling up.
-    if longest > 40:
-        raise Failure(
-            f"the processor meter has a red run {longest} pixels long on an "
-            "idle desktop. Something is polling: the meter is not wrong, a "
-            "thread that never blocks keeps the core busy and the idle "
-            "thread never gets a turn."
-        )
+    if busy[0] & busy[1]:
+        raise Failure("a core is over 80% on an idle desktop: %r. Something is polling: a "
+                      "thread that never blocks keeps the core busy and the idle thread "
+                      "never gets a turn." % told[1:3])
 
     mark = len(guest.seen)
     guest.proc.stdin.write(STOP_DESKTOP)
@@ -7744,62 +7705,43 @@ def check_cpu_split(guest):
 
 
 def check_monitor(guest):
-    """**Monitor draws a minute of history, in green and red.**
+    """**The Processor page draws a minute of history.**
 
-    Diego, 24 September: "the monitor app needds some historical graph data
-    like we have on mac os" (`roadmap.md` 5zx, `docs/apps.html`). Monitor
-    keeps a panel a core on a dark ground and puts a column in it every
-    second, the thread's own time in green over the kernel's in red.
-
-    With `spin` beside it burning a core for ten seconds, the panels have
-    to be on the screen and hold a good few pixels of the user green - the
-    legend's swatch in the header is the same green, which is why the count
-    is of green *inside* the panels' ground and not anywhere. The control
-    is 0.10.153's Monitor, which has no panels at all.
+    With `spin` beside it burning a core for ten seconds, its graph holds a
+    good few pixels of the filled line's colour, the accent over the card's
+    ground. An idle machine's holds the line and next to nothing under it.
     """
-    PANEL = (0x16, 0x18, 0x1d)
-    GREEN = (0x34, 0xc7, 0x59)
+    FILL = (0x21, 0x35, 0x53)
 
     mark = len(guest.seen)
-    guest.type("wm sysmon,spin")
+    guest.type("wm sysmon:cpu,spin")
     started(guest)
 
     try:
         time.sleep(8.0)
-        width, height, px = parse_ppm(guest.screendump())
+        guest._read_available()
+        at = re.findall(r"sysmon: window at (\d+),(\d+)", guest.seen[mark:])
+        box = re.findall(r"sysmon: cpu graph at (\d+),(\d+), (\d+)x(\d+)", guest.seen[mark:])
 
-        x0, y0, x1, y1 = width, height, -1, -1
+        if not at or not box:
+            raise Failure("System Monitor did not say where its processor's graph is")
 
-        for y in range(0, height, 2):
-            row = y * width * 3
+        wx, wy = (int(v) for v in at[-1])
+        gx, gy, gw, gh = (int(v) for v in box[-1])
+        width, _, px = parse_ppm(guest.screendump())
+        filled = 0
 
-            for x in range(0, width, 2):
-                o = row + x * 3
+        for y in range(wy + gy, wy + gy + gh):
+            for x in range(wx + gx, wx + gx + gw):
+                o = (y * width + x) * 3
 
-                if (px[o], px[o + 1], px[o + 2]) == PANEL:
-                    x0, y0 = min(x0, x), min(y0, y)
-                    x1, y1 = max(x1, x), max(y1, y)
+                if (px[o], px[o + 1], px[o + 2]) == FILL:
+                    filled += 1
 
-        if x1 < 0:
-            raise Failure("Monitor drew no history panel: nothing on the "
-                          "screen is its dark ground %r" % (PANEL,))
-
-        green = 0
-
-        for y in range(y0, y1 + 1):
-            row = y * width * 3
-
-            for x in range(x0, x1 + 1):
-                o = row + x * 3
-
-                if (px[o], px[o + 1], px[o + 2]) == GREEN:
-                    green += 1
-
-        if green < 200:
-            raise Failure("Monitor's history panels, %d,%d to %d,%d, hold %d "
-                          "pixels of the user green after eight seconds of a "
-                          "core burning - its columns are not being drawn"
-                          % (x0, y0, x1, y1, green))
+        if filled < 400:
+            raise Failure("the processor's graph, %dx%d, holds %d pixels of its fill after "
+                          "eight seconds of a core burning - it is not being drawn"
+                          % (gw, gh, filled))
     finally:
         stop_desktop(guest)
 

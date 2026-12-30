@@ -856,6 +856,9 @@ suite("x86-sysmon-io", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:me
                                "lib:proctable.lua", "lib:http.lua", "files:tools/fatstick.py",
                                "files:tools/run_sysmon.py"],
       "run_sysmon.py --io: GPU, Disks and Network pages - a stick read, the network pulled, the strip")
+suite("x86-sysmon-cores", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:procshare.lua",
+                                  "files:tools/run_sysmon.py"],
+      "run_sysmon.py --cores: the Processor page with twenty-four cores, every one read and no word cut")
 suite("x86-scheduler", "app", ["app:scheduler", "lib:scheduling.lua", "files:kernel/sched*",
                                "lib:wm/gamemode.lua", "lib:meters.lua"],
       "run_scheduler.py: the Scheduler window - lanes, Fair (round-robin), 20 ms turn, game mode")

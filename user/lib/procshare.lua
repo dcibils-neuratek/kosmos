@@ -44,6 +44,7 @@ function share.rows(state, processes, counters)
     rows[#rows + 1] = {
       process = p,
       pct = (elapsed > 0) and math.min(100, delta * 100 // elapsed) or 0,
+      tenths = (elapsed > 0) and math.min(1000, delta * 1000 // elapsed) or 0,
     }
   end
 
@@ -52,7 +53,8 @@ function share.rows(state, processes, counters)
 
     if in_kernel < 0 then in_kernel = 0 end
 
-    rows[#rows + 1] = { kernel = true, pct = in_kernel * 100 // elapsed }
+    rows[#rows + 1] = { kernel = true, pct = in_kernel * 100 // elapsed,
+                        tenths = in_kernel * 1000 // elapsed }
   end
 
   state.ticks = now

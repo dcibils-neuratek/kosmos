@@ -1043,6 +1043,8 @@ SUITES = [
     # System Monitor's second half (S5): a FAT stick read by `reader` and the
     # network pulled by `pull`, the GPU, Disks and Network pages, the strip.
     Suite("x86-sysmon-io", ["python3", "tools/run_sysmon.py", X86, "--io"], x86=True),
+    # And on twenty-four processors: every core read, no word cut.
+    Suite("x86-sysmon-cores", ["python3", "tools/run_sysmon.py", X86, "--cores"], x86=True),
     # The Scheduler: its lanes, Fair on every core and back, a turn, and
     # game mode said to be next (`docs/scheduler.md` G1-G2).
     Suite("x86-scheduler", ["python3", "tools/run_scheduler.py", X86], x86=True),

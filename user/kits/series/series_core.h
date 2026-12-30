@@ -73,12 +73,23 @@ void series_tick(struct series *s, uint64_t now);
  */
 double series_most(const struct series *s, unsigned k, uint64_t upto, uint64_t count);
 
+/*
+ * The column in `from` to before `to` whose series add up to the most, the
+ * newest of equals. Returns the sum with the column in `at`, or NaN when
+ * every one is a gap.
+ */
+double series_busiest(const struct series *s, unsigned k, uint64_t from, uint64_t to,
+                      uint64_t *at);
+
 /* --------------------------------------------------------------- drawing */
 
 enum series_mode {
     SERIES_STACKED,     /* percentages, the first series at the floor */
     SERIES_MIRRORED,    /* two series about a centre line, one scale */
     SERIES_LINE,        /* each series a line, to `most` (100 unsaid) */
+    SERIES_AREA,        /* the series added up: one line, filled to the floor */
+    SERIES_TWO_WAY,     /* two filled lines, up and down from the middle */
+    SERIES_HISTOGRAM,   /* a bar for each `per` columns, as high as the busiest */
 };
 
 struct series_look {
@@ -91,6 +102,10 @@ struct series_look {
     bool      peaks;            /* each column's highest marked over its mean (S7) */
     const uint32_t *colours;    /* one a series; past the end, opaque black */
     unsigned  ncolours;
+    const uint32_t *fills;      /* under each line; a histogram's older bars */
+    uint32_t  ground;           /* what a filled line's edge is mixed with */
+    unsigned  per;              /* a histogram's columns to a bar */
+    double    least;            /* a histogram's floor: 30 for a temperature */
 };
 
 /*
@@ -121,6 +136,11 @@ typedef void (*series_fill_fn)(void *ctx, long x, long y, long w, long h, uint32
  * still shows on the hour's graph. A stacked graph marks the stack's
  * highest, and only from a ring made stacked: without the flag its highests
  * are each series' own, and none of them is the stack's.
+ *
+ * A filled line and a histogram use the whole box, with no inset, and are
+ * drawn in the surface's pixels at any scale. A filled line's oldest column
+ * is at the left edge and its newest at the right. A histogram's bars keep
+ * the same columns as time passes, so a busy second stays in its bar.
  */
 void series_draw(const struct series *s, long x, long y, long w, long h,
                  const struct series_look *look, const struct series_place *place,

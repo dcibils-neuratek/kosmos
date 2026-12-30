@@ -613,7 +613,20 @@ static const char HELD[] =
     "-- where it came from), check(ok, what).\n"
     "\n"
     "local theme = { io_in = 0xff4fb3ff, io_out = 0xfff0883e, sunken = 0xff161b22,\n"
-    "                line_soft = 0xff30363d, accent = 0xff2f81f7 }\n"
+    "                line_soft = 0xff30363d, accent = 0xff2f81f7, raised = 0xff202020 }\n"
+    "\n"
+    "-- As `theme.lua`'s, for the graphs mixed with what they stand on.\n"
+    "function theme.mix(a, b, permille)\n"
+    "  local out = 0xff000000\n"
+    "\n"
+    "  for shift = 0, 16, 8 do\n"
+    "    local p, q = a >> shift & 255, b >> shift & 255\n"
+    "\n"
+    "    out = out | (p + (q - p) * permille // 1000) << shift\n"
+    "  end\n"
+    "\n"
+    "  return out\n"
+    "end\n"
     "\n"
     "local function shade(c)\n"
     "  if type(c) == \"string\" then return theme[c] end\n"
@@ -1049,6 +1062,62 @@ static const char HELD[] =
     "  check(s:at(2 + (31 * 300) // 40, 60) ~= 0xff00ff00, \"line: a gap is not joined across\")\n"
     "end\n"
     "\n"
+    "--\n"
+    "-- **The filled graphs through the door**: what is under the pointer is what\n"
+    "-- is drawn there, and a histogram's bars are the list's own busiest seconds.\n"
+    "--\n"
+    "if door.bars then\n"
+    "  local list, words = {}, function(m) return (\"%d and %d\"):format(m[1], m[2]) end\n"
+    "\n"
+    "  -- 75 pushed and 60 kept, so the ring and the list count differently.\n"
+    "  for i = 1, 75 do\n"
+    "    door.push(list, { 1, i % 7 * 10 }, 60)\n"
+    "    if i == 1 then door.bars(list, 60, 2) end\n"
+    "  end\n"
+    "\n"
+    "  local s, g = surface(W, H), new_gc()\n"
+    "\n"
+    "  door.forget()\n"
+    "  door.draw(g, 0, 0, 236, 40, list, { mode = \"area\", tell = words })\n"
+    "  door.draw(g, 0, 60, 240, 40, list, { mode = \"histogram\", per = 2, tell = words })\n"
+    "  door.draw(g, 0, 120, 236, 60, list, { mode = \"two-way\", least = 5 })\n"
+    "  paint_ops(s, g.ops, 100)\n"
+    "\n"
+    "  local function under(x, y)\n"
+    "    local hit = door.at(x, y)\n"
+    "\n"
+    "    return hit and door.words(hit, function() return \"then\" end)\n"
+    "  end\n"
+    "\n"
+    "  -- 59 gaps between 60 samples are 4 pixels each.\n"
+    "  check(under(235, 10) == \"then \\u{b7} 1 and 50\" and under(0, 10) == \"then \\u{b7} 1 and 20\"\n"
+    "        and under(5, 10) == \"then \\u{b7} 1 and 30\", \"area: the pointer reads the nearest sample\")\n"
+    "\n"
+    "  -- The newest bar has only the 75th; the one before it the 73rd and 74th.\n"
+    "  check(under(238, 70) == \"then \\u{b7} 1 and 50\" and under(230, 70) == \"then \\u{b7} 1 and 40\",\n"
+    "        \"histogram: the pointer reads the busiest second of its bar\")\n"
+    "\n"
+    "  local bars, ok = door.bars(list, 60, 2), true\n"
+    "\n"
+    "  check(#bars == 30, \"histogram: thirty bars said\")\n"
+    "\n"
+    "  -- Sample n of the 75 is list[n - 15]; bar b holds samples 2b + 15 and 2b + 16.\n"
+    "  for b = 1, 30 do\n"
+    "    local most = 0\n"
+    "\n"
+    "    for n = 2 * b + 15, 2 * b + 16 do\n"
+    "      local v = list[n - 15]\n"
+    "\n"
+    "      if v and v[1] + v[2] > most then most = v[1] + v[2] end\n"
+    "    end\n"
+    "\n"
+    "    if bars[b] ~= most then ok = false end\n"
+    "  end\n"
+    "\n"
+    "  check(ok, \"histogram: each bar said is the busiest of its two samples\")\n"
+    "  check(s:at(100, 119) ~= theme.io_in and door.at(100, 130) ~= nil, \"two-way: drawn and read\")\n"
+    "end\n"
+    "\n"
     "print((\"held: %s\"):format(DOOR_FROM))\n"
     "\n";
 
@@ -1114,8 +1183,9 @@ static const uint32_t TWO[2] = { 0xff0000aau, 0xff00aa00u };   /* kernel, user *
 static int draw_one(struct series *s, enum series_mode mode, bool peaks, double most,
                     struct rects *out)
 {
-    struct series_look look = { mode, 1, 1, 1, series_ring_written(series_ring_of_c(s), 1),
-                                most, peaks, TWO, 2 };
+    struct series_look look = { .mode = mode, .step = 1, .columns = 1, .count = 1,
+                                .upto = series_ring_written(series_ring_of_c(s), 1),
+                                .most = most, .peaks = peaks, .colours = TWO, .ncolours = 2 };
 
     out->n = 0;
     series_draw(s, 0, 0, 64, 104, &look, NULL, record, out);
@@ -1219,10 +1289,237 @@ static void long_views(void)
     }
 }
 
+/* ------------------------------------------ filled lines and histograms */
+
+#define PLOT_W 240
+#define PLOT_H 200
+
+static uint32_t plot[PLOT_H][PLOT_W];
+
+/* Paints into `plot`, or counts what falls outside it. */
+static void ink(void *ctx, long x, long y, long w, long h, uint32_t colour)
+{
+    int *outside = ctx;
+    long i, j;
+
+    for (j = y; j < y + h; j++) {
+        for (i = x; i < x + w; i++) {
+            if (i < 0 || j < 0 || i >= PLOT_W || j >= PLOT_H) {
+                ++*outside;
+            } else {
+                plot[j][i] = colour;
+            }
+        }
+    }
+}
+
+#define GROUND 0xffffffffu
+#define LINE   0xff0000ffu
+#define UNDER  0xffc0c0ffu
+#define DOWN   0xffff0000u
+#define BELOW  0xffffc0c0u
+
+static int drawn(struct series *s, const struct series_look *look, long x, long y,
+                 long w, long h, const struct series_place *place)
+{
+    int outside = 0;
+    long i, j;
+
+    for (j = 0; j < PLOT_H; j++) {
+        for (i = 0; i < PLOT_W; i++) {
+            plot[j][i] = GROUND;
+        }
+    }
+
+    series_draw(s, x, y, w, h, look, place, ink, &outside);
+    return outside;
+}
+
+/* How much of `colour` a pixel holds over the ground, 0 to 1, by one byte. */
+static double share(uint32_t pixel, uint32_t colour, int shift)
+{
+    return (255.0 - (double)((pixel >> shift) & 0xff))
+           / (255.0 - (double)((colour >> shift) & 0xff));
+}
+
+static struct series *kept(uint32_t series, const double *values, int n)
+{
+    struct series_config c = { series, { 60, 0, 0 }, 0, 0, false };
+    struct series *s = make(&c);
+    int i;
+
+    for (i = 0; i < n; i++) {
+        series_push(s, values + (size_t)i * series, 0);
+    }
+
+    return s;
+}
+
+static void filled_lines(void)
+{
+    static const uint32_t lines[2] = { LINE, DOWN }, fills[2] = { UNDER, BELOW };
+    struct series_look look = { .mode = SERIES_AREA, .columns = 60, .count = 60, .upto = 60,
+                                .most = 100, .colours = lines, .ncolours = 2,
+                                .fills = fills, .ground = GROUND };
+    double flat[120], both[120];
+    struct series *s;
+    int i, bad = 0;
+
+    /* 30 and 20 add up to 50: a level line at row 100 - 49 of the box. */
+    for (i = 0; i < 60; i++) {
+        flat[i * 2] = 30;
+        flat[i * 2 + 1] = 20;
+        both[i * 2] = 100;
+        both[i * 2 + 1] = 50;
+    }
+
+    s = kept(2, flat, 60);
+    check(drawn(s, &look, 10, 20, 180, 100, NULL) == 0, "area: nothing outside the surface");
+
+    for (i = 10; i < 190; i++) {
+        double thick = share(plot[70][i], LINE, 16) + share(plot[71][i], LINE, 16);
+
+        /* The line lies on the edge between rows 70 and 71, 0.75 each way. */
+        if (plot[69][i] != GROUND || plot[72][i] != UNDER || plot[119][i] != UNDER
+            || plot[120][i] != GROUND || thick < 1.5 || thick > 1.65) {
+            bad++;
+        }
+    }
+    check(bad == 0, "area: the series added up, a line 1.5 tall and filled to the floor");
+    check(plot[100][9] == GROUND && plot[100][190] == GROUND, "area: from edge to edge");
+
+    look.upto = look.count = 30;
+    {
+        struct series *half = kept(2, flat, 30);
+
+        drawn(half, &look, 10, 20, 180, 100, NULL);
+        check(plot[110][90] == GROUND && plot[110][110] == UNDER,
+              "area: half a history fills the right half");
+        free(half);
+    }
+    look.upto = look.count = 60;
+
+    /* The same graph at twice the size, clipped to its left half. */
+    {
+        struct series_place place = { 0, 0, 55, 100, 200 };
+
+        drawn(s, &look, 5, 10, 90, 50, &place);
+        check(plot[100][109] == UNDER && plot[100][110] == GROUND && plot[75][50] == UNDER,
+              "area: scaled, and inside its clip");
+    }
+    free(s);
+
+    s = kept(2, both, 60);
+    look.mode = SERIES_TWO_WAY;
+    drawn(s, &look, 10, 20, 180, 100, NULL);
+    check(plot[25][90] == UNDER && plot[69][90] == UNDER && plot[70][90] == BELOW
+          && plot[90][90] == BELOW && plot[98][90] == GROUND && plot[20][90] == GROUND,
+          "two-way: 100 up and 50 down from the middle, 48 rows to the most");
+    free(s);
+
+    /* A gap leaves its two places empty, and a spike stays inside the box. */
+    for (i = 0; i < 60; i++) {
+        flat[i] = i == 40 ? 100 : 2;
+    }
+    flat[20] = NAN;
+    s = kept(1, flat, 60);
+    look.mode = SERIES_AREA;
+    check(drawn(s, &look, 0, 0, 236, 100, NULL) == 0, "area: a spike is inside the surface");
+    check(plot[99][80] == GROUND && plot[99][70] == UNDER && plot[99][90] == UNDER,
+          "area: a gap is left empty");
+    check(plot[1][160] != GROUND && plot[0][160] == GROUND,
+          "area: a spike ends at its own height, with no point above it");
+    free(s);
+}
+
+/* Which rows of column `x` hold `colour`, counted from the floor at `floor`. */
+static int tall(long x, long floor, uint32_t colour)
+{
+    int n = 0;
+
+    while (n < floor && plot[floor - 1 - n][x] == colour) {
+        n++;
+    }
+
+    return n;
+}
+
+static void histograms(void)
+{
+    static const uint32_t newest[2] = { LINE, 0 }, older[2] = { UNDER, 0 };
+    struct series_look look = { .mode = SERIES_HISTOGRAM, .columns = 60, .count = 60,
+                                .upto = 60, .most = 100, .colours = newest, .ncolours = 2,
+                                .fills = older, .ground = GROUND, .per = 2 };
+    double v[122];
+    struct series *s;
+    uint64_t at = 0;
+    int i, bad = 0;
+
+    /* Kernel 1 and a user share that climbs: bar `b`'s busiest is its second. */
+    for (i = 0; i < 61; i++) {
+        v[i * 2] = 1;
+        v[i * 2 + 1] = i;
+    }
+
+    s = kept(2, v, 60);
+    check(drawn(s, &look, 0, 0, 240, 100, NULL) == 0, "histogram: inside the surface");
+
+    /* Bars 8 apart: 6 wide, from the first pixel of each place. */
+    for (i = 0; i < 30; i++) {
+        uint32_t colour = i == 29 ? LINE : UNDER;
+
+        if (tall(i * 8 + 1, 100, colour) != 2 * i + 2 || tall(i * 8 + 6, 100, colour) != 2 * i + 2
+            || plot[99][i * 8] != GROUND || plot[99][i * 8 + 7] != GROUND) {
+            bad++;
+        }
+    }
+    check(bad == 0, "histogram: 30 bars, each its busiest second, the newest in full colour");
+    check(series_busiest(s, 0, 10, 12, &at) == 12 && at == 11, "busiest: the sum and its column");
+
+    /* A second later every bar still holds the seconds it held. */
+    series_push(s, v + 120, 0);
+    look.upto = 61;
+    drawn(s, &look, 0, 0, 240, 100, NULL);
+    check(tall(29 * 8 + 1, 100, LINE) == 61 && tall(28 * 8 + 1, 100, UNDER) == 60,
+          "histogram: a new second starts a bar and moves the others along");
+
+    /* From 30 to 60: 60 fills the bar, 31 is one row in thirty, 30 is none. */
+    look.least = 30;
+    look.most = 60;
+    look.upto = 60;
+    drawn(s, &look, 0, 40, 240, 26, NULL);
+    check(tall(29 * 8 + 1, 66, LINE) == 26 && tall(14 * 8 + 1, 66, UNDER) == 0
+          && tall(15 * 8 + 1, 66, UNDER) == 2, "histogram: from a floor of its own, 26 rows high");
+    look.least = 0;
+    look.most = 100;
+    look.upto = 61;
+
+    look.per = 3;
+    drawn(s, &look, 0, 0, 240, 100, NULL);
+    check(tall(19 * 12 + 2, 100, LINE) == 61 && tall(18 * 12 + 2, 100, UNDER) == 60
+          && tall(17 * 12 + 2, 100, UNDER) == 57, "histogram: 20 bars of three seconds");
+    free(s);
+
+    for (i = 0; i < 122; i++) {
+        v[i] = i < 60 ? 0 : 0.01;
+    }
+    s = kept(2, v, 60);
+    look.per = 2;
+    look.upto = 60;
+    drawn(s, &look, 0, 0, 240, 100, NULL);
+    check(tall(1, 100, UNDER) == 0 && tall(20 * 8 + 1, 100, UNDER) == 1,
+          "histogram: nothing for a core at rest, one row for the least use");
+    check(series_busiest(s, 0, 70, 72, &at) != series_busiest(s, 0, 70, 72, &at),
+          "busiest: columns not yet written are a gap");
+    free(s);
+}
+
 int main(void)
 {
     rings();
     long_views();
+    filled_lines();
+    histograms();
     drawing();
 
     if (failures) {

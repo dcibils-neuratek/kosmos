@@ -60,7 +60,14 @@ def main():
                 d.heard(said)
 
         def desktop():
-            guest.mouse_to(*R._to_tablet(d.size[0] - 60, d.size[1] - 200, *d.size))
+            """Presses the desktop where no window is: a patch of its blue."""
+            width, height, at = R.pixel_reader(guest.screendump())
+            free = [(x, y) for x in range(200, width - 40, 40) for y in range(60, height - 20, 40)
+                    if len({at(x + i, y + j) for i in (-15, 0, 15) for j in (-15, 0, 15)}) == 1
+                    and at(x, y)[2] - at(x, y)[0] > 100]
+            if not free:
+                raise RuntimeError("no desktop to press between the windows")
+            guest.mouse_to(*R._to_tablet(*free[-1], *d.size))
             guest.mouse_button(True)
             guest.mouse_button(False)
 

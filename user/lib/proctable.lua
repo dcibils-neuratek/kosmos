@@ -292,16 +292,19 @@ function proctable.new(spec)
   local cols = ui.columns{
     role = "ui",
     columns = {
-      { key = "id",        title = "id",        w = 36 },
-      { key = "name",      title = "name",      w = 120, min = 80 },
+      { key = "id",        title = "id",        w = 44, min = 36 },
+      { key = "name",      title = "name",      w = 110, min = 80 },
       --
       -- **The file it runs, whole** (`roadmap.md` 6m): "so i can tell if
       -- doom is running where is running from". The one column that takes
       -- what is left, since a path's length is the one not known.
       --
-      { key = "file",      title = "file",      fill = true, min = 120 },
+      { key = "file",      title = "file",      fill = true, min = 100 },
       { key = "kind",      title = "kind",      w = 70 },
       { key = "privilege", title = "privilege", w = 64 },
+      { key = "threads",   title = "threads",   w = 56, align = "right" },
+      { key = "memory",    title = "memory",    w = 80, align = "right" },
+      { key = "processor", title = "processor", w = 120 },
       { key = "draws",     title = "draws",     w = 76 },
       { key = "priority",  title = "priority",  w = 70 },
       --
@@ -310,9 +313,6 @@ function proctable.new(spec)
       -- where the process lives.
       --
       { key = "core",      title = "core",      w = 40 },
-      { key = "threads",   title = "threads",   w = 56, align = "right" },
-      { key = "memory",    title = "memory",    w = 80, align = "right" },
-      { key = "processor", title = "processor", w = 120 },
     },
     widest = function(c) return widest_of(c.key) end,
     on_change = function(c)
@@ -630,6 +630,13 @@ function proctable.new(spec)
 
     if told then say("selected %d %s", t.selected_id, rows[row].name) end
     if t.on_choose then t.on_choose(t.selected_id, told) end
+  end
+
+  -- The process `id` chosen as a press on its row does, if it is listed.
+  function t:select(id)
+    for i, r in ipairs(self.list) do
+      if r.id == id then return choose(i, true) end
+    end
   end
 
   t.choose = choose

@@ -4,80 +4,41 @@
 -- kosmos: icon sysmon
 -- kosmos: name System Monitor
 -- kosmos: section System
--- kosmos: about Processors, memory, disks, network and GPU, as they are used
+-- kosmos: about Processor, memory, graphics, disks and network, as they are used
 -- kosmos: needs network processes
--- kosmos: place cpu | CPU | processor busy
+-- kosmos: place cpu | Processor | cpu busy cores
 -- kosmos: place memory | Memory | ram
--- kosmos: place processes | Processes | running programs end
--- kosmos: place gpu | GPU | graphics
+-- kosmos: place gpu | Graphics | gpu
 -- kosmos: place disks | Disks | drives storage
 -- kosmos: place network | Network traffic | internet
 -- kosmos: place heat | Heat and power | temperature battery fan
--- Every monitor Kosmos has, in one window: the whole machine at a glance,
--- and a page for each part of it (`docs/sysmonitor.md`, drawn in
--- `docs/sysmonitor.html`).
+-- kosmos: place processes | Programs | processes running end
+-- System Monitor: whether the machine is fine, what each part of it is
+-- doing, and which programs are behind it (`docs/sysmonitor-redesign.md`).
 --
 --   wm sysmon                  the Overview
---   wm sysmon:cpu              the CPU page
---   wm sysmon:processes        the Processes page
---   wm sysmon:memory           the Memory page; heat, Heat and power
---   wm sysmon:gpu              the GPU page; disks, network the same
+--   wm sysmon:processor        a page: processor (or cpu), memory, graphics
+--                              (gpu), disks, network, heat, programs
+--                              (processes)
 --   wm sysmon:disks /Home      the Disks page, that drive chosen
---   wm sysmon:--tell cpu       and a line a sample, for a suite
+--   wm sysmon:--tell cpu       and what it shows, in lines for a suite
 --
--- Diego, 22 November 2026: "i want to have 1 place to see all the system
--- complnents usage in a way i can see all at once, or specigic components
--- with specific graphs", and "i dont want to loose any of the metrics we
--- have now". **This was Monitor**, the processors in a window, and it is
--- the file, the name and the icon System Monitor keeps (decision 1): its
--- window is the CPU page now (`/Kosmos/Libraries/sysmon/cpu.lua`), with
--- each core's temperature added, and it opens on the Overview
--- (`sysmon/overview.lua`), which the Deskbar's meters open too. Step S3.
--- Process Viewer's table, band and End are its Processes page since S4
--- (`sysmon/processes.lua`), with the chosen process's minute under them;
--- GPU Monitor's, Disk Monitor's and Network Monitor's windows are its GPU,
--- Disks and Network pages since S5 (`sysmon/gpu.lua`, `disks.lua`,
--- `network.lua`); S9 retired those windows, and their names open the pages.
--- Memory and Heat and power are pages of their own since S6
--- (`sysmon/memory.lua`, `heat.lua`) - TjMax, PL1 and PL2 drawn for the
--- first time - and the CPU page has the Scheduler's lanes, by the kit's
--- `ui.lanes`, with switches a second, the keys' wait and game mode.
+-- Every reading is taken once a pace by `sysmon/sample.lua`, whichever page
+-- shows, so a page opened late has its last minute. This file is the
+-- window: the sidebar, the header and its menu, the page that scrolls, and
+-- the pointer over a graph.
 --
--- **The window is the thinnest layer** (*Kits supply, applications
--- orchestrate*): it counts nothing. Every number is the kernel's, a
--- driver's or a server's, every difference is `meters.lua`'s, every graph
--- the Series Kit's through `ui.history`, and what is asked when is
--- `sysmon/sample.lua`'s. This holds the sidebar, the header and the dots,
--- shows a page, and says what it shows with `--tell`.
---
--- **The sidebar always shows**, a row for each part of this machine with
--- a live number, and a row for each drive under Disks that opens the page
--- with that drive chosen. **The parts are the machine's**: the LLM, a
--- program, has no row here and stays in LLM Monitor (Diego, 24 November
--- 2026: "system monitor is for hardware components").
---
--- **What it may do** (decision 7): `needs network`, for the network's
--- counts, which Network Monitor held alone, and `needs processes`, for
--- End on the Processes page, which Process Viewer held alone - so one
--- window now holds both. Nothing it reads is secret: `sys.processes()` is
--- anyone's, and the authority to end a process is the one Process Viewer
--- had, used only by End.
---
--- **How often it samples is chosen in the dots' menu** (`roadmap.md` 6p):
--- every half second, second or two seconds, for every page at once, and a
--- history's sixty columns are that many of them.
---
--- **Every graph looks back one minute**, the pace's sixty columns. The
--- header's 1 min / 10 min / 1 hour choice (S7) was taken out on 6 December
--- 2026 (Diego: "get rid of the 1 min, 10 min, 1 hour switched on system
--- monitor app"); the Series Kit still keeps its coarser steps, and nothing
--- draws them. The pointer over a column says its time and its numbers.
+-- `needs processes` is End Program's; `needs network` is the network's
+-- counts. The window has one size on every page, and keeps a size a person
+-- gives it.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
-local files = use("/Kosmos/Libraries/files.lua")
+local prefs = use("/Kosmos/Libraries/prefs.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local theme = ui.theme
 local L = ui.layout
 local sample = use("/Kosmos/Libraries/sysmon/sample.lua")
+local parts = use("/Kosmos/Libraries/sysmon/parts.lua")
 local cpu_page = use("/Kosmos/Libraries/sysmon/cpu.lua")
 local overview_page = use("/Kosmos/Libraries/sysmon/overview.lua")
 local processes_page = use("/Kosmos/Libraries/sysmon/processes.lua")
@@ -87,344 +48,269 @@ local network_page = use("/Kosmos/Libraries/sysmon/network.lua")
 local memory_page = use("/Kosmos/Libraries/sysmon/memory.lua")
 local heat_page = use("/Kosmos/Libraries/sysmon/heat.lua")
 
-local ARGS = tostring(args or "")
-local TELL = ARGS:find("%-%-tell") ~= nil     -- a line a sample, for its suite
+local WIDTH, HEIGHT = 1000, 656       -- the window, its header in it
+local LEAST_W, LEAST_H = 820, 480
+local SIDE = 200
 
-local START = "overview"
-local START_DRIVE = nil               -- `sysmon disks /Home`: the drive chosen
+-- A page's name on screen, for the names the pages go by here.
+local CALLED = { processor = "cpu", graphics = "gpu", programs = "processes" }
 
-do
-  local words = {}
+-- The page and the drive that words like "disks /Home" ask for.
+local function asked(words)
+  local found = {}
 
-  for word in ARGS:gmatch("%S+") do
-    if word:sub(1, 1) ~= "-" then words[#words + 1] = word end
+  for word in tostring(words or ""):gmatch("%S+") do
+    if word:sub(1, 1) ~= "-" then found[#found + 1] = word end
   end
 
-  if words[1] then START = words[1]:lower() end
-  START_DRIVE = words[2]
+  local id = (found[1] or ""):lower()
+
+  return CALLED[id] or id, found[2]
 end
 
--- The counter's rate, for the window's clock and for every rate, read where
--- it is used as every piece of counter arithmetic here does
--- (`architecture.md` §5).
+local TELL = tostring(args or ""):find("--tell", 1, true) ~= nil
+local START, START_DRIVE = asked(args)
+
 local CPU = fs.read("/Devices/cpu") or {}
 local counter_hz = CPU.counter_hz or 62500000
 
---
--- The three paces, and what sixty columns of each come to. A second to
--- start with, every time the window opens: how often one window looks is
--- that window's to say, as a Terminal's text size is (`settings.lua`).
---
+-- How often it samples, in halves of a second. A graph holds sixty.
 local PACES = {
-  { half = 1, menu = "Update every 0.5 s", heading = "Last 30 seconds" },
-  { half = 2, menu = "Update every 1 s",   heading = "Last minute" },
-  { half = 4, menu = "Update every 2 s",   heading = "Last 2 minutes" },
+  { half = 1, item = "Every 0.5 Seconds", menu = "Update every 0.5 s", heading = "Last 30 seconds",
+    ago = "30 seconds ago", span = "30 seconds" },
+  { half = 2, item = "Every Second", menu = "Update every 1 s", heading = "Last minute",
+    ago = "1 minute ago", span = "minute" },
+  { half = 4, item = "Every 2 Seconds", menu = "Update every 2 s", heading = "Last 2 minutes",
+    ago = "2 minutes ago", span = "2 minutes" },
 }
 local pace = PACES[2]
 local bits = false
-
---
--- **The three windows of history** (S7): the minute, whose words are the
--- pace's, and the kit's two coarser steps, whose words are their own.
---
-local SPANS = {
-  { word = "1 min" },
-  { word = "10 min", heading = "Last 10 minutes" },
-  { word = "1 hour", heading = "Last hour" },
-}
-local span = 1
 
 local function pace_ticks(p) return counter_hz * p.half // 2 end
 
 local S = sample.new(counter_hz, 60)
 
 S.pace_ticks = pace_ticks(pace)
-S.span = 0                            -- the step every page draws: 0, 1 or 2
+S.span = 0
 if START_DRIVE then S.chosen_drive = START_DRIVE end
 
-local CORES = S.cores
-local WIDE = CORES > 16 and CORES <= 32
-local SIDE = 200                              -- the sidebar, `docs/sysmonitor.html`'s 206 less its rule
-local MW = WIDE and 1180 or 680               -- a page
+-- What a person left open on the Processor page.
+local open = prefs.open("sysmon", { cores = false, who = false, about = false })
 
 --------------------------------------------------------------------------
--- The pages, and the windows that show a part until its page is here.
+-- The pages.
 --------------------------------------------------------------------------
 
-local P = cpu_page.processor(CORES)
--- What the pages say over their graphs: the pace's words for the minute,
--- the span's for the longer two. `minute` is the pace's own, for a graph
--- that keeps only the minute (the Processes strip).
-local function the_pace()
-  if span == 1 then return pace end
+local P = cpu_page.processor(S.cores)
+local win, err
+local show, relayout, show_program    -- defined with the window, below
 
-  local w = SPANS[span]
-
-  return { heading = w.heading, menu = pace.menu, half = pace.half, minute = pace }
-end
+local function the_pace() return pace end
 local function in_bits() return bits end
 
-local win, err                                -- the window, made once the pages say how tall
-local side                                    -- the sidebar, made below
-local drive_chosen                            -- forward: the Disks page's choice said in the sidebar
+local PAGE_W = WIDTH - SIDE
 
 local pages = {
-  cpu = cpu_page.new{ S = S, w = MW, pace = the_pace, processor = P },
-  overview = overview_page.new{ S = S, w = MW, pace = the_pace, bits = in_bits, processor = P },
-  processes = processes_page.new{ S = S, w = math.max(MW, processes_page.WIDTH), pace = the_pace,
-                                  cpu = CPU, window = function() return win end },
+  cpu = cpu_page.new{ S = S, w = PAGE_W, pace = the_pace, processor = P, open = open,
+                      changed = function(what)
+                        relayout(("%s %s"):format(what, open[what] and "shown" or "hidden"))
+                      end,
+                      show_program = function(id) show_program(id) end },
+  overview = overview_page.new{ S = S, w = PAGE_W, bits = in_bits, processor = P,
+                                show_page = function(id, why) show(id, why) end,
+                                show_program = function(id) show_program(id) end },
+  processes = processes_page.new{ S = S, w = PAGE_W, pace = the_pace, cpu = CPU,
+                                  window = function() return win end },
   gpu = gpu_page.new{ S = S, pace = the_pace, prefix = "sysmon: gpu" },
-  disks = disks_page.new{ S = S, pace = the_pace, bits = in_bits, prefix = "sysmon: disks",
-                          on_choose = function(key) drive_chosen(key) end },
-  network = network_page.new{ S = S, w = math.max(MW, network_page.WIDTH), pace = the_pace, bits = in_bits },
-  memory = memory_page.new{ S = S, w = MW, pace = the_pace },
-  heat = heat_page.new{ S = S, w = MW, pace = the_pace },
+  disks = disks_page.new{ S = S, pace = the_pace, bits = in_bits, prefix = "sysmon: disks" },
+  network = network_page.new{ S = S, w = PAGE_W, pace = the_pace, bits = in_bits },
+  memory = memory_page.new{ S = S, w = PAGE_W, pace = the_pace },
+  heat = heat_page.new{ S = S, w = PAGE_W, pace = the_pace },
 }
 
--- How wide each page is: its own `w`, the window's width the sidebar and it.
--- That is the narrowest it is drawn: a window a person grows with the grip
--- lays the page out again at the width it was given (`natural_w` kept).
-for _, page in pairs(pages) do
-  page.w = page.w or MW
-  page.natural_w = page.w
-end
-
--- The pages in the order `--tell` says them: the Network page's last,
--- whose row 86 is what a suite waits for.
+-- The order `--tell` says them in: a suite waits for the Network page's.
 local TOLD = { "overview", "cpu", "memory", "heat", "processes", "gpu", "disks", "network" }
 
 local showing = pages[START] and START or "overview"
 
 print(("sysmon: processor %s | %s | %s"):format(P.maker, P.model, P.facts))
 print("sysmon: features " .. P.feature_words)
-print(("sysmon: chip %s | %s, %d square"):format(P.lid, P.part, pages.cpu.chip_size))
+print(("sysmon: chip %s | %s"):format(P.lid, P.part))
 
 if not S.gpu_lib then print("sysmon: no GPU tile: " .. tostring(S.gpu_why or "no GPU library")) end
 
 --------------------------------------------------------------------------
--- The sidebar: a row a part, each with its number now.
+-- The sidebar: a row a part, with an amber dot on the one in trouble.
 --------------------------------------------------------------------------
 
-local function rate(b) return files.rate(b, bits) end
-
 local function side_items()
-  local cpu = S.cpu
-  local t = S.totals
-  local items = {
-    { id = "overview", name = "Overview" },
-    { gap = true },
-    { heading = true, name = "Hardware" },
-    { id = "cpu", name = "CPU", note = cpu.taken[1] and ("%d%%"):format(S:busy()) or nil },
-    { id = "memory", name = "Memory", note = t.used_mb and ("%.1f GB"):format(t.used_mb / 1024) or nil },
-    { id = "processes", name = "Processes", note = S.alive > 0 and tostring(S.alive) or nil },
-  }
+  local trouble = pages.overview.verdict.part
+  local items = { { id = "overview", name = "Overview", icon = "gauge" } }
 
-  if S.gpu_lib then
-    items[#items + 1] = { id = "gpu", name = "GPU",
-                          note = ("%d%%"):format(math.floor((S.gpu.busy or 0) * 100 + 0.5)) }
-  end
-
-  if #S.drives > 0 then
-    items[#items + 1] = { id = "disks", name = "Disks" }
-
-    for _, d in ipairs(S.drives) do
-      local m = S.drive[d.key]
-
-      items[#items + 1] = { id = "drive:" .. d.key, name = d.name, indent = true,
-                            note = m and not m.silent and rate(m.rin + m.rout) or nil }
+  for _, p in ipairs(overview_page.PARTS) do
+    if overview_page.has(S, p.id) then
+      items[#items + 1] = { id = p.id, name = p.name, icon = p.icon, dot = trouble == p.id and "warn" or nil }
     end
   end
 
-  if S.card then
-    items[#items + 1] = { id = "network", name = "Network traffic", note = rate(S.net.rin + S.net.rout) }
-  end
-
-  local heat = S.hot.heat
-
-  items[#items + 1] = { id = "heat", name = "Heat and power",
-                        note = heat and heat.temp_c and ("%d °C"):format(heat.temp_c) or nil }
+  items[#items + 1] = { id = "processes", name = "Programs", icon = "bullets" }
   return items
 end
 
-side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = 400, items = side_items(),
-                   selected = showing, follow = { "left", "top", "bottom" } }
-
---
--- **Chosen by the pointer only, until every row is a page** (S9): the
--- arrows choose as they land, and a row whose page is not here yet opens
--- another window - so an arrow held down the list would open five.
---
-side.focusable = false
-
--- How tall the sidebar's rows are, for the window's height.
-local function side_need()
-  local last = side.items[#side.items]
-  local y, h = side:row_of(last.id)
-
-  return (side.y - L.head) + (y or 0) + (h or 0) + L.page_foot
-end
-
---
--- **The size a person chose, kept** (Diego, 23 November 2026: "system
--- monitor is not resizing its contents when i resize the window"). Each
--- page was laid out once at the width it was made with, so a window grown
--- by the grip showed the same page in a corner of it. A size from the grip
--- is kept as `chosen` and every page is laid out at it from then on, never
--- narrower than its own nor shorter than it and the sidebar need. `echoes`
--- counts the resizes this asked for whose `resize` event has not come: the
--- window manager posts one for each it grants, in order, so those are this
--- window's own. Told by the size instead, two quick pages made the first
--- one's echo look like a person's, and the window kept it.
---
-local chosen_w, chosen_h
-local echoes = 0
-
-local function height()
-  local need = math.max(side_need(), pages[showing].h)
-
-  return chosen_h and math.max(chosen_h, need) or need
-end
-
-local function width()
-  local need = SIDE + pages[showing].natural_w
-
-  return chosen_w and math.max(chosen_w, need) or need
-end
-
-win, err = ui.window{ title = "System Monitor", w = width(), h = L.head + height(), x = 90, y = 130,
-                      header = true }
+win, err = ui.window{ title = "System Monitor", w = WIDTH, h = HEIGHT, x = 90, y = 40, header = true }
 
 if not win then
   print("sysmon: " .. tostring(err))
   return
 end
 
-local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = L.head + height(),
-                             follow = { "left", "top", "bottom" } }
+local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = HEIGHT, follow = { "left", "top", "bottom" } }
 
 function side_ground:draw(g)
   g:fill(0, 0, self.w, self.h, "panel")
   g:fill(self.w - 1, 0, 1, self.h, theme.line_soft)
-  g:text(L.head_in, (L.head - 1 - gfx.height("title")) // 2, "System Monitor",
-         theme.text, nil, "title")
+  g:text(L.head_in, (L.head - 1 - gfx.height("title")) // 2, "System Monitor", theme.text, nil, "title")
 end
 
-side.h = height() - 2
+local side = ui.sidebar{ x = 0, y = L.head, w = SIDE - 1, h = HEIGHT - L.head, name = "Pages",
+                         items = side_items(), selected = showing, between = 3,
+                         follow = { "left", "top", "bottom" } }
+
+-- The pointer chooses here; the arrows are the Programs page's table's.
+side.focusable = false
 
 --------------------------------------------------------------------------
--- The header: the page's name, what the two colours mean, and the dots.
+-- The header: the page's name, what its two colours mean, and the menu.
 --------------------------------------------------------------------------
 
--- What a page's two colours mean: a drive's reading and writing, the
--- network's in and out. The processors' User and Kernel were taken out of
--- the header on 6 December 2026 (Diego: "remove the user and kernel titles
--- on the window bar"); the pointer over a column still names them.
-local function make_legend(parts)
-  local v = ui.view{ w = 2 * (10 + 6) + 14 + gfx.measure(parts[1][2]) + gfx.measure(parts[2][2]), h = 26 }
+local function make_legend(first, second)
+  local v = ui.view{ w = 2 * (10 + 6) + 14 + gfx.measure(first) + gfx.measure(second), h = 26 }
 
   function v:draw(g)
-    local y = (self.h - 10) // 2
-    local ty = (self.h - gfx.height()) // 2
     local x = 0
 
-    for _, part in ipairs(parts) do
-      g:fill_round(x, y, 10, 10, part[1], 3)
-      x = x + 10 + 6
-      g:text(x, ty, part[2], theme.text_dim, theme.raised, "ui")
-      x = x + gfx.measure(part[2]) + 14
+    for _, part in ipairs({ { theme.io_in, first }, { theme.io_out, second } }) do
+      g:fill_round(x, (self.h - 10) // 2, 10, 10, part[1], 3)
+      g:text(x + 16, (self.h - gfx.height()) // 2, part[2], theme.text_dim, theme.raised, "ui")
+      x = x + 16 + gfx.measure(part[2]) + 14
     end
   end
 
   return v
 end
 
-local legend_io = make_legend({ { theme.io_in, "Read" }, { theme.io_out, "Write" } })
-local legend_net = make_legend({ { theme.io_in, "In" }, { theme.io_out, "Out" } })
+local legend_io, legend_net = make_legend("Read", "Write"), make_legend("In", "Out")
 
--- Declared here and defined with the sampling, which is what they change.
-local set_pace, set_bars, set_per_core, set_bits, show, refresh
-local paced_at = sys.ticks()
-local told_ticks = 0                  -- how long `--tell` has taken since `paced_at`
+-- A sample now, or only the header and the page again.
+local sampler = ui.view{ x = 0, y = 0, w = 0, h = 0 }
+local header, more, end_button
 
-local more = ui.iconbutton{ icon = "more" }
-
-
--- The Processes page's one action, in the header while it shows: the
--- process chosen ended, said in the header's line at once.
-local end_button
-
-end_button = ui.button{ text = "End", on_click = function()
-  pages.processes:end_selected()
-  refresh()
-end }
-
--- Rebuilt on every press, so each mark is on what is in use.
-more.on_click = function()
-  local items = {}
-
-  for _, p in ipairs(PACES) do
-    items[#items + 1] = { text = p.menu, mark = (p == pace),
-                          on_choose = function() set_pace(p) end }
-  end
-
-  items[#items + 1] = { separator = true }
-  items[#items + 1] = { text = "Show core bars", mark = pages.cpu.show_bars,
-                        on_choose = function() set_bars(not pages.cpu.show_bars) end }
-
-  if pages.cpu.machine then
-    items[#items + 1] = { text = "Graph per core", mark = pages.cpu.per_core,
-                          on_choose = function() set_per_core(not pages.cpu.per_core) end }
-  end
-
-  items[#items + 1] = { separator = true }
-  items[#items + 1] = { text = "Show bits/s", mark = bits,
-                        on_choose = function() set_bits(not bits) end }
-
-  -- Process Viewer's Refresh, on its page: a sample now (row 41).
-  if showing == "processes" then
-    items[#items + 1] = { text = "Refresh", on_choose = function() refresh(true) end }
-  end
-
-  local mx = more:in_window()
-  local m = win:open_menu(win.origin_x + mx, win.origin_y + L.head, items)
-
-  -- Where the menu is, and how many samples the pace in use has taken in
-  -- how long by the counter - which is what `tools/run_sysmon.py` holds
-  -- to the pace, since the words above the history could say a second
-  -- while the clock kept another.
-  if m then
-    print(("sysmon: more menu at %d,%d, %d wide, rows of %d; %d samples in %.1f s, %.1f s of it telling")
-          :format(m.x, m.y, m.w, m.row, S.samples, (sys.ticks() - paced_at) / counter_hz,
-                  told_ticks / counter_hz))
-  end
-end
-
-local header = ui.header{ x = SIDE, y = 0, w = pages[showing].w, title = pages[showing].title,
-                          right = { legend_io, legend_net, end_button, more },
-                          title_bar = true }
-
--- What the header holds on each page: the processors' colours where there
--- are graphs of them, a drive's and the network's on theirs, End with the
--- machine's line on Processes. How long the machine has been up (row 85)
--- is the Overview's own last line.
 local function header_for(id)
   legend_io.hidden = (id ~= "disks") or nil
   legend_net.hidden = (id ~= "network") or nil
   end_button.hidden = (id ~= "processes") or nil
-  header.sub = id == "processes" and pages.processes:summary() or nil
+  header.title = pages[id].title
+  header.sub = id == "processes" and pages.processes:summary() or pages[id].sub
 end
 
+local function refresh(now)
+  if now then sampler:tick() end
+  header_for(showing)
+  win:paint()
+end
+
+local function end_program()
+  pages.processes:end_selected()
+  refresh()
+end
+
+end_button = ui.button{ text = "End", on_click = end_program }
+
+local paced_at = sys.ticks()
+local told_ticks = 0                  -- how long `--tell` has taken since `paced_at`
+
+-- The window's clock at another pace, and every history begun again: one
+-- graph cannot hold samples taken at two.
+local function set_pace(p)
+  pace = p
+  win.tick_every = pace_ticks(p)
+  win.last_tick = sys.ticks()
+  S.pace_ticks = win.tick_every
+  S:restart()
+  paced_at, told_ticks = win.last_tick, 0
+
+  print(("sysmon: %s, %s"):format(p.menu:lower(), p.heading:lower()))
+  win:paint()
+end
+
+local function set_bits(on)
+  bits = on
+  print("sysmon: rates in " .. (on and "bits" or "bytes") .. " a second")
+  win:paint()
+end
+
+local function set_cores(on)
+  open:set("cores", on)
+  if showing ~= "cpu" then show("cpu") end
+  relayout("cores " .. (on and "shown" or "hidden"))
+end
+
+local function menu_items()
+  local chosen = showing == "processes" and pages.processes:chosen()
+  local items = { { heading = true, text = "Update" } }
+
+  local function add(item) items[#items + 1] = item end
+
+  for _, p in ipairs(PACES) do
+    add{ text = p.item, mark = p == pace, on_choose = function() set_pace(p) end }
+  end
+
+  add{ heading = true, text = "View" }
+
+  if S.cores > 1 then
+    add{ text = "Speed and Heat of Each Core", mark = open.cores,
+         on_choose = function() set_cores(not open.cores) end }
+  end
+
+  add{ text = "Bits a Second", mark = bits, on_choose = function() set_bits(not bits) end }
+  add{ text = "Columns", submenu = pages.processes.table.columns:menu() }
+  add{ heading = true, text = "Program" }
+  add{ text = "End Program", disabled = not chosen or chosen.synthetic or nil, on_choose = end_program }
+  add{ text = "Refresh", on_choose = function() refresh(true) end }
+  add(ui.shortcuts_foot())
+  return items
+end
+
+more = ui.dots(menu_items)
+
+do
+  local open_menu = more.on_click
+
+  -- How many samples the pace in use has taken, by the counter: a suite
+  -- holds it to the pace the menu ticks.
+  more.on_click = function(self)
+    print(("sysmon: %d samples in %.1f s, %.1f s of it telling"):format(S.samples,
+          (sys.ticks() - paced_at) / counter_hz, told_ticks / counter_hz))
+    open_menu(self)
+  end
+end
+
+header = ui.header{ x = SIDE, y = 0, w = PAGE_W, title = "", title_bar = true,
+                    right = { legend_io, legend_net, end_button, more } }
 header_for(showing)
 
 --------------------------------------------------------------------------
--- The page shown, as one view; on the Overview a click on a tile opens its
--- part, on the release over the tile it was pressed on.
+-- The page, in a view that scrolls.
 --------------------------------------------------------------------------
 
-local body = ui.view{ x = SIDE, y = L.head, w = pages[showing].w, h = pages[showing].h }
+local body = ui.view{ x = SIDE, y = L.head, w = PAGE_W, h = HEIGHT - L.head,
+                      follow = { "left", "right", "top", "bottom" } }
+local bar = ui.view{ x = PAGE_W - ui.SCROLL_W - 4, y = 0, w = ui.SCROLL_W + 4, h = body.h, hidden = true,
+                     follow = { "right", "top", "bottom" } }
+local scroll = 0
+local hover = nil                     -- { x, y, words }: the graph's column under the pointer
 
--- A page that takes the pointer and the keys itself - Processes' table -
--- is a view of its own in the body, there only while its page shows.
+-- The Programs page is a view of its own, there while it shows.
 for id, page in pairs(pages) do
   if page.view then
     body:add(page.view)
@@ -432,166 +318,149 @@ for id, page in pairs(pages) do
   end
 end
 
---
--- **Every word a page draws selects by a drag** and copies with Control-C
--- (`docs/clipboard.md` C3): the page's drawing goes through the kit's
--- selection (`sel:through`), so its numbers, its headings and its cards'
--- words are pieces in the order they were drawn, without the eight files
--- knowing. The Processes page is a view of its own and has a selection of
--- its own (`page.sel`); the window answers Copy and Select All for
--- whichever page shows (`win.on_edit`, below), since the body is never
--- focused and the Processes table, when it is, has no `edit`.
---
+body:add(bar)
+
+-- The page laid out in the body as it is now, and scrolled no further than
+-- it goes.
+local function place()
+  local page = pages[showing]
+
+  page.w, page.room = body.w, body.h
+  page:measure()
+  scroll = math.max(0, math.min(scroll, page.h - body.h))
+  bar.hidden = page.h <= body.h
+  if page.view then page.view.y = -scroll end
+end
+
+local function scroll_to(to)
+  local was = scroll
+
+  scroll = to
+  place()
+  if scroll == was then return false end
+
+  -- What was under the pointer has moved from it.
+  hover, pages[showing].hot = nil, nil
+  return true
+end
+
+function body:wheel(n) return scroll_to(scroll - n * ui.WHEEL_ROWS * 16) end
+
+function bar:draw(g) ui.scrollbar(g, self.w, self.h, pages[showing].h, body.h, scroll + 1) end
+
+function bar:mouse(action, x, y)
+  local to = ui.scrollbar_mouse(self, action, x, y, self.w, self.h, pages[showing].h, body.h, scroll + 1)
+
+  if to == nil then return false end
+
+  scroll_to(to - 1)
+  return true
+end
+
+-- Every word a page draws selects by a drag, and Control-C copies it.
 local sel = ui.selection()
 
-local function selection()
-  return pages[showing].sel or sel
-end
+local function selection() return pages[showing].sel or sel end
 
 local painted = { ticks = 0, kb = 0 }
-local hover = nil                     -- { x, y, words }: the column under the pointer
-local open_part                       -- forward: a tile and the sidebar call it
 
--- Where everything a suite presses is, in the window: once at the first
--- paint, and the tiles again whenever they are laid out again.
-local told_tiles = nil
+--------------------------------------------------------------------------
+-- Where things are, in lines for a suite: said again when they move.
+--------------------------------------------------------------------------
 
-local function say_where()
+local said = {}
+
+local function say(what, line)
+  if said[what] == line then return end
+
+  said[what] = line
+  print("sysmon: " .. what .. " " .. line)
+end
+
+local function say_places()
   local mx, my = more:in_window()
 
-  print(("sysmon: window at %d,%d; more at %d,%d"):format(
-        win.origin_x or 0, win.origin_y or 0, mx + more.w // 2, my + more.h // 2))
-
-end
-
--- The sidebar's rows, said again whenever the set of them changes: a
--- stick's row arrives when it is plugged in, after the first paint, and
--- a suite that read the rows once would not have it to click.
-local told_side = nil
-
-local function say_side()
-  local ids = {}
+  say("window at", ("%d,%d; more at %d,%d"):format(win.origin_x or 0, win.origin_y or 0,
+                                                   mx + more.w // 2, my + more.h // 2))
 
   for _, it in ipairs(side.items) do
-    if it.id and not it.heading then ids[#ids + 1] = it.id end
+    local y, h = side:row_of(it.id)
+
+    say("sidebar " .. it.id, ("at %d,%d"):format(side.x + side.w // 2, side.y + y + h // 2))
   end
 
-  local key = table.concat(ids, " ")
+  if showing == "overview" then
+    local out = {}
 
-  if key == told_side then return end
+    for i, t in ipairs(pages.overview:places()) do
+      out[i] = ("%s at %d,%d %dx%d"):format(t.id, body.x + t.x, body.y + t.y - scroll, t.w, t.h)
+    end
 
-  told_side = key
-
-  for _, id in ipairs(ids) do
-    local y, h = side:row_of(id)
-
-    print(("sysmon: sidebar %s at %d,%d"):format(id, side.x + side.w // 2, side.y + y + h // 2))
+    say("tiles", table.concat(out, "; "))
   end
 end
 
-local function say_tiles()
-  if showing ~= "overview" then return end
+-- The header places its buttons as it draws, so what is where is said after.
+do
+  local draw = header.draw
 
-  local key = {}
-
-  for _, t in ipairs(pages.overview.tiles) do
-    key[#key + 1] = ("%s at %d,%d %dx%d"):format(t.id, body.x + t.x, body.y + t.y, t.w, t.h)
+  function header:draw(g)
+    draw(self, g)
+    say_places()
   end
+end
 
-  key = table.concat(key, "; ")
+-- The words under the pointer, in a small box beside it.
+local function draw_hover(g)
+  local w, h = gfx.measure(hover.words) + 20, 24
+  local x = math.max(4, math.min(hover.x - body.x + 12, body.w - w - 8))
+  local y = hover.y - body.y + 16
 
-  if key ~= told_tiles then
-    told_tiles = key
-    print("sysmon: tiles " .. key)
-  end
+  if y + h > body.h - 4 then y = hover.y - body.y - h - 8 end
+
+  g:fill_round(x, y, w, h, theme.raised, 6)
+  g:frame_round(x, y, w, h, theme.line, 6)
+  g:text(x + 10, y + (h - gfx.height()) // 2, hover.words, theme.text, theme.raised, "ui")
 end
 
 function body:draw(g)
-  -- Below a page shorter than the window a person chose, the window's own.
-  if self.h > pages[showing].h then
-    g:fill(0, pages[showing].h, self.w, self.h - pages[showing].h, theme.window)
-  end
-
-  if not self.told and more.x then
-    say_where()
-    self.told = true
-  end
-
-  if self.told then say_side() end
-
-  say_tiles()
-
-  -- What a paint costs, by the counter and the collector, for `--tell`.
   local t0, kb = sys.ticks(), collectgarbage("count")
-
   local page = pages[showing]
 
   ui.history.forget()
-  if page.draw then page:draw(sel:through(g)) end
+
+  if page.draw then
+    local saved = g:push(0, -scroll, self.w, math.max(page.h, self.h))
+
+    page:draw(sel:through(g))
+    g:pop(saved)
+  end
 
   painted.ticks, painted.kb = sys.ticks() - t0, collectgarbage("count") - kb
-
-  -- The column under the pointer, said beside it (S7).
-  if hover and hover.words then
-    local tw = gfx.measure(hover.words) + 20
-    local th = 24
-    local hx = math.max(4, math.min(hover.x - self.x + 12, self.w - tw - 4))
-    local hy = hover.y - self.y + 18
-
-    if hy + th > self.h - 4 then hy = hover.y - self.y - th - 8 end
-
-    g:fill_round(hx, hy, tw, th, theme.raised, 6)
-    g:frame_round(hx, hy, tw, th, theme.line_soft, 6)
-    g:text(hx + 10, hy + (th - gfx.height()) // 2, hover.words, theme.text, theme.raised, "ui")
-  end
+  if hover then draw_hover(g) end
 end
 
---
--- A press and a drag select, as well as press what they land on: a press
--- and a release in one place is still a click - a tile opened, a drive
--- chosen, the Scheduler's link - and a press that became a selection
--- opens nothing.
---
+-- A drag selects words; a press and a release in one place is a click.
 function body:mouse(action, x, y)
   local page = pages[showing]
 
-  -- Below the Processes page, in a window grown taller: nothing drawn there.
   if page.sel then return false end
 
-  local selected = false
+  y = y + scroll
 
-  if action == "press" or action == "move" then selected = sel:pointer(action, x, y) end
+  local selected = (action == "press" or action == "move") and sel:pointer(action, x, y)
 
   if action == "release" and sel:range() then
     page.click_key, page.click_act = nil, nil
-    self.click_key, self.click_act = nil, nil
     return true
   end
 
-  local handled = false
-
-  if page.mouse then
-    handled = page:mouse(action, x, y)
-  elseif showing == "overview" then
-    handled = ui.click(self, action, x, y, function(px, py)
-      local t = pages.overview:tile_at(px, py)
-
-      if t then return t.id, function() open_part(t.opens, "tile " .. t.id) end end
-
-      return nil
-    end)
-  end
-
-  return handled or selected
+  return page.mouse and page:mouse(action, x, y) or selected
 end
 
 --------------------------------------------------------------------------
--- What the window says with `--tell`: every row of the inventory each page
--- shows, and what a sample cost (`sysmonitor.md`, *How it is tested* and
--- *The busiest path*).
+-- What `--tell` says: every row of the inventory, and what a sample cost.
 --------------------------------------------------------------------------
-
-local function ms(ticks) return ticks * 1000 / counter_hz end
 
 local function tell_rows()
   for _, name in ipairs(TOLD) do
@@ -600,14 +469,21 @@ local function tell_rows()
     end
   end
 
-  -- Row 85, the Overview's last line.
-  print(("sysmon: row 85 overview: The header, since the machine started = %s"):format(pages.network:since()))
+  print(("sysmon: row 85 overview: Under the sentence, since the machine started = %s"):format(
+        pages.network:since()))
 
   print("sysmon: core temperatures " .. pages.cpu:temperatures())
+  print("sysmon: first core " .. pages.cpu:bars_line())
+  print("sysmon: cut core words " .. pages.cpu:cut_words())
   print("sysmon: heat limits " .. pages.heat:limits())
   print("sysmon: memory spaces " .. pages.memory:spaces())
   print("sysmon: gpu temperature " .. pages.gpu:temperature())
   print("sysmon: strip " .. pages.processes:strip_words())
+
+  local v, f = pages.overview.verdict, S:facts()
+
+  print(("sysmon: sentence %s | %s | hard for %d s, memory %d of %d MB, slow %s"):format(v.title, v.words,
+        f.hard_s, f.used_mb or 0, f.total_mb or 0, f.slow or "none"))
 
   local slow = {}
 
@@ -623,8 +499,9 @@ local function tell_cost()
 
   if not c then return end
 
-  -- A count that fell is a collection that ran inside the span: said so,
-  -- rather than as an allocation below nothing.
+  local function ms(ticks) return ticks * 1000 / counter_hz end
+
+  -- A count that fell is a collection that ran in between.
   local function kb(n) return n >= 0 and ("%.1f KB"):format(n) or "a collection" end
 
   print(("sysmon: cost of a sample: asking %.2f ms, differences %.2f ms, painting %.2f ms; "
@@ -634,57 +511,25 @@ local function tell_cost()
 end
 
 --------------------------------------------------------------------------
--- The sampling, on the window kit's own clock set to the pace: a sample a
--- tick for every page. A tick repaints the window by itself
--- (`window:run`), so nothing here asks for it.
+-- A sample, on the window's own clock. The tick repaints the window.
 --------------------------------------------------------------------------
-
-local relayout                        -- forward
-
-local sampler = ui.view{ x = 0, y = 0, w = 0, h = 0 }
-
-local function same_rows(a, b)
-  if #a ~= #b then return false end
-
-  for i = 1, #a do
-    if a[i].id ~= b[i].id or a[i].gap ~= b[i].gap then return false end
-  end
-
-  return true
-end
 
 function sampler:tick()
   S:take()
   pages.processes:tick(showing == "processes")
-  if showing == "processes" then header_for(showing) end
+  pages.overview:stale()
+  header_for(showing)
+  side.items = side_items()
+  place()
 
-  -- The sidebar's numbers, and its rows when a part came or went.
-  local items = side_items()
-  local moved = not same_rows(items, side.items)
-
-  side.items = items
-
-  if pages.overview:stale() then
-    pages.overview:arrange()
-    moved = true
-  end
-
-  -- A stick came or went: the Disks page's list as long as the drives.
-  if showing == "disks" and pages.disks:stale() then moved = true end
-
-  if moved then relayout("the parts changed") say_where() end
-
-  -- The shown page's line a sample, for a suite - the GPU's, a drive's,
-  -- the network's - as their windows said theirs (row 60).
   local line = TELL and pages[showing].tell_line and pages[showing]:tell_line()
 
   if line then print(("sysmon: %s %s"):format(showing, line)) end
 
-  -- Telling is the suite's, and on TCG its 90 lines are long enough to
-  -- make the tick that tells late: so it is timed, and the menu's line
-  -- says how much of the span it took (`x86-sysmon`'s pace check).
+  -- Timed, since telling can make the next tick late on a slow machine.
   if TELL and (S.samples == 3 or S.samples % 10 == 0) then
     local t0 = sys.ticks()
+
     tell_rows()
     tell_cost()
     told_ticks = told_ticks + (sys.ticks() - t0)
@@ -692,54 +537,22 @@ function sampler:tick()
 end
 
 --------------------------------------------------------------------------
--- The window grown or shrunk to what is shown, and painted at once.
+-- A page shown, and the window's size.
 --------------------------------------------------------------------------
 
 function relayout(why)
-  local page = pages[showing]
-
-  page.w = width() - SIDE
-  page:measure()
-  body.w, body.h = page.w, height()
-
-  -- The page's width and the taller of it and the sidebar, below the
-  -- header - as it was opened, and as every page since - or what a person
-  -- chose, where that is more. Asked only when it differs, and what the
-  -- window manager answered kept, so its event is known for this one's.
-  local ok, w, h = true, win.w, win.h
-
-  if width() ~= win.w or L.head + height() ~= win.h then
-    ok, w, h = win:resize(width(), L.head + height())
-    if ok then echoes = echoes + 1 end
-  end
-
-  -- The page's own height and the sidebar's beside the window's: the
-  -- window is the taller of the two, so on a machine of few cores the
-  -- sidebar decides it and the page alone grows (`x86-sysmon`).
-  print(("sysmon: %s, %s, its page %d, the sidebar %d, the page %d wide"):format(why,
-        ok and ("%dx%d"):format(w, h) or "not resized", page.h, side_need(), page.w))
+  place()
+  print(("sysmon: %s, %dx%d, the page %d wide and %d tall"):format(why, win.w, win.h, body.w, pages[showing].h))
   win:paint()
-
-  -- The dots are at the header's right end, so a page of another width
-  -- moves them: said again, for a suite that clicks them after a page.
-  local mx, my = more:in_window()
-  print(("sysmon: the dots at %d,%d"):format(mx + more.w // 2, my + more.h // 2))
 end
 
--- A page shown: the header's name, the sidebar's choice and the page, all
--- in the same paint as the click that asked for them.
 local function first_line(id)
   if id == "processes" then return pages.processes:summary(true) end
   if id == "overview" then return "tiles " .. pages.overview:names() end
   return pages[id]:heading()
 end
 
---
--- **What a page asks while it shows** (*Sampling*): the window manager's
--- windows for Processes' **draws**, its rendering mode for the GPU's, the
--- chosen drive's programs for Disks and every drive's for the Processes
--- strip, and the connections as rows for Network and that strip.
---
+-- What is asked only while a page shows.
 local function wants_for(id)
   S:want("windows", id == "processes")
   S:want("rendering", id == "gpu")
@@ -748,22 +561,27 @@ local function wants_for(id)
   S:want("game", id == "cpu")
 end
 
--- Where a page's minute is in the window, for a suite to look at.
-local function say_graph(id)
+-- What a page says as it is shown: its first line, and where a suite finds
+-- its graph, its drives and End.
+local function say_page(id)
   local page = pages[id]
 
-  if not page.graph_box then return end
+  print(("sysmon: page %s shown: %s"):format(id, first_line(id)))
 
-  local gx, gy, gw, gh = page:graph_box()
+  if page.graph_box then
+    local x, y, w, h = page:graph_box()
 
-  print(("sysmon: %s graph at %d,%d, %dx%d"):format(id, body.x + gx, body.y + gy, gw, gh))
-end
+    print(("sysmon: %s graph at %d,%d, %dx%d"):format(id, body.x + x, body.y + y - scroll, w, h))
+  end
 
--- The Disks page's choice, in the sidebar's rows.
-function drive_chosen(key)
-  if showing == "disks" then
-    side.selected = "drive:" .. tostring(key)
-    win:paint()
+  for _, d in ipairs(page.places and id == "disks" and page:places() or {}) do
+    print(("sysmon: drive %s at %d,%d"):format(d.key, body.x + d.x, body.y + d.y - scroll))
+  end
+
+  if id == "processes" and end_button.x then
+    local x, y = end_button:in_window()
+
+    print(("sysmon: end at %d,%d"):format(x + end_button.w // 2, y + end_button.h // 2))
   end
 end
 
@@ -772,173 +590,107 @@ function show(id, why)
   sel:clear()
   if pages[id].sel then pages[id].sel:clear() end
 
-  showing = id
-  side.selected = id
-  header.title = pages[id].title
-  told_tiles = nil
+  showing, side.selected, scroll, hover = id, id, 0, nil
 
   for pid, page in pairs(pages) do
+    page.hot = nil
     if page.view then page.view.hidden = (pid ~= id) or nil end
   end
 
-  -- What only this page asks, from the next sample; Processes' rows from
-  -- what the sample last heard, so the page paints at once.
   wants_for(id)
   if id == "processes" then pages.processes:refresh() end
-  if id == "disks" and S.chosen_drive then side.selected = "drive:" .. S.chosen_drive end
 
   header_for(id)
   relayout(why or ("page " .. id))
-
-  print(("sysmon: page %s shown: %s"):format(id, first_line(id)))
-  say_graph(id)
-
-  if id == "processes" then
-    local ex, ey = end_button:in_window()
-
-    print(("sysmon: end at %d,%d"):format(ex + end_button.w // 2, ey + end_button.h // 2))
-  end
+  say_page(id)
 end
 
---
--- **The header's line and the page at once** after End, and a sample now
--- after Refresh: never a wait for the next tick to say what a click did.
---
-function refresh(sample)
-  if sample then sampler:tick() end
-  header_for(showing)
+-- The Programs page with a program chosen.
+function show_program(id)
+  show("processes", "program " .. id)
+  pages.processes:select(id)
   win:paint()
 end
 
---
--- A part opened, from the sidebar or a tile: its page, the page standing
--- in for it, or the window that shows it until its page is here - and
--- then the sidebar's choice stays where it was, since this window did not
--- change page.
---
-function open_part(id, from)
-  id = tostring(id or "")
+side.on_select = function(_, id) show(id, "sidebar " .. id) end
 
-  -- A drive's row: the Disks page with that drive chosen.
-  local key = id:match("^drive:(.+)$")
+-- The words a second launch asks for, "disks /Home" among them.
+function win:on_open(words)
+  local id, drive = asked(words)
 
-  if key then
-    pages.disks:choose(key)
-    show("disks", from)
-    side.selected = id
-    win:paint()
-    return
-  end
+  if not pages[id] then return false end
 
-  if pages[id] then
-    show(id, from)
-    return
-  end
-
-  side.selected = showing
-  win:paint()
+  if drive then pages.disks:choose(drive) end
+  show(id, "asked for " .. id)
+  return true
 end
 
-side.on_select = function(_, id) open_part(id, "sidebar " .. id) end
-
-function set_bars(on)
-  pages.cpu.show_bars = on
-  if showing ~= "cpu" then show("cpu") end
-  relayout(on and "bars shown" or "bars hidden")
-end
-
-function set_per_core(on)
-  pages.cpu.per_core = on
-  if showing ~= "cpu" then show("cpu") end
-  relayout(on and "a graph a core" or "one graph")
-end
-
-function set_bits(on)
-  bits = on
-  print("sysmon: rates in " .. (on and "bits" or "bytes") .. " a second")
-  win:paint()
-end
-
---
--- A pace chosen: the window's clock set to it, and every history begun
--- again, since columns taken at one pace drawn beside columns at another
--- would be a time axis that lies. The words change at once; the first
--- column arrives a pace later, from a reading taken now.
---
-function set_pace(p)
-  pace = p
-  win.tick_every = pace_ticks(p)
-  win.last_tick = sys.ticks()
-  S.pace_ticks = win.tick_every
-  S:restart()
-  paced_at = win.last_tick
-  told_ticks = 0
-
-  print(("sysmon: %s, %s"):format(p.menu:lower(), p.heading:lower()))
-  win:paint()
-end
-
--- Copy and Select All, for the page shown (`selection`, above).
-win.on_edit = function(_, kind) return selection():edit(kind) end
-win.edit_can = function(_, kind) return selection():can_edit(kind) end
-
-win:add(side_ground)
-win:add(side)
-win:add(header)
-win:add(body)
-win:add(sampler)
-
-wants_for(showing)
-if showing == "processes" then pages.processes:refresh() end
-if showing == "disks" and S.chosen_drive then side.selected = "drive:" .. S.chosen_drive end
-
-print(("sysmon: page %s shown: %s"):format(showing, first_line(showing)))
-say_graph(showing)
-
--- After the sampler, which is what makes the kit read a clock at all.
-win.tick_every = pace_ticks(pace)
--- The grip: a size a person chose is kept and the page laid out at it. The
--- event that follows this window's own `resize` is its echo, and is not.
+-- A window made smaller than it can be read at is put back to that.
 function win:on_resize(w, h)
-  if echoes > 0 then
-    echoes = echoes - 1
-    return
+  if w < LEAST_W or h < LEAST_H then
+    self:resize(math.max(w, LEAST_W), math.max(h, LEAST_H))
   end
 
-  chosen_w, chosen_h = w, h - L.head
   relayout(("resized to %dx%d"):format(w, h))
 end
 
---
--- **The pointer over a graph** (S7): its column's time and numbers, from
--- what `ui.history` remembered of the last paint. The counter is turned
--- into a time of day from one reading of the board's clock beside it.
---
-local wmproto = use("/Kosmos/Libraries/wmproto.lua")
-local clock = use("/Kosmos/Libraries/clock.lua")
-local clock_dev = fs.read("/Devices/clock")
-local epoch0, ticks0 = type(clock_dev) == "table" and clock_dev.epoch or 0, sys.ticks()
+-- Copy and Select All, for the page shown.
+win.on_edit = function(_, kind) return selection():edit(kind) end
+win.edit_can = function(_, kind) return selection():can_edit(kind) end
 
-local function time_of(at, plus)
-  local t = clock.at(epoch0 + (at - ticks0) // counter_hz + (plus or 0))
+-- What a page draws and a click presses, by name, for automation.
+win:publish_controls(function()
+  local out = {}
 
-  return ("%02d:%02d:%02d"):format(t.hour, t.min, t.sec)
+  for i, r in ipairs(pages[showing].hits or {}) do
+    out[i] = { kind = "button", label = r.label, press = r.act }
+  end
+
+  return out
+end)
+
+--------------------------------------------------------------------------
+-- The pointer passing over: a graph's column says when it was and what it
+-- holds, and a row that can be clicked is lit.
+--------------------------------------------------------------------------
+
+local function ago(at)
+  return ("%d s ago"):format(math.max(0, (sys.ticks() - at + counter_hz // 2) // counter_hz))
 end
 
 wmproto.track(win.handle, true)
 
 win.on_hover = function(_, x, y)
-  local hit = ui.history.at(x, y)
-  local words = hit and ui.history.words(hit, time_of) or nil
+  local page = pages[showing]
+  local inside = x >= body.x and y >= body.y
+  local under = inside and page.hits and parts.hit_at(page, x - body.x, y - body.y + scroll)
+  local column = inside and ui.history.at(x, y)
+  local words = column and ui.history.words(column, ago) or nil
+  local hot = under and under.key or nil
 
-  -- Painted again only when the words change: within one column the
-  -- pointer moves nothing.
-  if (hover and hover.words) == words then return false end
+  -- Painted only when something changes.
+  if words == (hover and hover.words) and hot == page.hot then return false end
 
+  if words and TELL and words ~= (hover and hover.words) then print("sysmon: hover " .. words) end
+
+  page.hot = hot
   hover = words and { x = x, y = y, words = words } or nil
-  if words and TELL then print("sysmon: hover " .. words) end
   win:paint()
   return true
 end
 
+-- The body before the header: a line of text scrolled half out of the page
+-- is drawn whole, and the header covers it.
+win:add(side_ground)
+win:add(side)
+win:add(body)
+win:add(header)
+win:add(sampler)
+
+wants_for(showing)
+if showing == "processes" then pages.processes:refresh() end
+place()
+say_page(showing)
+
+win.tick_every = pace_ticks(pace)
 win:run()

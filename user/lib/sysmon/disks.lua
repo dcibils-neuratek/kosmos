@@ -41,13 +41,14 @@ local CARD_H   = 90
 local PIC      = 56
 local GRAPH_H  = 120
 local TOTALS_H = 58
+local NARROW   = 600                 -- the totals are two by two under this
 local ROWS     = 6
 local ROW_H    = 24
 local GROUND   = cpu_page.GRAPH_GROUND
 local FAINT    = 0xff8b949e
 
 -- The right side's width at the page's own width: `measure` works it out
--- from `self.w`, so a window grown by its grip grows the graphs (S6).
+-- from `self.w`.
 local function inner_at(w) return w - LIST_W - 2 * L.page_side end
 
 M.LIST_W, M.LIST_TOP, M.DEV_H = LIST_W, LIST_TOP, DEV_H
@@ -146,7 +147,7 @@ function M.new(spec)
     m.graph = y
     y = y + GRAPH_H + 14
     m.totals = y
-    y = y + TOTALS_H + L.between
+    y = y + TOTALS_H * (INNER < NARROW and 2 or 1) + L.between
     m.progs_heading = y
     y = y + L.group + 8
     m.progs = y
@@ -166,6 +167,17 @@ function M.new(spec)
     local m = self.m or self:measure()
 
     return LIST_W + L.page_side, m.graph, INNER, GRAPH_H
+  end
+
+  -- Where each drive's row is, in the page, for a suite to press.
+  function page:places()
+    local out = {}
+
+    for i, d in ipairs(S.drives) do
+      out[i] = { key = d.key, x = LIST_W // 2, y = LIST_TOP + (i - 1) * DEV_H + DEV_H // 2 }
+    end
+
+    return out
   end
 
   -- Whether a drive came or went since the page was measured.
@@ -253,14 +265,16 @@ function M.new(spec)
 
   local function draw_totals(g, x, y, s)
     local cells = totals_of(s)
-    local cw = INNER // #cells
+    local across = INNER < NARROW and 2 or 4
+    local cw = INNER // across
+    local h = TOTALS_H * #cells // across
 
-    g:fill_round(x, y, INNER, TOTALS_H, theme.raised, L.card_r)
-    g:frame_round(x, y, INNER, TOTALS_H, theme.line_soft, L.card_r)
+    g:fill_round(x, y, INNER, h, theme.raised, L.card_r)
+    g:frame_round(x, y, INNER, h, theme.line_soft, L.card_r)
 
     for i, cell in ipairs(cells) do
-      local cx = x + (i - 1) * cw + L.row_in
-      local cy = y + (TOTALS_H - gfx.height("label") - gfx.height("heading") - 2) // 2
+      local cx = x + (i - 1) % across * cw + L.row_in
+      local cy = y + (i - 1) // across * TOTALS_H + (TOTALS_H - gfx.height("label") - gfx.height("heading") - 2) // 2
 
       g:text(cx, cy, cell[1], theme.text_dim, theme.raised, "label")
       g:text(cx, cy + gfx.height("label") + 2, ui.fitted(cell[2], cw - 2 * L.row_in, "heading"),
@@ -268,12 +282,13 @@ function M.new(spec)
     end
   end
 
-  local COLS = { 0, 0.30, 0.45, 0.60 }
+  local COLS, NARROW_COLS = { 0, 0.30, 0.45, 0.60 }, { 0, 0.26, 0.54, 0.76 }
 
   local function draw_programs(g, x, y)
     local list = programs()
     local w = INNER
-    local function col(i) return x + 8 + math.floor((w - 16) * COLS[i]) end
+    local cols = w < NARROW and NARROW_COLS or COLS
+    local function col(i) return x + 8 + math.floor((w - 16) * cols[i]) end
     local hy = y + (ROW_H - gfx.height("label")) // 2
 
     g:text(col(1), hy, "Program", theme.text_dim, theme.window, "label")
@@ -287,7 +302,7 @@ function M.new(spec)
       local ty = y + r * ROW_H + (ROW_H - gfx.height()) // 2
       local rin, rout = rate(p.rin), rate(p.rout)
 
-      g:text(col(1), ty, ui.fitted(p.program, col(2) - col(1) + 40, "ui"),
+      g:text(col(1), ty, ui.fitted(p.program, w < NARROW and col(2) - col(1) - 8 or col(2) - col(1) + 40, "ui"),
              p.alive and theme.text or theme.text_dim, theme.window, "ui")
       g:text(col(3) - 12 - gfx.measure(rin), ty, rin, theme.io_in, theme.window, "ui")
       g:text(col(4) - 12 - gfx.measure(rout), ty, rout, theme.io_out, theme.window, "ui")
@@ -316,7 +331,7 @@ function M.new(spec)
   function page:draw(g)
     local m = self.m or self:measure()
 
-    draw_list(g, self.h)
+    draw_list(g, math.max(self.h, self.room or 0))
 
     local d = chosen()
 

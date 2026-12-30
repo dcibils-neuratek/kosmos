@@ -1,68 +1,30 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- System Monitor's CPU page: Monitor's window, moved in whole, with each
--- core's temperature beside its speed (`docs/sysmonitor.md` S3; inventory
--- rows 1-18).
+-- System Monitor's Processor page: how busy it is over the last minute,
+-- each core's minute as a histogram, the programs using it most, and two
+-- rows that open: what ran on each core, and what the processor is.
 --
 --   local page = use("/Kosmos/Libraries/sysmon/cpu.lua").new{
---     S = S, w = 680, pace = function() return pace end }
---   page:measure()            -- page.h, after a change to what is shown
---   page:draw(g)              -- in the page's own coordinates
+--     S = S, w = 800, pace = function() return pace end, open = settings,
+--     changed = function() end, show_program = function(id) end }
+--   page:measure()       -- page.h
+--   page:draw(g)
 --
--- **As `docs/monitor.html` draws it**, agreed 11 October 2026. Diego: "cpu
--- monitor app needs a refresh", "Put the cpu name and model in the app not
--- in the title as it can't be shown entirely", "each core bar is
--- unnecessary", "Just leave the graphs with its history, cpu speed, kernel
--- and user colors and core number", "Show the cpu name and model in a nice
--- way", "Bars are a 'show cores bars' option". So:
+-- `open` keeps what is open: `cores`, `who` and `about`. Nothing here asks
+-- a server anything: the page draws what the window's sample last heard.
 --
---   - **the processor in a card of its own**, its model large, how many
---     processors and the clock it is rated at under it, its features under
---     those, and on the right how fast the machine is running now;
---   - **a graph a core**, its number, its speed, its temperature and its
---     share above it, the last minute in it - the kernel's time in red
---     under the thread's own in green, as 24 September asked: "historical
---     graph data ... and the kernel and user space times is great in red and
---     green";
---   - **each core's bar**, what Monitor was before, behind "Show each core's
---     bar" in the dots' menu, off every time the window opens.
---
--- **How many there are decides the shape** - "what if the processor has 16
--- cores?" - and the page is never taller than the screen: four across at
--- 84 tall up to eight, at 60 from nine to sixteen, eight across in a window
--- twice as wide to thirty-two, and past that one graph for the machine.
---
--- **Each core's temperature, where a reading exists** (S3): Nebula reads
--- `IA32_THERM_STATUS` on each core's tick, and `sys.cpuload()[c].temp_c`
--- carries it. QEMU's processor gives none, so there a graph says its speed
--- and share as before and nothing that looks like a reading.
---
--- **And under the cores' graphs, since S6**: the package's temperature
--- against TjMax and its power against PL1 and PL2 over the history window
--- - limits Nebula has read since the heat arrived and nothing had drawn -
--- with "held" marked where it was held (`M.package_graphs`, which the Heat
--- and power page draws too); and **who ran**, the Scheduler's lanes,
--- read-only, by the kit's `ui.lanes`, with switches a second, the keys'
--- longest wait and which application has game mode. "Change in Scheduler"
--- opens the Scheduler, which stays the place to change them (rows 96-99).
---
--- **Nothing here asks anything.** The page reads what the window's sample
--- (`sysmon/sample.lua`) last heard: the processor's meter, the heat's, the
--- histories. A repaint is drawing and nothing else.
+-- The package's two graphs are drawn by the Heat and power page.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local pulse = use("/Kosmos/Libraries/pulse.lua")
+local parts = use("/Kosmos/Libraries/sysmon/parts.lua")
 local theme = ui.theme
 local L = ui.layout
 
 local M = {}
 
--- Fixed colours, as the drawing has them: red and green are a sign here,
--- the same in every look, and a graph's ground is dark in all of them
--- because that is what makes a column of colour readable at a glance.
-M.USER_BAR     = 0xff2fa84f
-M.KERNEL_BAR   = 0xffe5484d
+-- The colours of the pages that keep their own graphs, the same in every
+-- look, on a dark ground.
 M.USER_COL     = 0xff34c759
-M.KERNEL_COL   = 0xffff453a
 M.GRAPH_GROUND = 0xff16181d
 M.HEAT_COL     = 0xffff8a5c         -- a temperature, the drawing's `--heat`
 M.WATT_COL     = 0xffffc04d         -- a power, its `--watt`
@@ -72,14 +34,16 @@ M.HELD_COL     = 0xffe3a04f         -- where it was held
 -- place and never as a nought (`sysmonitor.md`, *Sensors*).
 M.UNMEASURED = "not measured on this machine"
 
+-- What a feature is for, where its own name says nothing to most people.
+local PLAIN = { ["VT-x on"] = "Virtual machines", ["VT-x"] = "Virtual machines",
+                ["VT-x off"] = "Virtual machines (turned off)", EL2 = "Virtual machines",
+                ["AES-NI"] = "AES", RDRAND = "random numbers" }
+
 --
--- **The processor, said once and whole**: its maker, model and rated clock
--- (`pulse.processor`), its features (`pulse.processor_features`, read once
--- - a processor's features do not change - its virtualization green when
--- it is on), and what goes on its chip's lid: "Core i7-6700" is "i7-6700"
--- there, "Cortex-A76" is "A76". A maker with no name here - QEMU's
--- processor says only its model - is the model's first word on the lid,
--- and nothing under it. The Overview's tile draws the same chip.
+-- The processor's maker, model, rated clock and features, read once.
+-- `full` is the maker's word and the model together. `lid` and `part` are
+-- what its chip says: "Core i7-6700" is "i7-6700" there, and a processor
+-- with no maker has its model's first word on the lid.
 --
 function M.processor(cores)
   local maker, model, rated = pulse.processor()
@@ -91,15 +55,18 @@ function M.processor(cores)
   local features, words = {}, {}
 
   for _, f in ipairs(pulse.processor_features()) do
-    features[#features + 1] = { f[1], f[2] and theme.good or nil }
+    features[#features + 1] = PLAIN[f[1]] or f[1]
     words[#words + 1] = f[1]
   end
 
   local lid = (maker or "") ~= "" and maker or ((model or ""):match("^(%S+)") or "")
   local part = (maker or "") ~= "" and ((model or ""):match("(%S+)$") or ""):gsub("^Cortex%-", "") or ""
 
-  return { maker = maker, model = model, rated = rated, facts = facts, cores_words = cores_words,
-           features = features, feature_words = table.concat(words, " \u{b7} "),
+  local full = (("%s %s"):format((maker or ""):match("^%S+") or "", model or "")):match("^%s*(.-)%s*$")
+
+  return { maker = maker, model = model, full = full ~= "" and full or "Not known", rated = rated,
+           facts = facts, feature_words = table.concat(words, " \u{b7} "),
+           can_do = #features > 0 and table.concat(features, ", ") or "Not known",
            lid = lid, part = part }
 end
 
@@ -231,381 +198,301 @@ function M.package_graphs(g, x, y, w, h, S)
     colours = { M.HELD_COL }, names = { "held" } })
 end
 
+-- 2104 as "2,104".
+local function thousands(n)
+  local s, more = ("%d"):format(n), 1
+
+  while more > 0 do s, more = s:gsub("^(%d+)(%d%d%d)", "%1,%2") end
+
+  return s
+end
+
 function M.new(spec)
   local S = spec.S
   local CORES = S.cores
-  local W = spec.w
   local pace = spec.pace
   local P = spec.processor or M.processor(CORES)
-
-  local WIDE     = CORES > 16 and CORES <= 32
-  local MACHINE  = CORES > 32           -- one graph for all, a graph a core on asking
-  local ACROSS   = WIDE and 8 or 4
-  local GRAPH_H  = (CORES <= 8) and 84 or 60
-  local GRAPH_TOP = 22                  -- a graph's line of words above it
-  local GAP_X, GAP_Y = 12, 12
-  local DIE      = 64                   -- the chip with its maker's mark (13 October, "B for the chip")
-  -- The model and the figure beside it in the type scale's `display`, the
-  -- drawing's 21 (`docs/sysmonitor.html`, `hig.md` 11a).
-  local CHIP_FACE = ui.type("display")
-  -- Its model, its facts and its features' line, and 13 above and below,
-  -- and at least the chip and 13 above and below it.
-  local CHIP_H   = math.max(26 + gfx.height(CHIP_FACE) + gfx.height("ui")
-                   * (#P.features > 0 and 2 or 1), DIE + 27)
-  local BAR_ROW  = 40                   -- a row of the bars, when they are shown
-  local BAR_SPLIT = CORES > 8           -- the bars in two columns
-  local PACKAGE_H = 72                  -- each of the package's two graphs
-  local LANE_H   = CORES > 16 and 6 or 12   -- who ran: a lane a core, as the drawing has them
-  local LANE_GAP = CORES > 16 and 2 or 3
-  local INKS     = ui.lanes.inks((sys.scheduler() or {}).band_names)
-  local MINI_H   = 8 + gfx.height("title") + gfx.height("label") + 8
+  local open = spec.open
+  local INKS = ui.lanes.inks((sys.scheduler() or {}).band_names)
+  local LANES = { inks = INKS, lane_h = 10, gap = 4, label_w = 34, face = ui.type("small") }
   local SCHEDULER = "/Kosmos/Apps/scheduler.lua"
 
-  local page = { name = "cpu", title = "CPU", w = W, show_bars = false, per_core = not MACHINE,
-                 machine = MACHINE, processor = P, chip_size = DIE }
+  local page = { name = "cpu", title = "Processor", sub = P.full, w = spec.w, hits = {} }
 
-  local function graphs_shown()
-    return page.per_core and CORES or 1
+  -- Many cores, closed, are eight across with twenty bars each.
+  local function cells()
+    local many = CORES > 8 and not open.cores
+    local measured = open.cores and (S.cpu.speeds or S:hottest()) and true or false
+
+    return { of = many and 8 or 4, bars = many and 20 or 30, tall = open.cores and 64 or 38,
+             columns = S.columns, most = 100, notes = measured }
   end
 
-  -- Where everything goes, from one function: the bars shown or not change
-  -- only what this says.
-  function page:measure()
-    local inner = self.w - 2 * L.page_side
-    local m = { inner = inner }
-    local y = L.page_top
-
-    m.chip = y
-    y = y + CHIP_H + L.between
-
-    if self.show_bars then
-      local rows = BAR_SPLIT and (CORES + 1) // 2 or CORES
-
-      m.bars, m.bar_rows = y, rows
-      y = y + rows * BAR_ROW + (rows - 1) + 2 + L.between
-    end
-
-    m.heading = y
-    y = y + L.group + 8
-
-    local n = graphs_shown()
-    local across = (n == 1) and 1 or ACROSS
-    local down = (n + across - 1) // across
-
-    m.graphs, m.across, m.down = y, across, down
-    m.graph_w = (inner - (across - 1) * GAP_X) // across
-    m.graph_h = (n == 1) and 120 or GRAPH_H
-    y = y + down * (GRAPH_TOP + m.graph_h) + (down - 1) * GAP_Y
-
-    -- The package's two graphs under the cores' (S6).
-    y = y + L.between
-    m.package = y
-    y = y + M.PACKAGE_TOP + PACKAGE_H + 3 + M.HELD_H
-
-    -- Who ran: the lanes at the left, the three numbers stacked at the
-    -- right, as the drawing has them.
-    y = y + L.between
-    m.who = y
-    y = y + L.group + 8
-    m.lanes = y
-    m.lanes_w = (inner - GAP_X) * 8 // 13
-    m.mini_x = L.page_side + m.lanes_w + GAP_X
-    m.mini_w = inner - m.lanes_w - GAP_X
-    y = y + math.max(ui.lanes.height(CORES, { lane_h = LANE_H, gap = LANE_GAP,
-                                                w = m.lanes_w, inks = INKS }), 3 * MINI_H + 2 * 6)
-
-    m.h = y + L.page_foot
-    self.m, self.h = m, m.h
-    return m
-  end
-
-  local function die(g, x, y)
-    ui.processor_chip(g, x, y, DIE, P.lid, P.part)
-  end
-
-  -- The heat and power line, where the processor says: "62 °C · 28 W",
-  -- and why it is held when it is.
-  local function heat_words()
-    local heat = S.hot.heat
-
-    if not heat then return nil end
-
-    local parts = { heat.temp_c and ("%d °C"):format(heat.temp_c) or nil }
-
-    if heat.watts then parts[#parts + 1] = ("%.0f W"):format(heat.watts) end
-    if heat.held then parts[#parts + 1] = heat.held == "hot" and "held: too hot" or "held: power limit" end
-
-    return #parts > 0 and table.concat(parts, " \u{b7} ") or nil
-  end
-
-  local function draw_chip(g, x, y, w)
-    local ghz = S:speed()
-    local big = ghz and ("%.2f GHz"):format(ghz) or P.rated or ""
-    local note = heat_words() or (ghz and "speed" or (P.rated and "rated" or ""))
-
-    -- The kit's card (`ui.meter_card`), with the die as its picture. The
-    -- maker is on the chip, so not beside the model as well.
-    ui.meter_card(g, x, y, w, CHIP_H, {
-      picture = die, size = DIE, model_face = CHIP_FACE, inline = true, line = P.features,
-      maker = nil, model = P.model, facts = P.facts,
-      now = big ~= "" and { { big, theme.text, CHIP_FACE }, { note, theme.text_dim, "ui" } } or nil,
-    })
-  end
-
-  -- A core's speed and temperature, in words, or nil for each it has not.
-  local function speed_of(c)
-    local speeds = S.cpu.speeds
-
-    return speeds and speeds[c] or nil
-  end
-
-  local function draw_bars(g, x, y, w)
-    local m = page.m
-    local rows = m.bar_rows
-    local h = rows * BAR_ROW + (rows - 1) + 2
-    local cpu = S.cpu
-
-    g:fill_round(x, y, w, h, theme.raised, L.card_r)
-    g:frame_round(x, y, w, h, theme.line_soft, L.card_r)
-
-    local cols = BAR_SPLIT and 2 or 1
-    local cw = w // cols
-    local lh, nh = gfx.height("label"), gfx.height()
-    local name_w = gfx.measure("100% user \u{b7} 100% kernel") + L.row_in
-    local ghz_w = gfx.measure("0.00 GHz") + 8
-    local pct_w = gfx.measure("100%")
-
-    for c = 1, CORES do
-      local col = (c - 1) // rows
-      local r = (c - 1) % rows
-      local rx = x + col * cw
-      local ry = y + 1 + r * (BAR_ROW + 1)
-      local u, k = cpu.user[c], cpu.kernel[c]
-
-      if r > 0 then g:fill(rx + 1, ry - 1, cw - 2, 1, theme.line_soft) end
-      if col > 0 and r == 0 then g:fill(rx, y + 1, 1, h - 2, theme.line_soft) end
-
-      local top = ry + (BAR_ROW - (lh + nh)) // 2
-
-      g:text(rx + L.row_in, top, "Core " .. c, theme.text, theme.raised, "label")
-      g:text(rx + L.row_in, top + lh, ("%d%% user \u{b7} %d%% kernel"):format(u, k),
-             theme.text_dim, theme.raised, "ui")
-
-      -- The bar: the kernel's part first, from the left, and the thread's
-      -- own after it - `docs/apps.html`'s `.bar i.k` and `.bar i.u`.
-      local bx = rx + L.row_in + name_w
-      local bw = cw - (bx - rx) - ghz_w - pct_w - 3 * L.row_in
-      local by = ry + (BAR_ROW - 6) // 2
-      local kw = (bw * k) // 100
-      local uw = (bw * u) // 100
-
-      g:fill_round(bx, by, bw, 6, theme.track, 3)
-      if kw + uw > 0 then g:fill_round(bx, by, math.max(kw + uw, 6), 6, M.USER_BAR, 3) end
-      if kw > 0 then g:fill_round(bx, by, math.max(kw, 6), 6, M.KERNEL_BAR, 3) end
-
-      local mhz = speed_of(c)
-      local ghz = mhz and ("%.2f GHz"):format(mhz / 1000) or nil
-      local pct = ("%d%%"):format(u + k)
-      local ty = ry + (BAR_ROW - nh) // 2
-
-      if ghz then
-        g:text(rx + cw - L.row_in - pct_w - L.row_in - gfx.measure(ghz), ty, ghz,
-               theme.text_dim, theme.raised, "ui")
-      end
-
-      g:text(rx + cw - L.row_in - gfx.measure(pct), ty, pct, theme.text, theme.raised, "ui")
-    end
-  end
-
-  --
-  -- `words` is a list, longest first: the first that fits beside the name is
-  -- drawn, and the name always wins. On the M700, four graphs across, "3.41
-  -- GHz · 100%" ran over "Core 1" - measured in the default face, drawn in
-  -- the interface's - which QEMU's processor, saying no speed, never showed.
-  --
-  local function draw_graph(g, px, py, pw, ph, name, words, h)
-    g:text(px + 2, py + (GRAPH_TOP - 4 - gfx.height("label")) // 2, name,
-           theme.text, theme.window, "label")
-
-    local room = pw - 4 - gfx.measure(name, "label") - 10
-
-    for _, w in ipairs(words or {}) do
-      local ww = gfx.measure(w, "ui")
-
-      if ww <= room then
-        g:text(px + pw - 2 - ww, py + (GRAPH_TOP - 4 - gfx.height("ui")) // 2,
-               w, theme.text_dim, theme.window, "ui")
-        break
-      end
-    end
-
-    -- The kit's graph of a minute (`ui.history`): kernel time at the floor,
-    -- user time on top of it.
-    ui.history.draw(g, px, py + GRAPH_TOP, pw, ph, h, {
-      mode = "stacked", columns = S.columns, ground = M.GRAPH_GROUND, span = S.span,
-      colours = { M.KERNEL_COL, M.USER_COL }, names = { "kernel", "user" },
-    })
-  end
-
-  --
-  -- A core's words above its graph, longest first: its speed, its
-  -- temperature and its share; then each shortened; then its share alone.
-  --
-  function page:core_words(c)
-    local mhz, temp = speed_of(c), S.temps[c]
-    local pct = ("%d%%"):format(S.cpu.user[c] + S.cpu.kernel[c])
-    local hot = temp and ("%d °C"):format(temp) or nil
+  local function using()
     local out = {}
 
-    local function add(...)
-      local parts = {}
+    for i = 1, math.min(3, #S.busiest) do out[i] = S.busiest[i] end
 
-      for i = 1, select("#", ...) do
-        local p = select(i, ...)
-
-        if p then parts[#parts + 1] = p end
-      end
-
-      out[#out + 1] = table.concat(parts, " \u{b7} ")
-    end
-
-    if mhz then add(("%.2f GHz"):format(mhz / 1000), hot, pct) end
-    if mhz then add(("%.1f GHz"):format(mhz / 1000), hot, pct) end
-    if hot then add(hot, pct) end
-    if mhz then add(("%.1f GHz"):format(mhz / 1000)) end
-
-    out[#out + 1] = pct
     return out
   end
 
-  -- "8 cores · 23% busy": the heading over the graphs (row 16).
-  function page:heading()
-    return ("%d %s \u{b7} %d%% busy"):format(CORES, CORES == 1 and "core" or "cores",
-                                             S:busy())
+  local function who_height(w)
+    LANES.w = w - 30
+    return 4 + ui.lanes.height(CORES, LANES) + 12 + parts.FACT + 14
   end
 
-  -- Where the graph of every core is, in the page's coordinates, for a
-  -- suite to point at (S7's hover); the first core's when there is a graph
-  -- a core.
+  -- What it can do has a line of its own where two columns are too few.
+  local function long_list(w)
+    local _, cw = ui.grid_column(w, 1, 2)
+
+    return gfx.measure(P.can_do, ui.type("body")) > cw
+  end
+
+  local function limit() return S.hot.heat and S.hot.heat.limit_c end
+
+  local function about_height(w)
+    local rows = limit() and long_list(w) and 3 or 2
+
+    return 4 + rows * (parts.FACT + parts.FACT_GAP) - parts.FACT_GAP + 14
+  end
+
+  -- Where each part begins, from the top down.
+  function page:measure()
+    local m = {}
+    local y = L.page_top
+
+    m.x, m.w = parts.column(self.w)
+    m.top = y
+    y = y + parts.top_height()
+
+    if CORES > 1 then
+      y = y + parts.HEAD_GAP
+      m.heading = y
+      y = y + parts.HEAD
+      m.cores, m.cells = y, cells()
+      m.cells_h = ui.levels.height(CORES, m.cells)
+      m.cores_h = 1 + 11 + m.cells_h + 12 - 6 + parts.WHEN + 11 + 1
+      y = y + m.cores_h
+    end
+
+    y = y + parts.HEAD_GAP
+    m.using = y
+    y = y + parts.HEAD
+    m.programs, m.programs_n = y, #using()
+    y = y + parts.programs_height(m.programs_n) + parts.HEAD_GAP
+
+    m.folds = y
+    m.who_h = open.who and who_height(m.w) or 0
+    m.about_h = open.about and about_height(m.w) or 0
+    m.folds_h = 2 + 2 * 40 + m.who_h + m.about_h
+
+    self.h = y + m.folds_h + L.page_foot
+    self.m = m
+    return m
+  end
+
+  -- A program more or fewer moves what is under the list.
+  function page:stale()
+    local m = self.m
+
+    return m.programs_n ~= #using() or (m.cells and m.cells.notes ~= cells().notes) or false
+  end
+
+  local function opens(name)
+    return function()
+      open:set(name, not open[name])
+      spec.changed(name)
+    end
+  end
+
+  -- Where the graph of every core is, for a suite to point at.
   function page:graph_box()
-    local m = self.m or self:measure()
+    local m = self.m
 
-    return L.page_side, m.graphs + GRAPH_TOP, self.per_core and m.graph_w or m.inner, m.graph_h
+    return m.x + 15, m.top + parts.TOP_GRAPH_Y, m.w - 30, parts.TOP_GRAPH_H
   end
 
-  function page:draw(g)
-    local m = self.m or self:measure()
-    local x = L.page_side
+  local function busy_words(v)
+    return ("%d%% busy"):format(math.floor((v[1] or 0) + (v[2] or 0) + 0.5))
+  end
 
-    draw_chip(g, x, m.chip, m.inner)
+  local function core_words(v)
+    return ("%s, %d%% of it Kosmos itself"):format(busy_words(v), math.floor((v[1] or 0) + 0.5))
+  end
 
-    if self.show_bars then draw_bars(g, x, m.bars, m.inner) end
+  local function figures()
+    local heat, ghz = S.hot.heat or {}, S:speed()
+    local out = { { ("%d%%"):format(S:busy()), "Busy" } }
 
-    local right = self:heading()
-    local p = pace()
+    if ghz then out[#out + 1] = { ("%.2f GHz"):format(ghz), "Speed" } end
+    if heat.temp_c then out[#out + 1] = { ("%d \u{b0}C"):format(heat.temp_c), "Temperature" } end
+    if heat.watts then out[#out + 1] = { ("%.0f W"):format(heat.watts), "Power" } end
 
-    g:text(x + 3, m.heading + (L.group - gfx.height("heading")) // 2, p.heading,
-           theme.text, theme.window, "heading")
-    g:text(x + m.inner - gfx.measure(right), m.heading + (L.group - gfx.height()) // 2, right,
-           theme.text_dim, theme.window, "ui")
+    return out
+  end
 
-    if self.per_core then
-      for c = 1, CORES do
-        local col = (c - 1) % m.across
-        local row = (c - 1) // m.across
-        local px = x + col * (m.graph_w + GAP_X)
-        local py = m.graphs + row * (GRAPH_TOP + m.graph_h + GAP_Y)
+  -- A core's speed and temperature, whichever it has.
+  local function core_note(c)
+    local mhz, temp = S.cpu.speeds and S.cpu.speeds[c], S.temps[c]
+    local speed = mhz and ("%.2f GHz"):format(mhz / 1000)
+    local hot = temp and ("%d \u{b0}C"):format(temp)
 
-        draw_graph(g, px, py, m.graph_w, m.graph_h, "Core " .. c, self:core_words(c), S.core[c])
-      end
-    else
-      local ghz = S:speed()
+    return speed and hot and speed .. " \u{b7} " .. hot or speed or hot
+  end
 
-      draw_graph(g, x, m.graphs, m.inner, m.graph_h, "All cores",
-                 { (ghz and ("%.2f GHz \u{b7} "):format(ghz) or "") .. S:busy() .. "%",
-                   S:busy() .. "%" }, S.all)
+  local function draw_cores(g, m)
+    local words = open.cores and "Hide speed and heat" or "Show speed and heat"
+    local list = {}
+
+    parts.heading(g, m.x, m.heading, m.w, "Cores", words, 26)
+    ui.arrow(g, m.x + m.w - 14 - 15, m.heading + 4, open.cores and "up" or "down")
+    parts.hit(page, m.x, m.heading, m.w, parts.HEAD, "cores", words, opens("cores"))
+
+    for c = 1, CORES do
+      list[c] = { name = m.cells.of == 8 and tostring(c) or "Core " .. c,
+                  value = ("%d%%"):format(S.cpu.user[c] + S.cpu.kernel[c]),
+                  history = S.core[c], tell = core_words, note = m.cells.notes and core_note(c) or nil }
     end
 
-    M.package_graphs(g, x, m.package, m.inner, PACKAGE_H, S)
-    self:draw_who(g, x, m)
+    ui.card_ground(g, m.x, m.cores, m.w, m.cores_h)
+    ui.levels.draw(g, m.x, m.cores + 12, m.w, list, m.cells)
+    parts.when(g, m.x + 15, m.cores + 12 + m.cells_h + 6, m.w - 30, pace())
   end
 
-  --
-  -- **Activity by core**, read-only: the kit's lanes with their legend, and
-  -- context switches, input latency and game mode as the Scheduler's tiles
-  -- say them. "Change in Scheduler ›" at the heading's right opens it.
-  --
-  local LINK = "Change in Scheduler \u{203a}"
-
-  function page:who_words()
+  -- The scheduler's numbers, in words; "-" while one is not known.
+  local function who_facts()
     local who, game = S.who_ran, S.game
-    local game_words = not game and "asked while this page shows"
-                       or game.pid and ("on for %s"):format(tostring(game.title or game.pid)) or "off"
 
-    return {
-      switches = who.switches and tostring(who.switches) or "not counted yet",
-      keys = who.keys_ms and ("%.2f ms"):format(who.keys_ms) or "not counted yet",
-      game = game_words,
-    }
+    return who.switches and thousands(who.switches) .. " a second" or "-",
+           who.keys_ms and ("%.2f ms"):format(who.keys_ms) or "-",
+           not game and "-" or game.pid and "On for " .. tostring(game.title or game.pid) or "Off"
   end
 
-  function page:draw_who(g, x, m)
-    local hy = m.who + (L.group - gfx.height("heading")) // 2
-    local ny = m.who + (L.group - gfx.height()) // 2
-    local lw = gfx.measure(LINK)
-    local lx = x + m.inner - lw
+  local function draw_who(g, m, y)
+    local x, w = m.x, m.w
+    local switches, keys, game = who_facts()
 
-    g:text(x + 3, hy, "Activity by core", theme.text, theme.window, "heading")
-    g:text(lx, ny, LINK, theme.accent, theme.window, "ui")
-    m.link = { x = lx, y = m.who, w = lw, h = L.group }
+    LANES.cores, LANES.w, LANES.ground, LANES.background = CORES, w - 30, theme.track, theme.raised
+    ui.lanes.draw(g, x + 15, y + 4, w - 30, S.who_ran.lanes, LANES)
+    y = y + 4 + ui.lanes.height(CORES, LANES) + 12
 
-    ui.lanes.draw(g, x, m.lanes, m.lanes_w, S.who_ran.lanes, {
-      cores = CORES, inks = INKS, lane_h = LANE_H, gap = LANE_GAP, background = theme.window })
+    parts.fact(g, x, y, w, 1, 1, "Changes of program", switches)
+    parts.fact(g, x, y, w, 2, 2, "Longest wait for a key", keys)
+    parts.fact(g, x, y, w, 3, 3, "Game mode", game)
+    parts.fact(g, x, y, w, 4, 4, "Priorities", "Open Scheduler\u{2026}", theme.accent)
 
-    -- On screen, a value not heard yet is a dash, and game mode is On/Off.
-    local words = self:who_words()
-    local game = S.game
-    local function shown(v) return (v == "not counted yet") and "-" or v end
+    local cx, cw = ui.grid_column(w, 4)
 
-    words = { switches = shown(words.switches), keys = shown(words.keys),
-              game = not game and "-" or game.pid and ("On, %s"):format(tostring(game.title or game.pid)) or "Off" }
-
-    local my = m.lanes
-
-    for _, t in ipairs({ { words.switches, "Context switches/s" }, { words.keys, "Input latency (max)" },
-                         { words.game, "Game mode" } }) do
-      g:fill_round(m.mini_x, my, m.mini_w, MINI_H, theme.raised, theme.radius.card)
-      g:frame_round(m.mini_x, my, m.mini_w, MINI_H, theme.line_soft, theme.radius.card)
-      g:text(m.mini_x + 10, my + 8, ui.fitted(t[1], m.mini_w - 20, "title"), theme.text, theme.raised, "title")
-      g:text(m.mini_x + 10, my + 8 + gfx.height("title"), ui.fitted(t[2], m.mini_w - 20, "label"),
-             theme.text_dim, theme.raised, "label")
-      my = my + MINI_H + 6
-    end
-  end
-
-  -- A click on "Change in Scheduler ›": the Scheduler opened, on the
-  -- release over the link it was pressed on.
-  function page:mouse(action, px, py)
-    return ui.click(self, action, px, py, function(cx, cy)
-      local r = self.m and self.m.link
-
-      if r and cx >= r.x and cx < r.x + r.w and cy >= r.y and cy < r.y + r.h then
-        return "scheduler", function()
-          fs.send("/Running/wm", { type = "launch", program = SCHEDULER })
-          print("sysmon: cpu opens the Scheduler")
-        end
-      end
-
-      return nil
+    parts.hit(page, x + cx, y, cw, parts.FACT, "scheduler", "Open Scheduler\u{2026}", function()
+      fs.send("/Running/wm", { type = "launch", program = SCHEDULER, wait = false })
+      print("sysmon: cpu opens the Scheduler")
     end)
   end
 
+  -- How long it was held for heat or power in the minute shown.
+  local function slowed_down()
+    local n = M.held_columns(S)
+
+    if n == 0 then return "Not in the last " .. pace().span end
+
+    return ("%d s of the last %s"):format(math.max(1, n * pace().half // 2), pace().span)
+  end
+
+  local function draw_about(g, m, y)
+    local x, w = m.x, m.w
+    local long = long_list(w)
+
+    y = y + 4
+    parts.fact(g, x, y, w, 1, 2, "Model", P.full)
+    parts.fact(g, x, y, w, 3, 3, "Cores shown", tostring(CORES))
+    parts.fact(g, x, y, w, 4, 4, "Rated speed", P.rated or "Not known")
+    y = y + parts.FACT + parts.FACT_GAP
+    parts.fact(g, x, y, w, 1, long and 4 or 2, "Can do", P.can_do)
+
+    if limit() then
+      local col = long and 1 or 3
+
+      if long then y = y + parts.FACT + parts.FACT_GAP end
+      parts.fact(g, x, y, w, col, col, "Slows down at", ("%d \u{b0}C"):format(limit()))
+      parts.fact(g, x, y, w, col + 1, col + 1, "Slowed down", slowed_down())
+    end
+  end
+
+  local function draw_fold(g, m, y, name, words, first, last)
+    ui.fold(g, m.x, y, m.w, { name = words, open = open[name], hot = page.hot == name,
+                              first = first, last = last and not open[name] })
+    parts.hit(page, m.x, y, m.w, 40, name, words, opens(name))
+    return y + 40
+  end
+
+  function page:draw(g)
+    local m = self.m
+
+    self.hits = {}
+
+    parts.top(g, m.x, m.top, m.w, figures(), "100%", pace(), function(x, y, w, h)
+      ui.history.draw(g, x, y, w, h, S.all, { mode = "area", columns = S.columns, tell = busy_words })
+    end)
+
+    if m.cores then draw_cores(g, m) end
+
+    parts.heading(g, m.x, m.using, m.w, "Using it most")
+    parts.programs(g, self, m.x, m.programs, m.w, using(), "processor", spec.show_program)
+
+    ui.card_ground(g, m.x, m.folds, m.w, m.folds_h)
+
+    local y = draw_fold(g, m, m.folds + 1, "who", "What ran on each core", true, false)
+
+    if open.who then draw_who(g, m, y) end
+    y = draw_fold(g, m, y + m.who_h, "about", "About this processor", false, true)
+    if open.about then draw_about(g, m, y) end
+  end
+
+  function page:mouse(action, x, y) return parts.mouse(self, action, x, y) end
+
+  -- "8 cores \u{b7} 23% busy", for a suite.
+  function page:heading()
+    return ("%d %s \u{b7} %d%% busy"):format(CORES, CORES == 1 and "core" or "cores", S:busy())
+  end
+
   --
-  -- **What this page shows, a row of `docs/sysmonitor.md`'s inventory
-  -- each**: its number, its words and its value now, which `--tell` prints
-  -- and `tools/run_sysmon.py` holds to the document - a row missing here is
-  -- a metric lost (*Every metric today*, rows 1-18).
+  -- The first core's samples and its histogram's bars, for a suite to hold
+  -- one to the other: how many samples to a bar, how many were ever taken,
+  -- the samples kept and the bars drawn.
   --
+  function page:bars_line()
+    local per = S.columns // cells().bars
+    local bars, written = ui.history.bars(S.core[1], S.columns, per)
+    local samples = {}
+
+    for i, s in ipairs(S.core[1]) do samples[i] = ("%d"):format((s[1] or 0) + (s[2] or 0)) end
+    for i, b in ipairs(bars) do bars[i] = ("%d"):format(math.floor(b + 0.5)) end
+
+    return ("%d to a bar of %d; samples %s; bars %s"):format(per, written or 0,
+           table.concat(samples, " "), table.concat(bars, " "))
+  end
+
+  -- The words in the cores' cells that did not fit their column, for a suite.
+  function page:cut_words()
+    local spec_ = cells()
+    local _, cw = ui.grid_column(self.m.w, 1, 1, spec_.of)
+    local face = ui.type(spec_.of == 8 and "small" or "body")
+    local out = {}
+
+    for c = 1, CORES do
+      local name = spec_.of == 8 and tostring(c) or "Core " .. c
+      local note = spec_.notes and core_note(c) or ""
+
+      if gfx.measure(name, face) + 6 + gfx.measure("100%", face) > cw
+         or gfx.measure(note, ui.type("small")) > cw then
+        out[#out + 1] = name
+      end
+    end
+
+    return #out > 0 and table.concat(out, ", ") or "none"
+  end
+
+  -- How many cores have been read, and how many ticks of the first.
   local function lanes_read()
     local n = 0
 
@@ -613,37 +500,35 @@ function M.new(spec)
       if S.who_ran.lanes[c] then n = n + 1 end
     end
 
-    return n
+    return n, S.who_ran.lanes[1] and #S.who_ran.lanes[1].bands or 0
   end
 
-  local function lane_ticks()
-    local lane = S.who_ran.lanes[1]
-
-    return lane and #lane.bands or 0
-  end
-
+  -- What this page shows, a row of the inventory each (`sysmonitor.md`),
+  -- whether or not it is open.
   function page:rows()
     local cpu, heat = S.cpu, S.hot.heat
     local busy, split, speeds = {}, {}, {}
 
     for c = 1, CORES do
+      local mhz = cpu.speeds and cpu.speeds[c]
+
       busy[#busy + 1] = ("%d:%d%%"):format(c, cpu.user[c] + cpu.kernel[c])
       split[#split + 1] = ("%d:%d/%d"):format(c, cpu.user[c], cpu.kernel[c])
-      speeds[#speeds + 1] = speed_of(c) and ("%d:%.2f GHz"):format(c, speed_of(c) / 1000) or nil
+      speeds[#speeds + 1] = mhz and ("%d:%.2f GHz"):format(c, mhz / 1000) or nil
     end
 
-    local ghz = S:speed()
-    local p = pace()
-    local filled = #(S.core[1] or {})
+    local ghz, p, shape = S:speed(), pace(), cells()
+    local read, ticks = lanes_read()
+    local who, game = S.who_ran, S.game
 
     return {
-      { 1, "The chip", ("%s | %s, %d square"):format(P.lid, P.part, DIE) },
+      { 1, "The chip", ("%s | %s, drawn in This Machine"):format(P.lid, P.part) },
       { 2, "The model", P.model ~= "" and P.model or "-" },
       { 3, "How many processors", ("%d %s"):format(CORES, CORES == 1 and "processor" or "processors") },
       { 4, "The rated clock", P.rated and ("rated " .. P.rated) or "not said by this processor" },
       { 5, "The features", P.feature_words ~= "" and P.feature_words or "none said" },
       { 6, "How fast it runs now", ghz and ("%.2f GHz, now, across all cores"):format(ghz) or M.UNMEASURED },
-      { 7, "The package's temperature", heat and heat.temp_c and ("%d °C"):format(heat.temp_c) or M.UNMEASURED },
+      { 7, "The package's temperature", heat and heat.temp_c and ("%d \u{b0}C"):format(heat.temp_c) or M.UNMEASURED },
       { 8, "The package's power", heat and heat.watts and ("%.1f W"):format(heat.watts) or M.UNMEASURED },
       { 9, "Why it is held", heat and heat.limit_c
                               and (heat.held == "hot" and "held: too hot"
@@ -652,28 +537,27 @@ function M.new(spec)
       { 10, "Each core busy", table.concat(busy, " ") },
       { 11, "Each core user/kernel", table.concat(split, " ") },
       { 12, "Each core's speed", #speeds > 0 and table.concat(speeds, " ") or M.UNMEASURED },
-      { 13, "A graph a core", ("%d %s of %d columns, %d taken, kernel under user"):format(
-              graphs_shown(), graphs_shown() == 1 and "graph" or "graphs", S.columns, filled) },
-      { 14, "Show each core's bar", self.show_bars and "on" or "off" },
-      { 15, "Past 32 cores", MACHINE and (self.per_core and "a graph a core, on asking" or "one graph")
-                              or ("a graph a core, %d cores"):format(CORES) },
+      { 13, "A histogram a core", ("%d of %d bars, %d high, %d samples taken"):format(
+              CORES > 1 and CORES or 0, shape.bars, shape.tall, #S.core[1]) },
+      { 14, "Speed and heat of each core", open.cores and "shown" or "hidden" },
+      { 15, "The whole processor", ("one graph, over %d cores"):format(CORES) },
       { 16, "The heading", self:heading() },
       { 17, "The pace", p.menu:lower() },
-      { 18, "The words over the history", p.heading },
-      { 96, "Who ran, the last two seconds", ("%d lanes, %d read, %d ticks each"):format(
-              CORES, lanes_read(), lane_ticks()) },
-      { 97, "Switches a second", self:who_words().switches },
-      { 98, "The keys' longest wait", self:who_words().keys },
-      { 99, "Game mode", self:who_words().game },
+      { 18, "The words under the history", p.ago .. ", Now" },
+      { 96, "Who ran, the last two seconds", ("%d lanes, %d read, %d ticks each"):format(CORES, read, ticks) },
+      { 97, "Switches a second", who.switches and tostring(who.switches) or "not counted yet" },
+      { 98, "The keys' longest wait", who.keys_ms and ("%.2f ms"):format(who.keys_ms) or "not counted yet" },
+      { 99, "Game mode", not game and "asked while this page shows"
+                         or game.pid and ("on for %s"):format(tostring(game.title or game.pid)) or "off" },
     }
   end
 
-  -- Each core's temperature, for `--tell`: what S3 added beside the speed.
+  -- Each core's temperature, for `--tell`.
   function page:temperatures()
     local out = {}
 
     for c = 1, CORES do
-      if S.temps[c] then out[#out + 1] = ("%d:%d °C"):format(c, S.temps[c]) end
+      if S.temps[c] then out[#out + 1] = ("%d:%d \u{b0}C"):format(c, S.temps[c]) end
     end
 
     return #out > 0 and table.concat(out, " ") or M.UNMEASURED

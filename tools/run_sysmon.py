@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""System Monitor (`docs/sysmonitor.md`), as far as step S6 has built it:
-the window, the Overview's tiles, the CPU, Memory, Heat and power,
-Processes, GPU, Disks and Network pages, in two boots that run side by side
-(*How it is tested*: the suite in two halves, to keep within the budget).
+"""System Monitor (`docs/sysmonitor.md`, `docs/sysmonitor-redesign.md`): the
+window, the Overview, and the Processor, Memory, Graphics, Disks, Network,
+Heat and power and Programs pages, in two boots that run side by side, and
+a third with twenty-four cores.
 
 `wm deskbar:--bar top,sysmon:--tell,spin:600` - the Deskbar as a bar at
 the top, which is where its meters are, System Monitor saying what it
@@ -36,14 +36,19 @@ shows, and a process for its End to end.
 - **The cost of a sample** said, by the counter and the collector, in the
   shape the M700 is to be read in (`--tell`; the numbers here are TCG's
   and are not held to anything).
-- **Pages opened by a click**: the CPU tile, the Memory and Heat and
-  power tiles and their sidebar rows (S6: the Memory tile opened Processes
-  until then), then the sidebar's Overview and CPU, each page's first line
-  read. A tile pressed and slid off before the release opens nothing.
+- **Pages opened by a click**: the Overview's Processor, Memory and Disks
+  rows and the sidebar's, each page's first line read. A row pressed and
+  slid off before the release opens nothing. Heat and power has no row,
+  since QEMU measures neither.
+- **One size**: no page changes the window's size.
+- **A core's histogram**: each bar the busiest of its samples, worked out
+  again here from the samples the window told.
+- **The sentence** at the top of the Overview, held to the limits it is
+  judged by and to the numbers told beside it.
 - **Monitor's checks, moved here with its window** from `run_sysapps.py`:
-  each pace held to the counter, the processor named in a card with its
-  chip and features, each core's bar shown and put away with the window
-  growing and shrinking, and Super+Control+Right moving the window.
+  each pace held to the counter, the processor's name and features, speed
+  and heat of each core shown and hidden with the page growing and the
+  window staying, and Super+Control+Right moving the window.
 - **Processes' checks, moved here with its table** from `run_sysapps.py`
   (S4): the page opened from the sidebar, each heading that sorts by
   something new pressed - and one twice - and the order held to what this
@@ -75,13 +80,13 @@ Monitor's checks, moved here from `run_diskmon.py` and `run_netmon.py`:
   driver's words (GPU Monitor's, from `run_gpumon.py`);
 - the inventory's rows 42-86 on their pages again, with the stick and the
   card there;
-- the stick's row in the sidebar opening the Disks page with it chosen, a
+- the stick's row in the Disks page's list pressed and it chosen, a
   rate of reading on it, `reader` the busiest program by its name, and
   its minute mirrored - `io_in` blue above the centre line, none below;
 - the sidebar's Network opening its page, a rate in from `pull`'s
   megabytes, `pull`'s connection the busiest by its name, its minute
   mirrored the same way;
-- "Rates in bits a second" from the dots, heard;
+- "Bits a Second" from the dots, heard;
 - **the strip** gaining what S5 adds: `reader` chosen on the Processes
   page has the stick among its drives, and `pull` its connection to this
   Mac.
@@ -95,6 +100,7 @@ here.
 
 Usage: run_sysmon.py IMAGE
        run_sysmon.py IMAGE --io
+       run_sysmon.py IMAGE --cores   (twenty-four of them: no word cut)
        run_sysmon.py --controls
 """
 
@@ -287,7 +293,7 @@ def game_wrong(said):
 # The first line each page says when it is shown (S6's two).
 FIRST = {
     "memory": r"\d+ of \d+ MB used · Nebula .+",
-    "heat": r"the package: .+",
+    "disks": r".+, /.+",
 }
 
 
@@ -327,12 +333,13 @@ def tiles_wrong(tiles, gpu_why, battery):
     out = []
     names = [t.strip() for t in (tiles or "").split(",")]
 
-    for want in ("cpu", "heat", "memory", "busiest"):
+    for want in ("cpu", "memory", "busiest"):
         if want not in names:
-            out.append("no %s tile: %r" % (want, tiles))
+            out.append("no %s row: %r" % (want, tiles))
 
-    if "gpu" in names:
-        out.append("a GPU tile under QEMU: %r" % tiles)
+    for absent in ("gpu", "heat"):
+        if absent in names:
+            out.append("a %s row under QEMU: %r" % (absent, tiles))
 
     if gpu_why != "no GPU this driver knows":
         out.append("the GPU's absence not said in the driver's words: %r" % gpu_why)
@@ -709,13 +716,13 @@ def grip_wrong(before, got, tiles_before, tiles_after, cpu):
     either side of it, and `cpu` the CPU page's line shown after. The window
     takes the size, its page is that less the sidebar, the tiles reach
     across it, and the next page keeps the width (Diego, 23 November)."""
-    size = re.match(r"(\d+)x(\d+), its page \d+, the sidebar \d+, the page (\d+) wide", before or "")
+    size = re.match(r"(\d+)x(\d+), the page (\d+) wide", before or "")
 
     if size is None:
         return ["the Overview shown did not say its size: %r" % before]
 
     w0, h0, p0 = (int(v) for v in size.groups())
-    after = re.match(r"\d+x\d+, (\d+)x(\d+), its page \d+, the sidebar \d+, the page (\d+) wide", got or "")
+    after = re.match(r"\d+x\d+, (\d+)x(\d+), the page (\d+) wide", got or "")
 
     if after is None or int(after.group(1)) < w0 + 120 or int(after.group(2)) < h0 + 40 \
             or int(after.group(3)) != int(after.group(1)) - (w0 - p0):
@@ -732,7 +739,7 @@ def grip_wrong(before, got, tiles_before, tiles_after, cpu):
         return ["the Overview's tiles did not reach across the window grown by its grip: "
                 "%d further, %r then %r" % (grew, tiles_before, tiles_after)]
 
-    kept = re.match(r"(\d+)x\d+, its page \d+, the sidebar \d+, the page (\d+) wide", cpu or "")
+    kept = re.match(r"(\d+)x\d+, the page (\d+) wide", cpu or "")
 
     if kept is None or int(kept.group(1)) != int(after.group(1)):
         return ["the CPU page after the grip did not keep the width a person chose, %s: %r"
@@ -742,17 +749,17 @@ def grip_wrong(before, got, tiles_before, tiles_after, cpu):
 
 
 # The grip's lines as the window says them, for the controls on the host.
-GRIP = ("880x736, its page 712, the sidebar 736, the page 680 wide",
-        "880x736, 1040x796, its page 712, the sidebar 736, the page 840 wide",
-        "cpu at 26,64 300x120; memory at 340,64 300x120",
-        "cpu at 26,64 380x120; memory at 420,64 380x120",
-        "1040x796, its page 760, the sidebar 736, the page 840 wide")
+GRIP = ("1000x656, the page 800 wide and 601 tall",
+        "1160x716, 1160x716, the page 960 wide and 601 tall",
+        "cpu at 226,128 748x48; memory at 226,176 748x48",
+        "cpu at 226,128 908x48; memory at 226,176 908x48",
+        "1160x716, the page 960 wide and 798 tall")
 
 
 def grip_controls(before, got, tiles_before, tiles_after, cpu):
     """`grip_wrong`, each of its four halves broken: each must fail."""
     bitten = []
-    still = got.replace("the page %s wide" % got.rsplit("the page ", 1)[-1].split()[0], "the page 680 wide")
+    still = got.replace("the page %s wide" % got.rsplit("the page ", 1)[-1].split()[0], "the page 800 wide")
 
     for what, args in (("the page left at its own width", (before, still, tiles_before, tiles_after, cpu)),
                        ("no resize said", (before, None, tiles_before, tiles_after, cpu)),
@@ -767,24 +774,120 @@ def grip_controls(before, got, tiles_before, tiles_after, cpu):
 
 # ---- S7: the history's window, and the pointer over a column ----
 #
-# The pointer over the newest column of the CPU's graph says its time and
-# its two numbers; over ten minutes, the column's ten seconds and each
-# mean, with the stack's busiest moment if it stood above them. `spans` is
-# what the window said as each was chosen.
-HOVER_ONE = re.compile(r"^(\d\d):(\d\d):(\d\d) \u00b7 kernel \d+%, user \d+%$")
+# The pointer over the newest column of the processor's graph says how long
+# ago it was and how busy.
+HOVER_ONE = re.compile(r"^\d+ s ago \u00b7 \d+% busy$")
 
 def history_wrong(one, switch_said):
     wrong = []
 
     if not HOVER_ONE.match(one or ""):
-        wrong.append("the minute's column under the pointer said %r, not its time and "
-                     "kernel and user" % one)
+        wrong.append("the minute's column under the pointer said %r, not how long ago "
+                     "and how busy" % one)
 
     if switch_said:
         wrong.append("the window still says where a history switch is: the 1 min / 10 min / "
                      "1 hour choice was taken out")
 
     return wrong
+
+
+# ---- One size, a core's histogram, the sentence, and words not cut ----
+
+SIZE = re.compile(r"sysmon: (?!resized)[^\n]*?, (\d+x\d+), the page \d+ wide and \d+ tall")
+
+
+def sizes_wrong(text):
+    """Every page shown, and every part opened, in the one window size."""
+    sizes = SIZE.findall(text)
+
+    if len(sizes) < 3:
+        return ["the window said its size %d times" % len(sizes)]
+
+    return ["a page changed the window's size: %r" % sorted(set(sizes))] if len(set(sizes)) > 1 else []
+
+
+def histogram_wrong(line):
+    """The first core's bars against the samples told beside them: a bar is
+    the busiest of its samples, and begins at a multiple of how many it
+    holds, counted from the first sample ever taken."""
+    m = re.fullmatch(r"(\d+) to a bar of (\d+); samples ([\d ]+); bars ([\d ]+)", line or "")
+
+    if not m:
+        return ["the first core's histogram was not told: %r" % line]
+
+    per, taken = int(m.group(1)), int(m.group(2))
+    samples = [int(v) for v in m.group(3).split()]
+    bars = [int(v) for v in m.group(4).split()]
+    first = taken - len(samples)
+    want = []
+
+    for bar in range(len(bars)):
+        start = ((taken - 1) // per - (len(bars) - 1 - bar)) * per
+        held = [samples[i - first] for i in range(max(start, first), min(start + per, taken))]
+        want.append(max(held, default=0))
+
+    if not any(samples) or bars != want:
+        return ["the first core's bars are %r where its samples make %r" % (bars, want)]
+
+    return []
+
+
+def sentence_wrong(line):
+    """The Overview's sentence, held to the numbers told beside it
+    (`sysmon/verdict.lua`'s limits)."""
+    m = re.fullmatch(r"(.+) \| (.+) \| hard for (\d+) s, memory (\d+) of (\d+) MB, slow (.+)", line or "")
+
+    if not m:
+        return ["the Overview's sentence was not told: %r" % line]
+
+    hard, used, total = (int(v) for v in m.group(3, 4, 5))
+    want = "Everything is fine"
+
+    if used * 100 > total * 90:
+        want = "Memory is nearly full"
+    elif m.group(6) != "none":
+        want = "The disk is slow to answer"
+    elif hard >= 10:
+        want = "Working hard, and fine"
+
+    return [] if m.group(1) == want else ["the sentence should be %r: %r" % (want, line)]
+
+
+def cut_wrong(line):
+    return [] if line == "none" else ["words cut in the cores' cells: %r" % line]
+
+
+# Those lines as the window says them, for the controls on the host.
+LAID = ("sysmon: page cpu, 1000x656, the page 800 wide and 798 tall\n"
+        "sysmon: cores shown, 1000x656, the page 800 wide and 851 tall\n"
+        "sysmon: page memory, 1000x656, the page 800 wide and 724 tall\n"
+        "sysmon: resized to 1160x716, 1160x716, the page 960 wide and 724 tall\n")
+BARS = "2 to a bar of 7; samples 5 40 12 9 30 31 8; bars 0 40 12 31 8"
+SENTENCE = "Everything is fine | Up 4 min | hard for 0 s, memory 300 of 2048 MB, slow none"
+
+
+def redesign_controls(laid, bars, sentence):
+    """The four checks above, each over what was said with one thing broken."""
+    bitten = []
+
+    if not sizes_wrong(laid + "sysmon: page disks, 1240x656, the page 1040 wide and 650 tall\n"):
+        bitten.append("a page that widened the window was not caught")
+
+    head, told_bars = (bars or "").rsplit("; bars ", 1)
+    moved = told_bars.split()
+
+    if not histogram_wrong("%s; bars %s" % (head, " ".join(moved[1:] + ["101"]))):
+        bitten.append("a histogram a bar out was not caught")
+
+    if not sentence_wrong(re.sub(r"memory \d+ of", "memory 99999999 of", sentence)
+                          .replace("Memory is nearly full", "Everything is fine")):
+        bitten.append("a full memory that is fine was not caught")
+
+    if not cut_wrong("Core 17"):
+        bitten.append("a core's name cut was not caught")
+
+    return bitten
 
 
 def controls(text, said, doc, temperatures, tiles, gpu_why, battery, cost, pace_seen,
@@ -988,7 +1091,7 @@ def selftest():
 
     text = "\n".join(lines) + "\n"
     said = told(text)
-    tiles = "cpu, heat, memory, network, disks, busiest"
+    tiles = "cpu, memory, disks, network, busiest"
     cost = ("sysmon: cost of a sample: asking 1.20 ms, differences 0.10 ms, painting 3.40 ms; "
             "5 messages, 3 calls; allocated 6.1 KB sampling, 9.0 KB painting")
     # A sorted list in the page's shape, an End seen through, a strip.
@@ -999,7 +1102,7 @@ def selftest():
     strip = "31 spin: share 14 columns, now 25%; memory 14 columns, now 160 KB"
     limits = "TjMax {0}; PL1 {0}; its window {0}; PL2 {0}".format(UNMEASURED)
     firsts = [("memory", "2000 of 8000 MB used · Nebula 64 MB"),
-              ("heat", "the package: " + UNMEASURED)]
+              ("disks", "Kosmos disk, /Home")]
     failed = (missing(said, doc) + unmeasured_wrong(said, UNMEASURED)
               + heat_absent_wrong(said, limits) + spaces_wrong("31 of 1024") + who_wrong(said)
               + game_wrong(said) + sum((first_wrong(p, g) for p, g in firsts), [])
@@ -1009,7 +1112,7 @@ def selftest():
               + ended_wrong(ended_text, 31, "spin") + strip_wrong(strip, 31, "spin")
               + gpu_absent_wrong(said, {}, UNMEASURED))
     bitten = controls(text, said, doc, UNMEASURED, tiles, "no GPU this driver knows", "none",
-                      cost, [(10, 10.2, 1), (20, 10.1, 0.5)],
+                      cost, [(10, 10.2, 1, 0), (20, 10.1, 0.5, 0)],
                       [("threads", True, by_threads), ("id", False, expected(rows, "id", False))],
                       (ended_text, 31, "spin"), (strip, 31, "spin"),
                       side={}, gpu_temperature=UNMEASURED, parts={"disks", "network"},
@@ -1042,13 +1145,16 @@ def selftest():
 
     # The minute's column in the window's shape passes; a column said as a
     # span, nothing said, or a history switch still said are each seen.
-    one = "14:02:31 \u00b7 kernel 3%, user 21%"
+    one = "12 s ago \u00b7 21% busy"
     failed += history_wrong(one, False)
-    for bad in (("14:02:30 to 14:02:40 \u00b7 kernel 4%, user 18% \u00b7 busiest 92%", False),
+    for bad in (("14:02:31 \u00b7 kernel 4%, user 18%", False),
                 (None, False),
                 (one, True)):
         if not history_wrong(*bad):
             bitten.append("history_wrong passed %r" % (bad,))
+
+    failed += sizes_wrong(LAID) + histogram_wrong(BARS) + sentence_wrong(SENTENCE) + cut_wrong("none")
+    bitten += redesign_controls(LAID, BARS, SENTENCE)
 
     for f in failed:
         print("  the good lines failed: " + f)
@@ -1071,6 +1177,9 @@ def main():
     if sys.argv[2:] == ["--io"]:
         return main_io(sys.argv[1])
 
+    if sys.argv[2:] == ["--cores"]:
+        return main_cores(sys.argv[1])
+
     import run_screenshot as R                               # noqa: E402
 
     image = sys.argv[1]
@@ -1080,7 +1189,7 @@ def main():
     # line (`roadmap.md`, "The processor's speed", step 2) - Process
     # Viewer's suite's, moved here in S9: the kernel says it heard, and
     # QEMU's processor, which has no such control, comes up as it always did.
-    R.extra_args(image, ["-fw_cfg", "name=opt/kosmos/speed,string=battery"])
+    R.extra_args(image, ["-smp", "4", "-fw_cfg", "name=opt/kosmos/speed,string=battery"])
     guest = R.Guest(image, 120)
     failed = []
     checks = 0
@@ -1190,6 +1299,12 @@ def main():
         holds(spaces_wrong(spaces), "the Memory page's pools")
         holds(who_wrong(rows), "who ran")
 
+        # The Overview's sentence, and the first core's bars.
+        sentence = said("sysmon: sentence ", start, 5)
+        holds(sentence_wrong(sentence), "the sentence")
+        cut = said("sysmon: cut core words ", start, 5)
+        holds(cut_wrong(cut), "the cores' cells")
+
         # ---- Pages by a click ----
         tiles = dict((t.group(1), tuple(int(v) for v in t.groups()[1:]))
                      for t in re.finditer(r"(\w+) at (\d+),(\d+) (\d+)x(\d+)",
@@ -1214,12 +1329,12 @@ def main():
             check(got is not None and re.fullmatch(r"\d+ cores? · \d+% busy", got),
                   "a click on the CPU tile did not show the CPU page: %r" % got)
 
-        # The Memory and Heat and power pages (S6): each by its tile on the
-        # Overview - the Memory tile opened Processes until then - and by
+        # The Memory and Disks pages, each by its row on the Overview and by
         # its row in the sidebar.
         firsts = []
+        check("heat" not in side, "a Heat and power row in the sidebar under QEMU, which measures neither")
 
-        for page in ("memory", "heat"):
+        for page in ("memory", "disks"):
             if page in tiles and "overview" in side:
                 mark = len(guest.seen)
                 click(ox + side["overview"][0], oy + side["overview"][1])
@@ -1271,43 +1386,44 @@ def main():
             how long, held to `pace` seconds a sample."""
             mark_ = len(guest.seen)
             click(ox + dx, oy + dy)
-            got = said("sysmon: more menu at ", mark_)
-            n = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+); "
-                         r"(\d+) samples in ([\d.]+) s, ([\d.]+) s of it telling", got or "")
+            got = said("ui: System Monitor's menu item Shortcuts at ", mark_)
+            n = re.search(r"sysmon: (\d+) samples in ([\d.]+) s, ([\d.]+) s of it telling",
+                          guest.seen[mark_:])
 
-            if not n:
+            if got is None or not n:
                 check(False, "the dots did not open System Monitor's menu: %r" % got)
                 return None
 
-            x, y, _, rh, samples = (int(v) for v in n.groups()[:5])
-            seconds, telling = float(n.group(6)), float(n.group(7))
+            samples, seconds, telling = int(n.group(1)), float(n.group(2)), float(n.group(3))
             pace_seen.append((samples, seconds, pace, telling))
             wrong = pace_wrong(samples, seconds, pace, telling)
             check(not wrong, "; ".join(wrong))
-            return x, y, rh
+            return dict((i.group(1), (int(i.group(2)), int(i.group(3)))) for i in re.finditer(
+                r"ui: System Monitor's menu item (.+?) at (\d+),(\d+)", guest.seen[mark_:]))
 
         # A second a sample, as it opens; then each pace chosen, and the
         # menu again after long enough to count it.
         time.sleep(6)
         at = menu(1)
 
-        for row, pace, words, wait in ((0, 0.5, "update every 0.5 s, last 30 seconds", 6),
-                                       (2, 2, "update every 2 s, last 2 minutes", 12),
-                                       (1, 1, "update every 1 s, last minute", 8)):
-            if at is None:
+        for item, pace, words, wait in (
+                ("Every 0.5 Seconds", 0.5, "update every 0.5 s, last 30 seconds", 6),
+                ("Every 2 Seconds", 2, "update every 2 s, last 2 minutes", 12),
+                ("Every Second", 1, "update every 1 s, last minute", 8)):
+            if not at or item not in at:
+                check(False, "the menu has no %s: %r" % (item, sorted(at or {})))
                 break
 
-            x, y, rh = at
             mark = len(guest.seen)
-            click(x + 30, y + 2 + row * rh + rh // 2)
+            click(*at[item])
             got = said("sysmon: update every ", mark)
             check(got is not None and "update every " + got == words,
-                  "choosing row %d of the menu did not say %r: %r" % (row, words, got))
+                  "choosing %s did not say %r: %r" % (item, words, got))
             time.sleep(wait)
             at = menu(pace)
 
-        # The processor said once and whole, its chip 64 square with the
-        # maker's word on the lid, and its features without what QEMU has not.
+        # The processor said once and whole, its chip's word the maker's, and
+        # its features without what QEMU has not.
         named = said("sysmon: processor ", start, 5)
         check(named is not None and named.count("|") == 2 and "core" in named,
               "System Monitor did not name its processor in a card: %r" % named)
@@ -1317,45 +1433,39 @@ def main():
         maker = parts[0] if parts else ""
         model = parts[1] if len(parts) > 1 else ""
         want_word = (maker.split() or model.split() or [""])[0]
-        check(chip is not None and chip.startswith("%s |" % want_word)
-              and chip.endswith(", 64 square"),
-              "the chip is not 64 square with %r on its lid: %r" % (want_word, chip))
+        check(chip is not None and chip.startswith("%s |" % want_word),
+              "the chip has not %r on its lid: %r" % (want_word, chip))
 
         feats = said("sysmon: features", start, 5)
         check(feats is not None and "VT-x on" not in feats,
               "System Monitor did not say its processor's features, or claimed what QEMU has not: %r"
               % feats)
 
-        # Each core's bar, off as it opens, the page growing to hold them and
-        # back when they are put away - below the three paces and a
-        # separator a third of a row. The window is the taller of the page
-        # and the sidebar, which on QEMU's few cores is the sidebar, so it is
-        # the page that is held to growing and the window to that rule.
-        sizes, fits = [], []
+        # Speed and heat of each core, hidden as it opens: its graphs taller
+        # and the page with them, the window as it was.
+        sizes, windows = [], []
 
-        for want in ("bars shown", "bars hidden"):
-            if at is None:
+        for want in ("cores shown", "cores hidden"):
+            item = "Speed and Heat of Each Core"
+
+            if not at or item not in at:
+                check(False, "the menu has no %s: %r" % (item, sorted(at or {})))
                 break
 
-            x, y, rh = at
             mark = len(guest.seen)
-            click(x + 30, y + 2 + 3 * rh + rh // 3 + rh // 2)
+            click(*at[item])
             got = said("sysmon: " + want + ", ", mark)
-            size = re.match(r"(\d+)x(\d+), its page (\d+), the sidebar (\d+)", got or "")
-            check(size is not None, "choosing each core's bar did not say %r: %r" % (want, got))
-            sizes.append(int(size.group(3)) if size else 0)
-            fits.append(int(size.group(2)) - max(int(size.group(3)), int(size.group(4)))
-                        if size else None)
+            size = re.match(r"(\d+x\d+), the page \d+ wide and (\d+) tall", got or "")
+            check(size is not None, "choosing speed and heat did not say %r: %r" % (want, got))
+            sizes.append(int(size.group(2)) if size else 0)
+            windows.append(size.group(1) if size else None)
             time.sleep(1)
-            at = menu(1) if want == "bars shown" else None
+            at = menu(1) if want == "cores shown" else None
 
         check(len(sizes) == 2 and sizes[0] > sizes[1] > 0,
-              "the bars did not grow the page and put away shrink it: %r" % sizes)
-        # The same header above the taller of the two, both times - and a
-        # header there at all, which a resize to the page alone left out.
-        check(len(fits) == 2 and fits[0] is not None and fits[0] == fits[1] and fits[0] > 0,
-              "the window was not its header above the taller of its page and "
-              "its sidebar: %r" % fits)
+              "speed and heat did not make the page taller and hidden shorter: %r" % sizes)
+        check(len(windows) == 2 and windows[0] == windows[1] and windows[0] is not None,
+              "speed and heat changed the window's size: %r" % windows)
 
         guest.sendkey("esc")
         time.sleep(0.5)
@@ -1518,6 +1628,14 @@ def main():
             rows_now = told(guest.seen[start:])
             holds(nebula_wrong(rows_now, x86), "Nebula's row")
 
+        # Every page so far in one size, and the bars of a full minute.
+        holds(sizes_wrong(guest.seen[start:]), "one window size")
+        bars = (re.findall(r"sysmon: first core (.*?)\r?\n", guest.seen[start:]) or [None])[-1]
+        holds(histogram_wrong(bars), "a core's histogram")
+
+        for b_ in redesign_controls(LAID, bars or BARS, sentence or SENTENCE):
+            check(False, "control: " + b_)
+
         # Super+Control and an arrow moves the window in front, as the
         # keyboard sends it: `ESC [ 1 ; 13 C` (`keys.md`, K5).
         placed = said("wm: window System Monitor at ", start, 5)
@@ -1582,9 +1700,9 @@ def main():
         # ---- The pointer over a column, and no history switch ----
         # Diego, 6 December 2026: "get rid of the 1 min, 10 min, 1 hour
         # switched on system monitor app", "remove the user and kernel
-        # titles on the window bar". The newest column of the CPU graph is
-        # hovered and says its time, kernel and user; the window says no
-        # history switch is anywhere, and the header holds no User/Kernel.
+        # titles on the window bar". The newest column of the processor's
+        # graph is hovered and says how long ago and how busy; the window says
+        # no history switch is anywhere, and the header holds no User/Kernel.
         one = None
         box = (re.findall(r"sysmon: cpu graph at (\d+),(\d+), (\d+)x(\d+)", guest.seen[start:]) or [None])[-1]
 
@@ -1662,10 +1780,11 @@ def main():
 
     print("PASS: %d checks on System Monitor (rows %d-%d of the inventory on their pages, "
           "QEMU's absences said - TjMax, PL1 and PL2 among them - the spaces' pool, every "
-          "core's lane and game mode heard, a sample's cost said, the CPU, Memory and Heat "
-          "tiles and the sidebar opening their pages, three paces kept by the clock, the "
-          "processor's card, each core's bar "
-          "shown and put away, Processes' headings sorting, End ending spin and its strip "
+          "core's lane and game mode heard, a sample's cost said, the Overview's Processor, Memory "
+          "and Disks and the sidebar opening their pages in one window size, the sentence, a "
+          "core's bars against its samples, three paces kept by the clock, the processor's "
+          "name, speed and heat of each core "
+          "shown and hidden, Programs' headings sorting, End ending spin and its strip "
           "holding its minute, Super+Control+Right moving it, and the Deskbar's meters opening the "
           "Overview; every check's control bit)" % (checks, ROWS[0], ROWS[-1]))
     return 0
@@ -1835,22 +1954,19 @@ def main_io(image):
 
         # ---- The stick's row: the Disks page, reader the busiest ----
         if stick_ok:
-            deadline = time.monotonic() + 30
-            while "drive:" + KEY not in side and time.monotonic() < deadline:
-                time.sleep(1)
-                side.update((s_.group(1), (int(s_.group(2)), int(s_.group(3))))
-                            for s_ in re.finditer(r"sysmon: sidebar (\S+) at (\d+),(\d+)",
-                                                  guest.seen[start:]))
+            mark = len(guest.seen)
+            check("disks" in side, "the sidebar has no Disks row: %r" % sorted(side))
+            click(*side.get("disks", (0, 0)))
+            shown = said("sysmon: page disks shown: ", mark, 15)
+            place = re.match(r"(\d+),(\d+)", said("sysmon: drive %s at " % KEY, mark, 30) or "")
+            check(shown is not None and place is not None,
+                  "the Disks page did not list the stick: %r, %r" % (shown, place))
 
-            check("drive:" + KEY in side, "the stick has no row in the sidebar: %r" % sorted(side))
-
-            if "drive:" + KEY in side:
-                mark = len(guest.seen)
-                click(*side["drive:" + KEY])
-                shown = said("sysmon: page disks shown: ", mark, 15)
-                chose = said("sysmon: disks chose ", mark, 5)
-                check(shown is not None and (chose in (None, KEY)),
-                      "the stick's row did not open the Disks page with it chosen: %r, %r" % (shown, chose))
+            if place:
+                at_ = len(guest.seen)
+                click(int(place.group(1)), int(place.group(2)))
+                chose = said("sysmon: disks %s read " % KEY, at_, 10)
+                check(chose is not None, "the stick's row pressed did not choose it")
 
                 deadline = time.monotonic() + 60
                 while time.monotonic() < deadline:
@@ -1886,26 +2002,15 @@ def main_io(image):
             minute("network", mark, "the Network page")
 
         # ---- Rates in bits a second, from the dots ----
-        # Where they are now: the window is as wide as its page, and the
-        # dots end its header, so the Network page has moved them since
-        # the window opened on the GPU's.
-        moved = re.findall(r"sysmon: the dots at (\d+),(\d+)", guest.seen[start:])
-        if moved:
-            dx, dy = (int(v) for v in moved[-1])
         mark = len(guest.seen)
         click(dx, dy)
-        menu = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", said("sysmon: more menu at ", mark, 10) or "")
-        check(menu is not None, "the dots did not open System Monitor's menu")
+        item = re.match(r"(\d+),(\d+)",
+                        said("ui: System Monitor's menu item Bits a Second at ", mark, 10) or "")
+        check(item is not None, "the dots did not open System Monitor's menu")
 
-        if menu:
-            x, y, _, rh = (int(v) for v in menu.groups())
-            # Three paces, a separator a third of a row, each core's bar
-            # (QEMU's few cores have no graph a core), a separator, bits.
-            guest.mouse_to(*R._to_tablet(x + 30, y + 2 + 4 * rh + 2 * (rh // 3) + rh // 2, width, height))
-            time.sleep(0.4)
-            guest.mouse_button(True)
-            time.sleep(0.2)
-            guest.mouse_button(False)
+        if item:
+            # The menu says where it is on the screen, and `click` is the window's.
+            click(int(item.group(1)) - ox, int(item.group(2)) - oy)
             said("sysmon: rates in ", mark, 10)
             holds(bits_wrong(guest.seen[mark:]), "the dots")
 
@@ -1997,11 +2102,68 @@ def main_io(image):
 
     print("PASS: %d checks on System Monitor's GPU, Disks and Network pages (the GPU page "
           "opened from outside with no GPU in the driver's words; rows 42-86 on their pages; "
-          "the stick's row opening Disks with reader the busiest and its minute mirrored; "
+          "the stick chosen on the Disks page with reader the busiest and its minute mirrored; "
           "Network with pull's megabytes and its connection the busiest, mirrored too; bits "
           "a second from the dots; the strip with reader's drive and pull's connection; every "
           "check's control bit)" % checks)
     return 0
+
+
+def main_cores(image):
+    """Twenty-four cores: eight across, every one read and none of its words
+    cut, closed and with speed and heat shown."""
+    import run_screenshot as R                               # noqa: E402
+
+    R.extra_args(image, ["-smp", "24"])
+    guest = R.Guest(image, 180)
+    failed = []
+
+    def said(text, since, seconds=120):
+        deadline = time.monotonic() + seconds
+
+        while time.monotonic() < deadline:
+            at = guest.seen.find(text, since)
+
+            if at >= 0 and "\n" in guest.seen[at + len(text):]:
+                return guest.seen[at + len(text):].split("\n", 1)[0].strip()
+
+            time.sleep(0.2)
+            guest._read_available()
+
+        return None
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+        guest.type('fs.write("/Home/Preferences/startup", { items = {} })')
+
+        for cores in ("false", "true"):
+            guest.type('fs.write("/Home/Preferences/sysmon", { cores = %s })' % cores)
+            start = len(guest.seen)
+            guest.type("wm sysmon:--tell cpu")
+            shown = said("sysmon: page cpu shown: ", start)
+            lanes = said("sysmon: row 96 cpu: ", start)
+            cut = said("sysmon: cut core words ", start)
+
+            if not (shown or "").startswith("24 cores"):
+                failed.append("the Processor page did not show twenty-four cores: %r" % shown)
+            if "24 lanes, 24 read" not in (lanes or ""):
+                failed.append("not every core was read: %r" % lanes)
+
+            failed += cut_wrong(cut)
+            R.stop_desktop(guest)
+
+        if not cut_wrong("17"):
+            failed.append("control: a core's number cut was not caught")
+    finally:
+        guest.close()
+
+    for f in failed:
+        print("FAIL: " + f)
+
+    if not failed:
+        print("PASS: twenty-four cores on the Processor page, every one read and no word cut")
+
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

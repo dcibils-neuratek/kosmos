@@ -3353,6 +3353,8 @@ function ui.sidebar(spec)
   -- 35, and its groups are parted by a hairline 9 below the last row, 10
   -- in from either side, rather than by space alone - 19 in all.
   --
+  -- `between` leaves that much of the pitch empty under each row.
+  --
   local PITCH = v.pitch or SIDE_PITCH
   local RULE_GAP = 19
 
@@ -3413,7 +3415,8 @@ function ui.sidebar(spec)
       if it.gap then
         y = y + (it.rule and RULE_GAP or SIDE_GAP)
       else
-        out[#out + 1] = { item = it, y = y, h = height(it) }
+        out[#out + 1] = { item = it, y = y,
+                          h = height(it) - ((it.heading or it.link) and 0 or v.between or 0) }
         y = y + height(it)
       end
     end
@@ -5849,7 +5852,15 @@ end
 --            "mirrored": two series about a centre line, the first above
 --            it and the second below - in and out - on one scale;
 --            "line": each series a line, to `most` (100 unsaid)
+--            "area": the series added up, one line filled to the floor;
+--            "two-way": two filled lines, up and down from the middle;
+--            "histogram": a bar for each `per` samples, as high as the
+--            busiest of them, the newest in full colour
 --   most     a mirrored graph's scale; its busiest value when not given
+--   least    a histogram's floor (0); a two-way graph's scale at the least,
+--            its busiest and a bit more when it is over that
+--   per      a histogram's samples to a bar (1)
+--   on       a filled graph's ground: what it stands on (`theme.raised`)
 --   columns  how many samples fill the width (60)
 --   ground   the graph's own colour behind the columns
 --   radius   its corners (8)
@@ -5858,6 +5869,8 @@ end
 --            with its highest marked (S7)
 --   names, say   for the hover's readout (`ui.history.at`): a name a
 --            series, and a function from a value to its words
+--   tell     or, in their place, a function from a column's values, one a
+--            series, to the words for all of them
 --
 -- Returns the scale a mirrored graph was drawn to, for its caller to say.
 --
@@ -5879,17 +5892,72 @@ shown = {}
 
 function ui.history.forget() shown = {} end
 
+--
+-- A histogram's bars: how many, and `bar`'s columns (0 the oldest) as the
+-- first of them and the one after the last.
+--
+local function bar_columns(d, bar)
+  local bars = d.columns // d.per
+  local from = ((d.upto - 1) // d.per - (bars - 1 - bar)) * d.per
+
+  return bars, math.max(from, d.upto - d.count, 0), math.min(from + d.per, d.upto)
+end
+
+-- The column under `x` in a filled graph, or nil where there is none.
+local function filled_column(d, x)
+  if d.per then
+    local bars = d.columns // d.per
+    local _, from, to = bar_columns(d, (x - d.x) * bars // d.w)
+    local _, index = d.ring:busiest(d.step, from, to)
+
+    return index
+  end
+
+  local slot = ((x - d.x) * (d.columns - 1) * 2 + d.w) // (2 * d.w)
+
+  return slot >= d.columns - d.count and d.upto - d.columns + slot or nil
+end
+
+--
+-- Each bar of a histogram as a number, the oldest first and 0 where nothing
+-- was heard: what `ui.history.draw` draws in "histogram", for a test. And
+-- how many samples were ever pushed, which says where a bar begins.
+--
+function ui.history.bars(list, columns, per)
+  if #list == 0 then return {} end
+
+  local ring = ring_of(list, columns)
+  local d = { columns = columns, per = per, upto = ring:written(0), count = #list }
+  local out = {}
+
+  for bar = 0, columns // per - 1 do
+    local _, from, to = bar_columns(d, bar)
+
+    out[#out + 1] = ring:busiest(0, from, to) or 0
+  end
+
+  return out, d.upto
+end
+
 function ui.history.at(x, y)
   for i = #shown, 1, -1 do
     local d = shown[i]
 
-    if x >= d.x + 2 and x < d.x + d.w - 2 and y >= d.y and y < d.y + d.h then
-      local slot = (x - d.x - 2) * d.columns // (d.w - 4)
-      local first = d.columns - d.count
+    local inset = d.filled and 0 or 2
 
-      if slot < first then return nil end
+    if x >= d.x + inset and x < d.x + d.w - inset and y >= d.y and y < d.y + d.h then
+      local index
 
-      local index = d.upto - d.count + (slot - first)
+      if d.filled then
+        index = filled_column(d, x)
+      else
+        local slot = (x - d.x - 2) * d.columns // (d.w - 4)
+
+        index = slot >= d.columns - d.count and d.upto - d.columns + slot or nil
+      end
+
+      if not index then return nil end
+
       local means, highs, at = d.ring:column(d.step, index)
 
       if not means then return nil end
@@ -5918,7 +5986,10 @@ function ui.history.words(hit, time_of)
   local parts = {}
   local n = d.ring:series()
 
-  for k = 1, n do
+  -- A graph that says a column its own way (`tell`) is asked for the lot.
+  if d.tell then parts[1] = d.tell(hit.means) end
+
+  for k = 1, d.tell and 0 or n do
     local v = hit.means[k]
 
     if v then
@@ -5961,12 +6032,64 @@ function ui.history.words(hit, time_of)
   return when .. " · " .. table.concat(parts, ", ")
 end
 
+-- How strong the colour under a filled line, and of an older bar, is.
+local FILLED = { area = 200, ["two-way"] = 220, histogram = 620 }
+
+-- A graph's command, in the drawing context's own coordinates and inside
+-- its clip; or drawn at once into a surface.
+local function put_series(g, o)
+  if g.ops then
+    o.x, o.y = (g.ox or 0) + o.x, (g.oy or 0) + o.y
+    o.cx, o.cy, o.cw, o.ch = g.cx, g.cy, g.cw, g.ch
+    g.ops[#g.ops + 1] = o
+  else
+    o.ring:draw(g, o.x, o.y, o.w, o.h, o)
+  end
+end
+
+--
+-- The three filled graphs, over whatever they stand on: no ground, no inset
+-- and no middle line, which are the caller's. Returns the scale.
+--
+local function draw_filled(g, x, y, w, h, list, spec)
+  local columns = spec.columns or 60
+  local two_way = spec.mode == "two-way"
+  local most = spec.most or two_way and math.max(spec.least or 1, ui.history.most(list, spec.span)) * 1.15 or 100
+
+  if #list == 0 or most <= 0 then return most end
+
+  local ring = ring_of(list, columns)
+  local span = (spec.span or 0) > 0 and clocks[list] and spec.span or 0
+  local upto = ring:written(span)
+  local count = math.min(span > 0 and upto or #list, columns)
+  local ground = shade(spec.on or theme.raised)
+  local colours = spec.colours or two_way and { theme.io_in, theme.io_out } or { theme.accent }
+  local lines, fills = {}, {}
+
+  for k, c in ipairs(colours) do
+    lines[k] = shade(c)
+    fills[k] = theme.mix(ground, lines[k], FILLED[spec.mode])
+  end
+
+  shown[#shown + 1] = { x = (g.ox or 0) + x, y = (g.oy or 0) + y, w = w, h = h, ring = ring,
+                        step = span, columns = columns, count = count, upto = upto,
+                        per = spec.mode == "histogram" and (spec.per or 1) or nil, filled = true,
+                        names = spec.names, say = spec.say, tell = spec.tell }
+
+  put_series(g, { op = "series", ring = ring, x = x, y = y, w = w, h = h, mode = spec.mode,
+                  columns = columns, most = most, count = count, upto = upto, step = span,
+                  per = spec.per or 1, least = two_way and 0 or spec.least, colours = lines, fills = fills, ground = ground })
+  return most
+end
+
 function ui.history.draw(g, x, y, w, h, list, spec)
   local columns = spec.columns or 60
   local colours = spec.colours or { theme.io_in, theme.io_out }
   local mirrored = spec.mode == "mirrored"
   local line = spec.mode == "line"
   local most = mirrored and (spec.most or ui.history.most(list)) or line and spec.most or 100
+
+  if FILLED[spec.mode] then return draw_filled(g, x, y, w, h, list, spec) end
 
   g:fill_round(x, y, w, h, spec.ground or theme.sunken, spec.radius or 8)
 
@@ -6004,17 +6127,29 @@ function ui.history.draw(g, x, y, w, h, list, spec)
               columns = columns, most = most, count = count, upto = upto,
               step = span, peaks = span > 0, colours = shades }
 
-  if g.ops then
-    -- In the drawing context's own coordinates, and inside its clip, as
-    -- `gc:fill` would have put each column.
-    o.x, o.y = (g.ox or 0) + x, (g.oy or 0) + y
-    o.cx, o.cy, o.cw, o.ch = g.cx, g.cy, g.cw, g.ch
-    g.ops[#g.ops + 1] = o
-  else
-    ring:draw(g, x, y, w, h, o)
-  end
-
+  put_series(g, o)
   return most
+end
+
+--
+-- **A minute as bars**, `h` high at any size: a core in a grid, a program
+-- in a row of a list. A pale ground, a line along the foot, and `spec.bars`
+-- of them (30), each as high as the busiest of its samples.
+--
+-- `spec` is `ui.history.draw`'s; `columns`, `least`, `most` and `tell` are
+-- the ones that matter here.
+--
+function ui.histogram(g, x, y, w, h, list, spec)
+  local on = shade(spec.on or theme.raised)
+  local ground = theme.mix(on, theme.track, 450)
+
+  g:fill_round(x, y, w, h, ground, 3)
+  g:fill(x, y + h - 4, w, 3, ground)
+  g:fill(x, y + h - 1, w, 1, theme.line_soft)
+
+  return ui.history.draw(g, x, y, w, h - 1, list, {
+    mode = "histogram", on = ground, columns = spec.columns, per = spec.columns // (spec.bars or 30),
+    least = spec.least, most = spec.most, tell = spec.tell })
 end
 
 --------------------------------------------------------------------------
@@ -6301,7 +6436,9 @@ end
 -- drawn as `normal`'s.
 --
 -- `spec`: `cores`, `inks` (`ui.lanes.inks`), `face` ("label"), `lane_h`,
--- `gap` (6), `legend` (false for none), `background` (the text's).
+-- `gap` (6), `legend` (false for none), `background` (the text's),
+-- `ground` (an empty lane's), and `label_w`, which leaves that much for the
+-- core's number alone in place of "Core N".
 --
 function ui.lanes.draw(g, x, y, w, lanes, spec)
   local face = spec.face or "label"
@@ -6313,15 +6450,16 @@ function ui.lanes.draw(g, x, y, w, lanes, spec)
   local bg = spec.background
   local normal = inks.band.normal
 
-  local label_w = gfx.measure("Core " .. cores, face) + 10
+  local label_w = spec.label_w or gfx.measure("Core " .. cores, face) + 10
   local lx, lw = x + label_w, w - label_w
   local ly = y
 
   for c = 1, cores do
     local lane = lanes[c]
 
-    g:text(x, ly + (lane_h - fh) // 2, "Core " .. c, theme.text_dim, bg, face)
-    g:fill_round(lx, ly, lw, lane_h, ui.lanes.TRACK, 3)
+    g:text(x, ly + (lane_h - fh) // 2, (spec.label_w and "" or "Core ") .. c,
+           theme.text_dim, bg, face)
+    g:fill_round(lx, ly, lw, lane_h, spec.ground or ui.lanes.TRACK, 3)
 
     if lane then
       local N = #lane.bands
@@ -6361,7 +6499,7 @@ function ui.lanes.draw(g, x, y, w, lanes, spec)
     if p[4] then
       g:fill_round(gx, gy + (fh - 9) // 2, 9, 9, p[4], 2)
     else
-      g:fill_round(gx, gy + (fh - 9) // 2, 9, 9, theme.sunken, 2)
+      g:fill_round(gx, gy + (fh - 9) // 2, 9, 9, spec.ground or theme.sunken, 2)
       g:frame_round(gx, gy + (fh - 9) // 2, 9, 9, theme.line, 2)
     end
 
@@ -6692,6 +6830,186 @@ function ui.group_heading(g, x, y, w, h, left, right, colour)
     g:text(x + w - gfx.measure(right), y + (h - gfx.height()) // 2, right,
            colour or theme.text_dim, theme.window, "ui")
   end
+end
+
+--------------------------------------------------------------------------
+-- **The pieces of a page of readings**: a card, its grid of four columns,
+-- figures, levels, and a row that opens where it is. Each draws in the
+-- caller's view at `x`, `y`, and returns its height.
+--------------------------------------------------------------------------
+
+local GRID_IN, GRID_GAP = 15, 20      -- a card's edge and padding; between columns
+
+-- A card's ground and its edge.
+function ui.card_ground(g, x, y, w, h)
+  g:fill_round(x, y, w, h, theme.raised, ui.layout.card_r)
+  g:frame_round(x, y, w, h, theme.line_soft, ui.layout.card_r)
+end
+
+-- Where column `i` of `of` (4) starts in a card `w` wide, and how wide it
+-- is with the next ones up to `last`.
+function ui.grid_column(w, i, last, of)
+  of = of or 4
+
+  local each = (w - 2 * GRID_IN - GRID_GAP * (of - 1)) / of
+  local from = math.floor(GRID_IN + (i - 1) * (each + GRID_GAP) + 0.5)
+
+  return from, math.floor(GRID_IN + ((last or i) - 1) * (each + GRID_GAP) + each + 0.5) - from
+end
+
+-- Words centred in a line `h` high. `right` puts their end at `x`.
+local function line_text(g, x, y, h, text, colour, face, right)
+  g:text(right and x - gfx.measure(text, face) or x, y + (h - gfx.height(face)) // 2, text,
+         colour, theme.raised, face)
+end
+
+local FIGURE_H, FIGURE_NAME_H = 30, 19
+
+--
+-- Up to four large values, one a column, each with its name under it.
+-- `list` holds `{ value, name, colour }`: `colour` draws a small square
+-- before the name, for a graph of two colours.
+--
+function ui.figures(g, x, y, w, list)
+  local big, small = ui.type("display"), ui.type("small")
+
+  for i, f in ipairs(list) do
+    local cx, cw = ui.grid_column(w, i)
+    local tx = x + cx
+
+    line_text(g, tx, y, FIGURE_H, ui.fitted(f[1], cw + GRID_GAP - 4, big), theme.text, big)
+
+    if f[3] then
+      g:fill_round(tx, y + FIGURE_H + (FIGURE_NAME_H - 9) // 2, 9, 9, f[3], 3)
+      tx = tx + 9 + 6
+    end
+
+    line_text(g, tx, y + FIGURE_H, FIGURE_NAME_H, f[2], theme.text_dim, small)
+  end
+
+  return FIGURE_H + FIGURE_NAME_H
+end
+
+ui.levels = {}
+
+local LEVEL_LINE, LEVEL_UNDER, LEVEL_BETWEEN, LEVEL_NOTE = 18, 5, 13, 22
+
+-- How tall `n` levels are, and one of them, with `draw`'s `spec`.
+function ui.levels.height(n, spec)
+  local one = LEVEL_LINE + LEVEL_UNDER + (spec.tall or 6) + (spec.notes and LEVEL_NOTE or 0)
+  local rows = (n + (spec.of or 4) - 1) // (spec.of or 4)
+
+  return math.max(0, rows * (one + LEVEL_BETWEEN) - LEVEL_BETWEEN), one
+end
+
+-- A bar `w` wide and 6 high, filled to `share` of 1; amber with `warn`.
+function ui.levels.bar(g, x, y, w, share, warn)
+  g:fill_round(x, y, w, 6, theme.track, 3)
+
+  if (share or 0) > 0 then
+    g:fill_round(x, y, math.max(6, math.floor(w * math.min(1, share) + 0.5)), 6,
+                 warn and ui.warning_colours() or theme.accent, 3)
+  end
+end
+
+--
+-- Levels in a grid: a name, its value at the right, and under them a bar
+-- or the last minute as a histogram. Each cell is `{ name, value }` with
+--
+--   share, warn   the bar: 0 to 1, and whether it is trouble
+--   history       or its samples, drawn by `ui.histogram`
+--   tell          the pointer's words over the histogram
+--   note          a small line under it
+--
+-- `spec`: `of`, how many across (4, or 8 in small type); `tall`, the bar's
+-- or the histogram's height (6); `notes`, room kept for the notes; and
+-- `columns`, `bars`, `least`, `most` for `ui.histogram`.
+--
+function ui.levels.draw(g, x, y, w, cells, spec)
+  local of, tall = spec.of or 4, spec.tall or 6
+  local small = ui.type("small")
+  local face = of > 4 and small or ui.type("body")
+  local all, one = ui.levels.height(#cells, spec)
+
+  for i, c in ipairs(cells) do
+    local cx, cw = ui.grid_column(w, (i - 1) % of + 1, nil, of)
+    local cy = y + (i - 1) // of * (one + LEVEL_BETWEEN)
+    local value = tostring(c.value or "-")
+    local room = cw - gfx.measure(value, face) - 6
+
+    cx = x + cx
+    line_text(g, cx, cy, LEVEL_LINE, ui.fitted(c.name, room, face), theme.text, face)
+    line_text(g, cx + cw, cy, LEVEL_LINE, value, theme.text_dim, face, true)
+
+    cy = cy + LEVEL_LINE + LEVEL_UNDER
+
+    if c.history then
+      ui.histogram(g, cx, cy, cw, tall, c.history,
+                   { columns = spec.columns, bars = spec.bars, least = spec.least, most = spec.most,
+                     tell = c.tell })
+    else
+      ui.levels.bar(g, cx, cy, cw, c.share, c.warn)
+    end
+
+    if c.note then
+      line_text(g, cx, cy + tall + 3, FIGURE_NAME_H, ui.fitted(c.note, cw, small), theme.text_dim, small)
+    end
+  end
+
+  return all
+end
+
+-- An arrow in a square of 15: "down", "up" or "go".
+function ui.arrow(g, x, y, way, colour)
+  local xy = way == "go" and { x + 5.6, y + 3.75, x + 9.4, y + 7.5, x + 5.6, y + 11.25 }
+             or way == "up" and { x + 3.75, y + 9.4, x + 7.5, y + 5.6, x + 11.25, y + 9.4 }
+             or { x + 3.75, y + 5.6, x + 7.5, y + 9.4, x + 11.25, y + 5.6 }
+
+  g:polyline(xy, 1.25, colour or theme.text_dim)
+end
+
+--
+-- **A row of a card that opens where it is**, or goes somewhere else. The
+-- caller keeps what is open, answers the click (`ui.click`), and draws what
+-- opens under the row.
+--
+--   name, note   its words, and the dim ones at its right while closed
+--   open         drawn open: the arrow up, the name in the heavier face
+--   goes         the arrow points right: it opens another page
+--   h            its height (40)
+--   hot          the pointer is over it
+--   first, last  at the card's top or its foot, for the corners and the rule
+--
+-- The card is `ui.card_ground`, a pixel taller than its rows at each end.
+--
+function ui.fold(g, x, y, w, spec)
+  local h = spec.h or 40
+  local face = spec.open and ui.type("heading") or ui.type("body")
+
+  if spec.hot then
+    local ground = theme.mix(theme.raised, theme.line_soft, 450)
+    local r = (spec.first or spec.last) and ui.layout.card_r - 1 or 0
+
+    g:fill_round(x + 1, y, w - 2, h, ground, r)
+    if r > 0 and not spec.first then g:fill(x + 1, y, w - 2, r, ground) end
+    if r > 0 and not spec.last then g:fill(x + 1, y + h - r, w - 2, r, ground) end
+  end
+
+  if not spec.first then g:fill(x + 1, y, w - 2, 1, theme.line_soft) end
+
+  local cx, cw = ui.grid_column(w, 1, 2)
+
+  if spec.name then line_text(g, x + cx, y, h, ui.fitted(spec.name, cw, face), theme.text, face) end
+
+  if spec.note and not spec.open then
+    local nx, nw = ui.grid_column(w, 3, 4)
+    local body = ui.type("body")
+
+    line_text(g, x + nx + nw - 26, y, h, ui.fitted(spec.note, nw - 26, body), theme.text_dim, body, true)
+  end
+
+  ui.arrow(g, x + w - 14 - 15, y + h // 2 - 7, spec.goes and "go" or spec.open and "up" or "down")
+  return h
 end
 
 --

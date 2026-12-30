@@ -1,3 +1,7 @@
+0.12.518  29 December 2026
+System Monitor: a clearer Overview and Processor page
+    One sentence says how the computer is, and every core shows its last minute.
+
 0.12.517  29 December 2026
 Speed: programs answer at once beside a busy one
   A program that was waiting for an answer runs as soon as it arrives, even when another program is using the whole processor.

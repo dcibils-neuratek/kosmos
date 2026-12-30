@@ -48,13 +48,8 @@ local L = ui.layout
 
 local M = {}
 
--- What the page is as wide as: the table Process Viewer's 1080, and the
--- page's margins either side - at the other pages' 680 its eleven columns
--- would scroll sideways a column at a time.
-M.WIDTH = 1080 + 2 * 26
-
 local BAND_H, BAND_GAP = 35, 14         -- a pool's line, 6, and its bar's 8
-local VISIBLE = 12                      -- the table's rows, under its headings
+local LEAST_ROWS = 4                    -- in a window too short for more
 local STRIP_GRAPH = 56                  -- the strip's two graphs
 local SHARE_COL = cpu_page.USER_COL
 local MEMORY_COL = 0xff4fb3ff           -- the Overview's memory, the same in every look
@@ -108,12 +103,12 @@ end
 function M.new(spec)
   local S = spec.S
   local pace = spec.pace
-  local W = spec.w or M.WIDTH
+  local W = spec.w
   local ROW = ui.metrics.row
   local privilege, KERNEL_LEVEL = proctable.privilege(spec.cpu)
   local BANDS = (sys.scheduler() or {}).band_names or {}
 
-  local page = { name = "processes", title = "Processes", w = W,
+  local page = { name = "processes", title = "Programs", w = W,
                  built = nil, said = nil, said_at = 0, ended = nil }
 
   -- What each file declares, read once on the first tick: nil until then.
@@ -129,7 +124,7 @@ function M.new(spec)
   --
   local list = proctable.new{
     prefix = "sysmon: processes", x = L.page_side, y = 0, w = W - 2 * L.page_side,
-    h = 1 + ROW * (VISIBLE + 1), window = spec.window, cpu = spec.cpu, prefs = "procs",
+    h = 1 + ROW * (LEAST_ROWS + 1), window = spec.window, cpu = spec.cpu, prefs = "procs",
     on_choose = function(id, said)
       S:follow(id)
       if said then print("sysmon: strip " .. page:strip_words()) end
@@ -240,13 +235,18 @@ function M.new(spec)
     m.band = y
     y = y + BAND_H + BAND_GAP
 
+    m.strip_h = 12 + gfx.height("label") + gfx.height("ui") + 8 + STRIP_GRAPH + 10
+                + gfx.height("label") + gfx.height("ui") + 12
+
+    -- As many rows as the window has room for, the strip under them.
+    local room = (self.room or 0) - y - BAND_GAP - m.strip_h - L.page_foot - 1
+
     m.table = y
     list.view.y = y
+    list.view.h = 1 + ROW * (math.max(LEAST_ROWS, room // ROW - 1) + 1)
     y = y + list.view.h + BAND_GAP
 
     m.strip = y
-    m.strip_h = 12 + gfx.height("label") + gfx.height("ui") + 8 + STRIP_GRAPH + 10
-                + gfx.height("label") + gfx.height("ui") + 12
     y = y + m.strip_h
 
     self.h = y + L.page_foot
@@ -259,6 +259,9 @@ function M.new(spec)
   function page:chosen()
     return list:chosen()
   end
+
+  -- A program chosen from another page, and its row brought into view.
+  function page:select(id) list:select(id) end
 
   local function draw_strip(g, x, y, w, h)
     local r = list:chosen()

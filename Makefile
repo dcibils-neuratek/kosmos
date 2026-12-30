@@ -7456,6 +7456,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	  if $(HOSTDIR)/lua tools/test_meters.lua $$c >/dev/null; then \
 	    echo "FAIL: the meters' control $$c passed: the checks do not bite"; exit 1; fi; done
 	$(HOSTDIR)/lua tools/test_procshare.lua
+	$(HOSTDIR)/lua tools/test_verdict.lua
 	@# The kit's keys: every sequence the board makes read back whole, as
 	@# its key and its modifiers, and nothing typed that was not (6n, step 0).
 	$(HOSTDIR)/lua tools/test_keys.lua

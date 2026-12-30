@@ -506,6 +506,318 @@ static uint32_t colour_of(const struct series_look *look, uint32_t k)
     return k < look->ncolours ? look->colours[k] : 0xff000000u;
 }
 
+/* A column's series added up as far as the first gap, or NaN for a gap. */
+static double total_of(const struct series_pair *pairs, uint32_t n)
+{
+    double total = 0;
+    uint32_t k;
+
+    for (k = 0; k < n && !is_gap(pairs[k].mean); k++) {
+        total += pairs[k].mean;
+    }
+
+    return k > 0 ? total : gap();
+}
+
+double series_busiest(const struct series *s, unsigned k, uint64_t from, uint64_t to,
+                      uint64_t *at)
+{
+    struct series_pair pairs[SERIES_MAX];
+    double most = gap();
+
+    for (; from < to; from++) {
+        double v;
+
+        if (!series_ring_copy(s->ring, k, from, pairs, NULL)) {
+            continue;
+        }
+
+        v = total_of(pairs, s->n);
+        if (!is_gap(v) && (is_gap(most) || v >= most)) {
+            most = v;
+            *at = from;
+        }
+    }
+
+    return most;
+}
+
+/* The box and the clip in the surface's pixels, and where to paint. */
+struct canvas {
+    long x0, y0, x1, y1;            /* the box */
+    long cx0, cy0, cx1, cy1;        /* the clip, inside the box */
+    double unit;                    /* pixels to a point */
+    series_fill_fn fill;
+    void *ctx;
+};
+
+static long larger(long a, long b)  { return a > b ? a : b; }
+static long smaller(long a, long b) { return a < b ? a : b; }
+
+static struct canvas canvas_of(long x, long y, long w, long h,
+                               const struct series_place *p, series_fill_fn fill, void *ctx)
+{
+    double pct = p != NULL && p->pct > 0 ? p->pct : 100;
+    struct canvas c = { px(x, pct), px(y, pct), px(x + w, pct), px(y + h, pct),
+                        0, 0, 0, 0, pct / 100.0, fill, ctx };
+
+    c.cx0 = c.x0;
+    c.cy0 = c.y0;
+    c.cx1 = c.x1;
+    c.cy1 = c.y1;
+
+    if (p != NULL) {
+        c.cx0 = larger(c.x0, px(p->cx, pct));
+        c.cy0 = larger(c.y0, px(p->cy, pct));
+        c.cx1 = smaller(c.x1, px(p->cx + p->cw, pct));
+        c.cy1 = smaller(c.y1, px(p->cy + p->ch, pct));
+    }
+
+    return c;
+}
+
+/* A rectangle from one corner to another, inside the canvas's clip. */
+static void paint(const struct canvas *c, long x0, long y0, long x1, long y1, uint32_t colour)
+{
+    x0 = larger(x0, c->cx0);
+    y0 = larger(y0, c->cy0);
+    x1 = smaller(x1, c->cx1);
+    y1 = smaller(y1, c->cy1);
+
+    if (x1 > x0 && y1 > y0) {
+        c->fill(c->ctx, x0, y0, x1 - x0, y1 - y0, colour);
+    }
+}
+
+/* How much of the pixel row `row` lies between `from` and `to`, 0 to 1. */
+static double covered(long row, double from, double to)
+{
+    double a = from > (double)row ? from : (double)row;
+    double b = to < (double)row + 1 ? to : (double)row + 1;
+
+    return b > a ? b - a : 0;
+}
+
+/* `line` and `under` over `ground` by their shares of a pixel. */
+static uint32_t mixed(uint32_t ground, uint32_t line, double lines,
+                      uint32_t under, double unders)
+{
+    double rest = 1 - lines - unders;
+    uint32_t out = 0xff000000u;
+    int shift;
+
+    for (shift = 0; shift < 24; shift += 8) {
+        double v = (double)((ground >> shift) & 0xff) * rest
+                   + (double)((line >> shift) & 0xff) * lines
+                   + (double)((under >> shift) & 0xff) * unders;
+        long n = (long)(v + 0.5);
+
+        out |= (uint32_t)(n < 0 ? 0 : n > 255 ? 255 : n) << shift;
+    }
+
+    return out;
+}
+
+#define ACROSS 4                    /* places looked at across a pixel */
+#define LINE_HALF 0.75              /* half a line's width, in points */
+
+/* One line of a filled graph: which series, and how it stands in the box. */
+struct filled {
+    const struct series *s;
+    const struct series_look *look;
+    uint32_t k;                     /* the series; `s->n` adds them all up */
+    double floor, reach;            /* the floor's row, and the rows to `most` */
+    int up;                         /* 1 above the floor, -1 below it */
+    uint64_t held;                  /* the column `row` was last read for */
+    double row[2];                  /* that column's row and the next one's */
+};
+
+/* The row of the column at `slot` from the left, or NaN for a gap. */
+static double row_at(const struct filled *f, uint64_t slot)
+{
+    const struct series_look *look = f->look;
+    struct series_pair pairs[SERIES_MAX];
+    uint64_t from_end = (uint64_t)look->columns - slot;
+    double v;
+
+    if (from_end > look->count || from_end > look->upto
+        || !series_ring_copy(f->s->ring, look->step, look->upto - from_end, pairs, NULL)) {
+        return gap();
+    }
+
+    v = f->k < f->s->n ? pairs[f->k].mean : total_of(pairs, f->s->n);
+    if (is_gap(v)) {
+        return v;
+    }
+
+    v = v / look->most;
+    v = v < 0 ? 0 : v > 1 ? 1 : v;
+    return f->floor - f->up * v * f->reach;
+}
+
+/* The line's rows at `x` pixels into the box, a pixel's place across it. */
+static bool line_at(struct filled *f, const struct canvas *c, double x,
+                    double *from, double *to)
+{
+    double wide = (double)(c->x1 - c->x0) / (double)(f->look->columns - 1);
+    double half = LINE_HALF * c->unit;
+    uint64_t slot = (uint64_t)(x / wide);
+    double y, rise, thick, top, bottom;
+
+    if (slot != f->held) {
+        f->held = slot;
+        f->row[0] = row_at(f, slot);
+        f->row[1] = row_at(f, slot + 1);
+    }
+
+    if (is_gap(f->row[0]) || is_gap(f->row[1])) {
+        return false;
+    }
+
+    y = f->row[0] + (f->row[1] - f->row[0]) * (x / wide - (double)slot);
+    top = f->row[0] < f->row[1] ? f->row[0] : f->row[1];
+    bottom = f->row[0] < f->row[1] ? f->row[1] : f->row[0];
+
+    /* A steep line crosses more rows; the length is close without a root. */
+    rise = (bottom - top) / wide;
+    thick = half * (rise > 1 ? rise + 0.4 : 1 + 0.4 * rise);
+
+    *from = y - thick > top - half ? y - thick : top - half;
+    *to = y + thick < bottom + half ? y + thick : bottom + half;
+    return true;
+}
+
+/* A line and what lies between it and its floor, a pixel column at a time. */
+static void draw_filled(const struct canvas *c, struct filled *f,
+                        uint32_t line, uint32_t under)
+{
+    long x;
+
+    f->held = (uint64_t)-1;
+
+    for (x = c->cx0; x < c->cx1; x++) {
+        double from[ACROSS], to[ACROSS];
+        double high = 0, low = 0;
+        long first, last, row;
+        int i, n = 0;
+
+        for (i = 0; i < ACROSS; i++) {
+            double at = (double)(x - c->x0) + (i + 0.5) / ACROSS;
+
+            if (!line_at(f, c, at, &from[n], &to[n])) {
+                continue;
+            }
+            if (n == 0 || from[n] < high) { high = from[n]; }
+            if (n == 0 || to[n] > low) { low = to[n]; }
+            n++;
+        }
+
+        if (n == 0) {
+            continue;
+        }
+
+        first = floor_d(high);
+        last = -floor_d(-low);
+
+        for (row = larger(first, c->cy0); row < last && row < c->cy1; row++) {
+            double lines = 0, unders = 0;
+
+            for (i = 0; i < n; i++) {
+                lines += covered(row, from[i], to[i]);
+                unders += f->up > 0 ? covered(row, to[i], f->floor)
+                                    : covered(row, f->floor, from[i]);
+            }
+
+            paint(c, x, row, x + 1, row + 1,
+                  mixed(f->look->ground, line, lines / ACROSS, under, unders / ACROSS));
+        }
+
+        if (n == ACROSS && f->up > 0) {
+            paint(c, x, last, x + 1, floor_d(f->floor + 0.5), under);
+        } else if (n == ACROSS) {
+            paint(c, x, floor_d(f->floor + 0.5), x + 1, first, under);
+        }
+    }
+}
+
+static uint32_t fill_of(const struct series_look *look, uint32_t k)
+{
+    return look->fills != NULL && k < look->ncolours ? look->fills[k] : colour_of(look, k);
+}
+
+static void draw_area(const struct series *s, const struct canvas *c,
+                      const struct series_look *look)
+{
+    double h = (double)(c->y1 - c->y0);
+    struct filled f = { .s = s, .look = look, .k = s->n,
+                        .floor = (double)c->y1, .reach = h * 0.98, .up = 1 };
+
+    if (look->columns < 2) {
+        return;
+    }
+
+    if (look->mode == SERIES_AREA) {
+        draw_filled(c, &f, colour_of(look, 0), fill_of(look, 0));
+        return;
+    }
+
+    f.floor = (double)c->y0 + h / 2;
+    f.reach = h * 0.48;
+
+    /* The first last, so that it is the one seen where both are nought. */
+    for (f.k = s->n > 1 ? 2 : 1; f.k-- > 0;) {
+        f.up = f.k == 0 ? 1 : -1;
+        draw_filled(c, &f, colour_of(look, f.k), fill_of(look, f.k));
+    }
+}
+
+/*
+ * Bars three quarters of their place wide. The newest is in the series'
+ * colour and the older ones in its fill. A bar covers the same columns for
+ * as long as it is shown: column `n` is always in bar `n / per`.
+ */
+static void draw_histogram(const struct series *s, const struct canvas *c,
+                           const struct series_look *look)
+{
+    uint64_t per = look->per > 0 ? look->per : 1;
+    long bars = look->columns / (long)per;
+    double wide, h = (double)(c->y1 - c->y0);
+    uint64_t newest, start = look->upto - smaller((long)look->count, (long)look->upto);
+    long bar, thick;
+
+    if (bars < 1 || look->upto == 0 || !(look->most > look->least)) {
+        return;
+    }
+
+    newest = (look->upto - 1) / per;
+    wide = (double)(c->x1 - c->x0) / (double)bars;
+    thick = larger(1, floor_d(wide * 0.76 + 0.5));
+
+    for (bar = 0; bar < bars; bar++) {
+        uint64_t back = (uint64_t)(bars - 1 - bar), from, to, at;
+        long x = c->x0 + floor_d(((double)bar + 0.12) * wide + 0.5);
+        double v;
+        long tall;
+
+        if (back > newest) {
+            continue;
+        }
+
+        from = (newest - back) * per;
+        to = from + per < look->upto ? from + per : look->upto;
+        v = series_busiest(s, look->step, from > start ? from : start, to, &at);
+
+        if (is_gap(v) || v <= look->least) {
+            continue;
+        }
+
+        v = (v - look->least) / (look->most - look->least);
+        tall = larger(1, floor_d(h * (v > 1 ? 1 : v) + 0.5));
+        paint(c, x, c->y1 - tall, x + thick, c->y1,
+              back == 0 ? colour_of(look, 0) : fill_of(look, 0));
+    }
+}
+
 void series_draw(const struct series *s, long x, long y, long w, long h,
                  const struct series_look *look, const struct series_place *place,
                  series_fill_fn fill, void *ctx)
@@ -526,6 +838,17 @@ void series_draw(const struct series *s, long x, long y, long w, long h,
 
     /* `if most <= 0 then return most end`: a scale of nothing draws none. */
     if (look->mode != SERIES_STACKED && !(look->most > 0)) {
+        return;
+    }
+
+    if (look->mode >= SERIES_AREA) {
+        struct canvas c = canvas_of(x, y, w, h, place, fill, ctx);
+
+        if (look->mode == SERIES_HISTOGRAM) {
+            draw_histogram(s, &c, look);
+        } else {
+            draw_area(s, &c, look);
+        }
         return;
     }
 

@@ -55,6 +55,7 @@ local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local proctable = use("/Kosmos/Libraries/proctable.lua")
 local drivelist = use("/Kosmos/Libraries/drivelist.lua")
 local hardware = use("/Kosmos/Libraries/hardware.lua")
+local verdict = use("/Kosmos/Libraries/sysmon/verdict.lua")
 
 local M = {}
 
@@ -146,6 +147,9 @@ SOURCES.cpu = {
 
     ui.history.push(self.all, { cpu.all_kernel, cpu.all_user }, cols)
 
+    -- Since when it has worked hard without a pause.
+    self.hard_at = self:busy() > verdict.BUSY and (self.hard_at or at) or nil
+
     local heat = self.hot:take(info or {}, at, load)
 
     ui.history.push(self.heat_h, { heat and heat.temp_c or nil }, cols)
@@ -174,6 +178,8 @@ SOURCES.machine = {
     local used = percent(t.used_mb, t.total_mb)
     local nebula = self.kernel and self.kernel.memory_kb
                    and percent(self.kernel.memory_kb // 1024, t.total_mb) or nil
+
+    ui.history.push(self.used_h, { t.used_mb }, self.columns)
 
     if used and nebula and nebula > used then nebula = used end
 
@@ -231,12 +237,12 @@ SOURCES.processes = {
 
       if r.kernel then
         id, kb = 0, (self.kernel or {}).memory_kb or 0
-        top[#top + 1] = { id = 0, name = "nebula", pct = r.pct, bytes = kb * 1024 }
+        top[#top + 1] = { id = 0, name = "nebula", pct = r.pct, tenths = r.tenths, bytes = kb * 1024 }
       else
         id, kb = p.id, (p.held or p.pages or 0) * 4
 
         if not p.exited then
-          top[#top + 1] = { id = p.id, name = p.name, pct = r.pct, bytes = kb * 1024 }
+          top[#top + 1] = { id = p.id, name = p.name, pct = r.pct, tenths = r.tenths, bytes = kb * 1024 }
         end
       end
 
@@ -270,7 +276,7 @@ SOURCES.processes = {
     -- The most first, ties by id: a list that does not shuffle while
     -- nothing changes.
     table.sort(top, function(a, b)
-      if a.pct ~= b.pct then return a.pct > b.pct end
+      if a.tenths ~= b.tenths then return a.tenths > b.tenths end
       return a.id < b.id
     end)
 
@@ -624,7 +630,7 @@ function M.new(counter_hz, columns)
     proc_rows = {}, strip = { id = nil }, video = {}, wants = {},
     names = {}, conns = {}, net_open = 0, net_s = nil, render_mode = nil,
     programs = {}, prog_flows = {}, chosen_drive = nil,
-    cost = nil,
+    cost = nil, disks = { rin = 0, rout = 0 }, hard_at = nil,
   }, S)
 
   self:clear()
@@ -690,7 +696,8 @@ function S:clear()
 
   self.heat_h, self.watts_h, self.memory_h, self.held_h =
     self:kept(), self:kept(), self:kept(), self:kept()
-  self.gpu_h, self.net_h = self:kept(), self:kept(true)
+  self.used_h = self:kept()
+  self.gpu_h, self.net_h, self.disks_h = self:kept(), self:kept(true), self:kept(true)
   self.gpu_clock_h, self.gpu_mem_h, self.gpu_disp_h, self.gpu_watts_h =
     self:kept(), self:kept(), self:kept(), self:kept()
   self.proc_hist = {}
@@ -782,8 +789,43 @@ function S:take()
     end
   end
 
+  self:add_drives()
+
   self.cost = { asking = asking, taking = taking, messages = messages, calls = calls,
                 kb = collectgarbage("count") - kb }
+end
+
+-- Every drive's reading and writing together, for the Overview's row.
+function S:add_drives()
+  local rin, rout = 0, 0
+
+  for _, d in ipairs(self.drives) do
+    local m = self.drive[d.key]
+
+    if m and not m.silent then rin, rout = rin + (m.rin or 0), rout + (m.rout or 0) end
+  end
+
+  self.disks.rin, self.disks.rout = rin, rout
+  if #self.drives > 0 then ui.history.push(self.disks_h, { rin, rout }, self.columns) end
+end
+
+-- What the machine's state is judged on (`verdict.lua`).
+function S:facts()
+  local heat, b, slow = self.hot.heat, self.battery, nil
+
+  for _, src in ipairs(self.sources) do
+    if src.slow and src.drive then slow = slow or src.drive.name end
+  end
+
+  return {
+    hot = heat and heat.held == "hot",
+    used_mb = self.totals.used_mb, total_mb = self.totals.total_mb,
+    battery = b and b.percent, charging = b and b.state ~= "discharging",
+    slow = slow,
+    hard_s = self.hard_at and (sys.ticks() - self.hard_at) // self.hz or 0,
+    busiest = self.busiest[1], biggest = self.largest[1],
+    up_s = sys.ticks() // self.hz,
+  }
 end
 
 -- Whether a source has been slow to answer: its tile says so.

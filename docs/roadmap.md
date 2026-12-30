@@ -844,7 +844,11 @@ scrolling down through every card (`testing.md` 18.1284).
 getting the geolocation", "automatically"). That is `timesync.md` T6, on
 T5's real zones. Built in 0.12.386 (`testing.md` 18.1285).
 
-**System Monitor redesigned - AGREED 29 December 2026, for Release 1** (Diego: "i like the new simple design",
+**A login window can end behind the dock** (found 29 December 2026): `wm.lua` places it within `foot`, which is the
+screen's edge until the dock says its height. To do: hold login windows until the dock is up, or move them when it
+arrives.
+
+**System Monitor redesigned - AGREED 29 December 2026, for Release 1** R1 to R4 built, 0.12.518 (`testing.md` 18.1425). (Diego: "i like the new simple design",
 then "yes, build it for release 1"). `docs/sysmonitor-redesign.html` and `.md`, steps R1 to R9: one sentence and one
 row a part on the Overview, the same four parts on every page, each core with a histogram of its last minute, and
 details that open in place.
