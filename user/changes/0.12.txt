@@ -1,3 +1,12 @@
+0.12.534  30 December 2026
+Network: when the cable reaches no internet, Wi-Fi takes over
+    Kosmos notices that nothing on the internet answers through the cable,
+    moves to Wi-Fi if it is joined, and says why. It keeps checking the cable
+    and goes back to it once it works.
+Firewall: it answers on a computer with no random numbers
+    An older processor without them left the firewall waiting for ever. It
+    lets nobody in there, and says so when asked.
+
 0.12.533  30 December 2026
 Network: every connection in one place, and which one is in use
     A first page, Connections, says how this computer is online, lists the

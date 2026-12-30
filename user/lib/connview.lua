@@ -29,7 +29,7 @@ local function pill(g, right, y, h, r)
   local small = ui.type("small")
   local w = gfx.measure(r.word, small) + 20
   local used = r.word == "In use"
-  local ground = used and theme.good or theme.mix(theme.sunken, theme.text, 60)
+  local ground = r.word == "No internet" and (select(2, ui.warning_colours())) or used and theme.good or theme.mix(theme.sunken, theme.text, 60)
   local tall = 22
 
   g:fill_round(right - w, y + (h - tall) // 2, w, tall, ground, tall // 2)

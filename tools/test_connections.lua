@@ -60,6 +60,25 @@ eq(p.rows[1].word .. "/" .. p.rows[1].line, "Not connected/No cable", "out: the 
 eq(p.rows[2].line, "192.168.1.20 · Maple · 86 Mbps", "out: Wi-Fi")
 eq(p.notes.ethernet, "No cable", "out: the sidebar")
 
+-- The cable is in and reaches no internet.
+do
+  local was = { usb{ link = "up", in_use = true }, { kind = "wifi", link = "up" } }
+  local now = { usb{ link = "up", silent = true }, { kind = "wifi", link = "up", in_use = true } }
+
+  p = page(now, JOINED)
+  eq(p.say, "You are online through Wi-Fi.", "silent: the sentence")
+  eq(p.more, "The cable is connected, but nothing on the internet answers through it.", "silent: the line")
+  eq(p.rows[1].word .. "/" .. p.rows[1].ink, "No internet/warn", "silent: the cable's word")
+  eq(p.notes.ethernet, "No internet", "silent: the sidebar")
+  eq(C.moved(was, now), "Using Wi-Fi: the cable reaches no internet", "silent: the message")
+  eq(C.moved(now, was), nil, "answering again: no message")
+
+  p = page({ usb{ link = "up", in_use = true, silent = true } })
+  eq(p.say .. " " .. p.more, "You are not online. The cable is connected, but nothing on the internet answers through it.",
+     "silent alone")
+  eq(p.rows[1].word, "No internet", "silent alone: the word")
+end
+
 -- Put first again, before the network stack has moved.
 p = page({ usb{ link = "up", changed = 60 }, { kind = "wifi", link = "up", in_use = true } }, JOINED, nil, { now = 90 })
 eq(p.more, "Moving to the cable.", "back first")

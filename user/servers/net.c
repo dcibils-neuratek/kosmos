@@ -67,6 +67,8 @@
 #include "netproto.h"
 #include "tcpring.h"
 #include "dnsmsg.h"
+#include "inetsum.h"
+#include "netprobe.h"
 #include "tcp_reasm.h"
 #include "fwrules.h"
 #include "../init/say.h"
@@ -262,6 +264,7 @@ struct asking {
     /* Asked while this machine was still asking for its address, and not
      * sent yet: the name is kept here until it can be (`release_held`). */
     bool     held;
+    uint64_t asked_at;              /* when it was sent */
     uint16_t length;
     uint8_t  name[NET_PAYLOAD_MAX];
 };
@@ -787,37 +790,10 @@ static void *claim_used(struct table *t)
  * this file had copies of.
  *----------------------------------------------------------------------*/
 
-/*
- * The one's-complement checksum RFC 1071 describes, and the two things
- * about it that catch people.
- *
- * It is computed over 16-bit words with the carries folded back in, and the
- * *complement* is what goes in the field - so running it again over a buffer
- * that already holds its own checksum gives zero, which is how a receiver
- * verifies one without knowing where the field is.
- *
- * An odd length pads with a zero byte on the right rather than the left.
- * Getting that backwards produces a checksum that is correct for every
- * even-length packet, which is most of them.
- */
+/* RFC 1071's checksum (`inetsum.h`). */
 static uint16_t checksum(const uint8_t *data, unsigned length)
 {
-    uint32_t sum = 0;
-    unsigned i;
-
-    for (i = 0; i + 1 < length; i += 2) {
-        sum += get_be16(data + i);
-    }
-
-    if ((length & 1u) != 0) {
-        sum += (uint32_t)data[length - 1] << 8;
-    }
-
-    while ((sum >> 16) != 0) {
-        sum = (sum & 0xffffu) + (sum >> 16);
-    }
-
-    return (uint16_t)(~sum & 0xffffu);
+    return inet_checksum(data, length);
 }
 
 static bool same_addr(const struct net_addr *a, const struct net_addr *b)
@@ -960,6 +936,13 @@ struct wire_at {
     uint32_t          link;             /* its link as last looked at */
     uint64_t          changed_at;       /* counter, when that changed, or 0 */
     uint64_t          looked_at;        /* counter, the last SEND */
+
+    /* Nothing on the internet answers through it, and what is asked there
+     * from time to time to know when something does (`netprobe.h`). */
+    bool              silent;
+    struct netprobe   probe;
+    uint64_t          probe_at;         /* counter, the last question */
+    unsigned          probes;
 };
 
 static struct {
@@ -1036,6 +1019,23 @@ static bool wire_carries(unsigned i)
 
 static void iface_apply(void);
 static unsigned iface_now(void);
+static void outside_forget(void);
+
+static void wire_answers(unsigned i)
+{
+    struct say_line line;
+
+    if (!wire.at[i].silent) {
+        return;
+    }
+
+    wire.at[i].silent = false;
+    say_begin(&line);
+    say_text(&line, "net: the internet answers through wire ");
+    say_dec(&line, i + 1u);
+    say_text(&line, " again");
+    say_send(net.console, &line);
+}
 
 /* The kinds, the first used first (`NET_OP_ORDER`). */
 static uint8_t wire_kinds[NET_ADAPTER_KINDS] = {
@@ -1110,14 +1110,16 @@ static void wire_watch(void)
                 w->changed_at = kosmos_ticks();
             }
 
+            w->silent = false;          /* another network, perhaps */
+
             w->link = link;
         }
     }
 }
 
 /*
- * **Which wire frames go through**: the first that carries anything, and
- * when none does, the one already in use - or the first attached, so a
+ * **Which wire frames go through**: the first through which the internet
+ * answers, then the first that carries anything, and when none does, the one already in use - or the first attached, so a
  * machine whose only adapter is a radio not yet joined still has it. A
  * move between two wires is a move between two networks, most likely, so
  * an address that came from DHCP is asked for again on the new one; an
@@ -1132,6 +1134,12 @@ static void wire_choose(void)
     unsigned i;
 
     wire_sort(order);
+
+    for (i = 0; i < wire.count && best < 0; i++) {
+        if (wire_carries(order[i]) && !wire.at[order[i]].silent) {
+            best = (int)order[i];
+        }
+    }
 
     for (i = 0; i < wire.count && best < 0; i++) {
         if (wire_carries(order[i])) {
@@ -1153,6 +1161,7 @@ static void wire_choose(void)
         return;
     }
 
+    outside_forget();
     wire.active = best;
     wire.attached = best >= 0;
     wire.cap = best >= 0 ? wire.caps[best] : -1;
@@ -1188,7 +1197,8 @@ static void wire_choose(void)
     say_dec(&line, (unsigned)was + 1u);
     say_text(&line, wire_off((unsigned)was) ? " is turned off"
                     : !wire.at[was].attached ? " is gone"
-                    : wire_carries((unsigned)was) ? " comes after it" : " carries nothing");
+                    : !wire_carries((unsigned)was) ? " carries nothing"
+                    : wire.at[was].silent ? " reaches no internet" : " comes after it");
     say_send(net.console, &line);
 
     memset(net.arp, 0, sizeof(net.arp));
@@ -1346,6 +1356,70 @@ static bool wire_attach(void)
     return wire.attached;
 }
 
+/* A frame out through any wire. False when its ring is full. */
+static bool wire_put(unsigned i, const uint8_t *frame, unsigned bytes)
+{
+    struct eth_ring *r = wire.at[i].ring;
+    struct eth_reply rep;
+    uint32_t write = r->out_write;
+
+    if (eth_ring_space(write, eth_ring_acquire(&r->out_read)) == 0) {
+        return false;
+    }
+
+    memcpy(eth_ring_out(r, write), frame, bytes);
+    r->out_length[write % ETH_RING_SLOTS] = bytes;
+    eth_ring_publish(&r->out_write, write + 1u);
+    return wire_ask_wire(i, ETH_OP_SEND, &rep);
+}
+
+/* A frame that arrived on a wire the internet does not answer through. The
+ * stack answers for its own address on the wire in use. */
+static void probe_hears(unsigned i, const uint8_t *frame, unsigned bytes)
+{
+    struct wire_at *w = &wire.at[i];
+    uint8_t reply[NETPROBE_FRAME_MAX];
+    unsigned length = 0;
+    bool met = w->probe.router_known;
+    enum netprobe_said said = netprobe_heard(&w->probe, frame, bytes, reply, &length);
+
+    if (length != 0 && (int)i != wire.active) {
+        (void)wire_put(i, reply, length);
+    }
+
+    if (said == NETPROBE_BACK) {
+        wire_answers(i);
+    } else if (!met && w->probe.router_known) {
+        w->probe_at = 0;                /* the question itself, at once */
+    }
+}
+
+/* Asks again through every wire the internet does not answer through: every
+ * five seconds for a minute, then every thirty. */
+static void probe_tick(void)
+{
+    uint8_t frame[NETPROBE_FRAME_MAX];
+    unsigned i, length;
+
+    for (i = 0; i < wire.count; i++) {
+        struct wire_at *w = &wire.at[i];
+        uint64_t now = kosmos_ticks();
+
+        if (!w->silent || !wire_carries(i)
+            || (w->probe_at != 0 && now - w->probe_at < net.hz * (w->probes < 12u ? 5u : 30u))) {
+            continue;
+        }
+
+        w->probe_at = now;
+        w->probes++;
+        length = netprobe_ask(&w->probe, frame);
+
+        if (length != 0) {
+            (void)wire_put(i, frame, length);
+        }
+    }
+}
+
 /* What arrived on a wire not in use is let go, so its ring never fills
  * and the driver never counts it as frames it had no room for. */
 static void wire_let_go(void)
@@ -1354,10 +1428,24 @@ static void wire_let_go(void)
 
     for (i = 0; i < wire.count; i++) {
         struct eth_ring *r = wire.at[i].ring;
+        uint32_t read, write;
 
-        if ((int)i != wire.active && wire.at[i].attached) {
-            eth_ring_publish(&r->in_read, eth_ring_acquire(&r->in_write));
+        if ((int)i == wire.active || !wire.at[i].attached) {
+            continue;
         }
+
+        write = eth_ring_acquire(&r->in_write);
+
+        for (read = r->in_read; wire.at[i].silent && eth_ring_ready(write, read) != 0; read++) {
+            uint32_t bytes = r->in_length[read % ETH_RING_SLOTS];
+
+            if (bytes <= ETH_RING_SLOT && bytes <= sizeof(net.frame)) {
+                memcpy(net.frame, eth_ring_in(r, read), bytes);
+                probe_hears(i, net.frame, bytes);
+            }
+        }
+
+        eth_ring_publish(&r->in_read, write);
     }
 }
 
@@ -1624,6 +1712,114 @@ static unsigned prefix_of(const struct net_addr *mask)
     }
 
     return bits;
+}
+
+static bool tunnel_dns(void);
+
+/*
+ * **Whether the internet answers** (`docs/netadapters.html`, decision 3),
+ * from what programs ask for anyway. Two different things in a row that do
+ * not answer, or an address nobody gives, make the wire in use silent, and
+ * `wire_choose` prefers any other. Anything that does answer ends that.
+ */
+static struct {
+    struct netprobe last;               /* what did not answer, of `kind` */
+    uint64_t        since;              /* counter, when this wire was taken */
+} outside;
+
+static void outside_forget(void)
+{
+    outside.last.kind = NETPROBE_NONE;
+    outside.since = kosmos_ticks();
+}
+
+static void outside_heard(void)
+{
+    outside.last.kind = NETPROBE_NONE;
+
+    if (wire.active >= 0) {
+        wire_answers((unsigned)wire.active);
+    }
+}
+
+/* `what` did not answer; its kind and subject are filled in. */
+static void outside_silent(const struct netprobe *what)
+{
+    struct wire_at *w;
+    struct say_line line;
+    bool same = what->kind == outside.last.kind
+             && memcmp(what->host, outside.last.host, 4) == 0
+             && what->name_length == outside.last.name_length
+             && memcmp(what->name, outside.last.name, what->name_length) == 0;
+
+    if (wire.active < 0 || wire.at[wire.active].silent || same) {
+        return;
+    }
+
+    if (outside.last.kind == NETPROBE_NONE && what->kind != NETPROBE_LEASE) {
+        outside.last = *what;
+        return;
+    }
+
+    w = &wire.at[wire.active];
+    w->silent = true;
+    w->probe = *what;
+    w->probe_at = kosmos_ticks();
+    w->probes = 0;
+    memcpy(w->probe.mac, w->mac, 6);
+    memcpy(w->probe.address, net.address.byte, 4);
+    memcpy(w->probe.router, net.gateway.byte, 4);
+    memcpy(w->probe.dns, net.dns.byte, 4);
+
+    say_begin(&line);
+    say_text(&line, what->kind == NETPROBE_LEASE ? "net: nobody gives an address through wire "
+                                                 : "net: nothing on the internet answers through wire ");
+    say_dec(&line, (unsigned)wire.active + 1u);
+    say_send(net.console, &line);
+}
+
+/* A computer outside this network: a public address, by any router. */
+static bool outside_is(const struct net_addr *a)
+{
+    const uint8_t *b = a->byte;
+
+    return b[0] != 0 && b[0] != 10 && b[0] != 127 && b[0] < 224
+        && !(b[0] == 172 && (b[1] & 0xf0u) == 16) && !(b[0] == 192 && b[1] == 168)
+        && !(b[0] == 169 && b[1] == 254)
+        && !(net.configured && in_prefix(a, &net.address, prefix_of(&net.netmask)));
+}
+
+/* A name the DNS server gave no answer for, unless a tunnel's was asked. */
+static void name_silent(const struct asking *a)
+{
+    struct netprobe what;
+
+    if (a->held || a->asked_at < outside.since || tunnel_dns()) {
+        return;
+    }
+
+    memset(&what, 0, sizeof(what));
+    what.kind = NETPROBE_NAME;
+    what.name_length = a->length < sizeof(what.name) ? a->length : (unsigned)sizeof(what.name);
+    memcpy(what.name, a->name, what.name_length);
+    outside_silent(&what);
+}
+
+/* A computer that has not answered for seven seconds. */
+static void host_silent(const struct conn *c)
+{
+    struct netprobe what;
+
+    if (c->via != VIA_ETH || !outside_is(&c->remote)
+        || kosmos_ticks() - outside.since < net.hz * 8u) {
+        return;
+    }
+
+    memset(&what, 0, sizeof(what));
+    what.kind = NETPROBE_HOST;
+    what.port = c->remote_port;
+    memcpy(what.host, c->remote.byte, 4);
+    outside_silent(&what);
 }
 
 static unsigned route_for(const struct net_addr *to)
@@ -2183,6 +2379,10 @@ static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
     memcpy(from.byte, packet + IP_SRC, 4);
     memcpy(to.byte, packet + IP_DST, 4);
 
+    if (via == VIA_ETH && outside_is(&from)) {
+        outside_heard();
+    }
+
     /* This machine's addresses come from it alone: from a wire, an
      * impostor; and from the loop, nothing else is possible. */
     if (via == VIA_LOOP ? !(own(&from) && own(&to))
@@ -2401,6 +2601,14 @@ static void dns_receive(const uint8_t *msg, unsigned len)
     /* The low four bits of the second flags byte are the response code, and
      * 3 is "there is no such name" - which is an answer, not a failure to
      * get one, and the caller should hear the difference. */
+    if ((msg[3] & 0x0fu) == 0 || (msg[3] & 0x0fu) == 3u) {
+        if (!tunnel_dns()) {
+            outside_heard();
+        }
+    } else {
+        name_silent(a);
+    }
+
     if ((msg[3] & 0x0fu) != 0) {
         reply.status = NET_ERR_NO_NAME;
         answer(a->who, &reply);
@@ -2695,6 +2903,13 @@ static void dhcp_tick(void)
     } else {
         net.dhcp.next_at = now + net.hz * (net.dhcp.tries < 2 ? 1u << net.dhcp.tries : 4u);
         net.dhcp.tries++;
+
+        /* Eleven seconds with no answer. */
+        if (net.dhcp.tries == 5) {
+            struct netprobe what = { .kind = NETPROBE_LEASE };
+
+            outside_silent(&what);
+        }
     }
 }
 
@@ -2837,30 +3052,7 @@ static uint16_t tcp_checksum(const struct net_addr *src,
                              const struct net_addr *dst,
                              const uint8_t *segment, unsigned length)
 {
-    uint32_t sum = 0;
-    unsigned i;
-
-    for (i = 0; i < 4; i += 2) {
-        sum += (uint32_t)((src->byte[i] << 8) | src->byte[i + 1]);
-        sum += (uint32_t)((dst->byte[i] << 8) | dst->byte[i + 1]);
-    }
-
-    sum += IP_PROTO_TCP;
-    sum += length;
-
-    for (i = 0; i + 1 < length; i += 2) {
-        sum += get_be16(segment + i);
-    }
-
-    if ((length & 1u) != 0) {
-        sum += (uint32_t)segment[length - 1] << 8;
-    }
-
-    while ((sum >> 16) != 0) {
-        sum = (sum & 0xffffu) + (sum >> 16);
-    }
-
-    return (uint16_t)(~sum & 0xffffu);
+    return inet_tcp_checksum(src->byte, dst->byte, segment, length);
 }
 
 static struct conn *conn_at(uint64_t handle)
@@ -4789,6 +4981,10 @@ static void drain_frames(void)
             memcpy(net.frame, eth_ring_in(wire.ring, read), bytes);
             eth_ring_publish(&wire.ring->in_read, read + 1u);
             got = (long)bytes;
+
+            if (bytes != 0 && wire.at[wire.active].silent) {
+                probe_hears((unsigned)wire.active, net.frame, bytes);
+            }
         } else {
             got = kosmos_net_recv(net.frame, sizeof(net.frame));
 
@@ -4898,6 +5094,7 @@ static void release_held(void)
             fail(a->who, NET_ERR_NO_RESOLVER);
         } else if (dns_ask((const char *)a->name, a->length, a->id)) {
             a->held = false;
+            a->asked_at = kosmos_ticks();
         }
     }
 
@@ -4979,6 +5176,9 @@ static void resolve(const struct net_request *req, uint64_t sender)
     a->used  = true;
     a->who   = sender;
     a->id    = id;
+    a->asked_at = kosmos_ticks();
+    a->length = (uint16_t)req->length;
+    memcpy(a->name, req->payload, req->length);
     a->until = req->wait_ticks
              ? kosmos_ticks() + in_counter(req->wait_ticks)
              : 0;
@@ -5366,6 +5566,10 @@ static void adapters_said(struct net_reply *r)
 
         if (!w->attached) {
             a->state |= NET_ADAPTER_GONE;
+        }
+
+        if (w->silent) {
+            a->state |= NET_ADAPTER_SILENT;
         }
 
         if (w->changed_at != 0) {
@@ -6946,6 +7150,7 @@ static void expire(uint64_t hz)
 
         if (a->used && a->until != 0 && now > a->until) {
             a->used = false;
+            name_silent(a);
             fail(a->who, a->held ? NET_ERR_NO_ROUTE : NET_ERR_TIMEOUT);
             a->held = false;
         }
@@ -7049,6 +7254,10 @@ static void expire(uint64_t hz)
 
         c->tries++;
 
+        if (c->tries == 3 && c->state == ST_SYN_SENT) {
+            host_silent(c);
+        }
+
         if (c->tries > 5) {
             conn_die(c, (c->state == ST_SYN_SENT) ? NET_ERR_TIMEOUT
                                                   : NET_ERR_CLOSED);
@@ -7124,12 +7333,13 @@ static void door_main(unsigned long which)
 
         in->tag = token;
 
-        if (kosmos_call(net_endpoint, in, back) != 0) {
+        /* Without a token the door is shut, and says so to whoever asks. */
+        if (token == 0 || kosmos_call(net_endpoint, in, back) != 0) {
             struct net_reply reply;
 
             memset(back, 0, sizeof(*back));
             memset(&reply, 0, sizeof(reply));
-            reply.status = NET_ERR_BAD_OP;
+            reply.status = token == 0 ? NET_ERR_REFUSED : NET_ERR_BAD_OP;
             back->length = sizeof(reply);
             memcpy(back->data, &reply, sizeof(reply));
         }
@@ -7148,7 +7358,8 @@ static void door_main(unsigned long which)
 
 /*
  * The door's thread started, with a token drawn for it. Never 0, which is
- * what a message nobody stamped has, and 0 again when there is no thread.
+ * what a message nobody stamped has. On a machine with no random numbers it
+ * stays 0 and the thread refuses what is asked, so nobody waits for good.
  */
 static void door_open(unsigned which, long door, uint64_t *token)
 {
@@ -7156,7 +7367,11 @@ static void door_open(unsigned which, long door, uint64_t *token)
            && kosmos_entropy(token, sizeof(*token)) == (long)sizeof(*token)) {
     }
 
-    if (door >= 0 && *token != 0 && kosmos_thread_start(door_main, which) < 0) {
+    if (door >= 0 && *token == 0) {
+        say(net.console, "net: no random numbers for a door; it is shut, and refuses what is asked of it\n");
+    }
+
+    if (door >= 0 && kosmos_thread_start(door_main, which) < 0) {
         *token = 0;
     }
 }
@@ -7597,10 +7812,11 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
             }
 
             /* A link that went down or came back, read from the rings. */
+            wire_let_go();
             wire_watch();
             wire_choose();
             network_follow();
-            wire_let_go();
+            probe_tick();
         }
 
         drain();

@@ -330,6 +330,7 @@
 #define NET_ADAPTER_OFF       2u    /* turned off (`NET_OP_LINK`) */
 #define NET_ADAPTER_CHANGED   4u    /* its link was seen to change */
 #define NET_ADAPTER_GONE      8u    /* unplugged, or its driver not answering */
+#define NET_ADAPTER_SILENT    16u   /* nothing on the internet answers through it */
 #define NET_ADAPTERS_MOST     3u
 
 struct net_adapter {

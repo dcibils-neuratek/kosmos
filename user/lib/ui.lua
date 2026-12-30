@@ -3743,9 +3743,10 @@ function ui.sidebar(spec)
           right = right - 14 - 6
         elseif it.note then
           local nw = gfx.measure(tostring(it.note), small())
+          local ink = it.note_ink == "warn" and (ui.warning_colours()) or theme[it.note_ink or "text_dim"]
 
           g:text(right - nw, r.y + (r.h - gfx.height(small())) // 2,
-                 tostring(it.note), bright and theme.text_on or theme[it.note_ink or "text_dim"],
+                 tostring(it.note), bright and theme.text_on or ink,
                  nil, small())
           right = right - nw - 6
         end

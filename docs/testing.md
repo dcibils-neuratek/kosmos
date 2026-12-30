@@ -55780,3 +55780,38 @@ run found one fault: for a second after the cable was put first again, the page 
 A run under load found another: the page looks again every second and a half, and a look that landed between the press
 on a row and its first movement replaced the rows, so the drag was lost. The page holds still while a row is held. The
 suite holds a row for 2.5 s before it moves it, and fails without that.
+
+## 18.1443 A cable that reaches no internet (0.12.534, 30 December 2026)
+
+`docs/netadapters.html`, decision 3. The network stack judges by what programs ask for anyway. A connection is silent
+when two different things outside in a row get no answer (a name the DNS server gives no address for, or a computer that
+has not answered for seven seconds), or when nobody gives an address for eleven seconds. Any answer from outside ends
+it. A silent connection is used only when every other one is silent too.
+
+It asks the silent one for the last of those things again, every five seconds for a minute and then every thirty, with
+the address it had there (`netprobe.c`). Nobody is contacted that a program had not asked for.
+
+- `test_netprobe`, 20 checks on the Mac: the questions, what counts as an answer, and every answer cut short at every
+  length, under the undefined-behaviour checker.
+- `x86-handover`, 16 checks: a cable to a router written in Python, and the simulated radio. Names answered, one that
+  does not exist among them: nothing moves. The router's line down: one name asked twice is not enough, a second name
+  is. It stays on Wi-Fi while the cable is silent, goes back when it answers, and the same for a router that gives no
+  address.
+
+Known: a VPN's traffic says nothing about the cable except the packets from its server, and a DNS server that answers
+from what it remembers makes the cable look alive.
+
+## 18.1444 A machine with no random numbers, and a firewall that never answered (0.12.534, 30 December 2026)
+
+The whole gate failed `x86-keys` every time: "init: the firewall has not answered for 15 seconds; ended" was printed in
+the middle of the line being typed. The watchdog of 0.12.532 had found an older fault. The network stack stamps what
+comes through its two private doors, the firewall's and the VPN's, with a random word. On a machine with no source of
+random numbers it had no word and started nothing behind the doors, so the firewall waited at its first question for
+good and `fw` never answered. Nothing was let in meanwhile, because the stack has no rules until it is sent some.
+
+A door with no word is shut now and says so, as the disk server's are (`diskfs.c`). `wgd` waited for ever for random
+numbers when asked for a new key, and refuses. `x86-watchdog` boots a machine without the device: the firewall answers
+`fw`, and nothing is ended for silence.
+
+In the same gate `x86-mail-4` failed once, its test server closing the connection under load, and passed three times
+alone; `x86-equaliser`, `x86-crossfade` and `x86-player-exact` were starved and passed when run again.

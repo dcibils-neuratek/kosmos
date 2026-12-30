@@ -499,6 +499,11 @@ suite("x86-screens", "app", ["app:screens", "lib:rfb.lua", "program:vncd", "kit:
 suite("x86-netsettings", "app", [NET, WM, "app:network", "lib:ipv4.lua", "lib:hardware.lua", "driver:net/e1000",
                                  "program:service", "files:tools/run_netsettings.py"],
       "run_netsettings.py: Network's Ethernet page - the cable off and on, its link, DHCP or typed in, kept across a stack restart")
+suite("x86-handover", "core", [NET, "files:user/servers/netprobe.c", "files:user/servers/netprobe.h",
+                               "files:user/servers/inetsum.h", "driver:net/e1000", "lib:wifi.lua",
+                               "files:tools/run_handover.py"],
+      "run_handover.py: a cable that reaches no internet hands over to Wi-Fi, is asked again, and takes "
+      "over when it answers")
 suite("x86-connections", "app", [NET, WM, "app:network", "app:deskbar", "lib:connections.lua", "lib:connview.lua",
                                  "lib:indicators.lua", "lib:wifi.lua", "driver:net/e1000",
                                  "files:tools/run_connections.py", "files:tools/run_wifi.py"],

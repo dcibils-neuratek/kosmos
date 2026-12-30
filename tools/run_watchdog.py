@@ -168,6 +168,30 @@ def starved(fails):
         guest.close()
 
 
+def norandom(fails):
+    """With no random numbers the stack's private doors are shut: the firewall
+    is told so, still answers, and is not taken for one that hangs."""
+    kept = R.X86_ARGS
+    at = kept.index("virtio-rng-pci")
+    R.X86_ARGS = kept[:at - 1] + kept[at + 1:]
+    try:
+        guest = machine()
+    finally:
+        R.X86_ARGS = kept
+    try:
+        guest.wait_for(R.PROMPT, "reached the shell prompt")
+        guest.wait_for("net: no random numbers for a door", "said its doors are shut")
+        time.sleep(20)                          # longer than the watchdog allows
+        mark = len(guest.seen)
+        guest.type("fw")
+        guest.wait_for("firewall: on", "the firewall answered", since=mark)
+        ended = [l for l in guest.seen.splitlines() if "has not answered for" in l]
+        if ended:
+            fails.append("norandom: " + "; ".join(ended))
+    finally:
+        guest.close()
+
+
 def main():
     fails = []
 
@@ -177,7 +201,7 @@ def main():
         except Exception as e:                  # noqa: BLE001 - said below
             fails.append("%s: %s" % (case.__name__, str(e)[:600]))
 
-    threads = [threading.Thread(target=run, args=(c,)) for c in ((once, stopped, always, starved) if len(sys.argv) < 3 else (globals()[sys.argv[2]],))]
+    threads = [threading.Thread(target=run, args=(c,)) for c in ((once, stopped, always, starved, norandom) if len(sys.argv) < 3 else (globals()[sys.argv[2]],))]
     for t in threads:
         t.start()
         time.sleep(0.5)                         # the arguments are one list, read at start
@@ -190,7 +214,8 @@ def main():
 
     print("PASS: a driver that hangs - ended and started again with the network back and nothing "
           "else touched; its card cut off from memory while no driver runs; left off after "
-          "the fourth time; and servers with no time to answer left alone")
+          "the fourth time; servers with no time to answer left alone; and a firewall that "
+          "answers on a machine with no random numbers")
     return 0
 
 

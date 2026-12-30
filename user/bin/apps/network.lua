@@ -215,6 +215,11 @@ function conn.band(id)
     return "In use", cable and "Everything goes through this cable." or "Everything goes through Wi-Fi."
   end
 
+  if note == "No internet" then
+    return note, (cable and "The cable is connected" or "Wi-Fi is joined")
+                 .. ", but nothing on the internet answers through it. Kosmos goes back to it when something does."
+  end
+
   if note == "Ready" then
     return "Ready", cable and "Wi-Fi is in use. The cable takes over if Wi-Fi loses its network."
                     or "The cable is in use. Wi-Fi takes over if it is unplugged."
@@ -1179,7 +1184,7 @@ local function side_note()
 
     if side.items[i].note ~= want then
       side.items[i].note = want
-      side.items[i].note_ink = want == "In use" and "good" or nil
+      side.items[i].note_ink = want == "In use" and "good" or want == "No internet" and "warn" or nil
       win.dirty = true
     end
   end

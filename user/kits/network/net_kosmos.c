@@ -367,6 +367,8 @@ static int l_adapters(lua_State *L)
         lua_setfield(L, -2, "off");
         lua_pushboolean(L, (a.state & NET_ADAPTER_GONE) != 0);
         lua_setfield(L, -2, "gone");
+        lua_pushboolean(L, (a.state & NET_ADAPTER_SILENT) != 0);
+        lua_setfield(L, -2, "silent");
         lua_pushlstring(L, (const char *)a.mac, sizeof(a.mac));
         lua_setfield(L, -2, "mac");
 

@@ -131,7 +131,8 @@ local function row_of(l, a)
   end
 
   r.dim = r.word == "Off" or r.word == "Not connected"
-  if r.word == "In use" then r.ink = "good" end
+  if a.silent and (r.word == "In use" or r.word == "Ready") then r.word = "No internet" end
+  if r.word == "In use" then r.ink = "good" elseif r.word == "No internet" then r.ink = "warn" end
   return r
 end
 
@@ -150,7 +151,7 @@ local function said(l, list, rows)
   local at
 
   for i, r in ipairs(rows) do
-    if r.word == "In use" then at = i end
+    if list[i].in_use and not r.dim then at = i end
   end
 
   if not at then
@@ -175,8 +176,17 @@ local function said(l, list, rows)
   local through = cable(used.kind) and "the cable" or "Wi-Fi"
   local say = "You are online through " .. through .. "."
 
+  local function silent(a)
+    return (cable(a.kind) and "The cable is connected" or "Wi-Fi is joined")
+           .. ", but nothing on the internet answers through it."
+  end
+
+  if used.silent then return "You are not online.", silent(used) end
+
   -- The one that should be used and is not, then the one that waits.
   for i = 1, at - 1 do
+    if rows[i].word == "No internet" then return say, silent(list[i]) end
+
     if rows[i].word == "Ready" then
       return say, "Moving to " .. (cable(list[i].kind) and "the cable." or "Wi-Fi.")
     end
@@ -226,7 +236,7 @@ function M.page(l)
   for i, a in ipairs(list) do rows[i] = row_of(l, a) end
 
   -- The sidebar's word for each page: the best of its adapters'.
-  local worth = { ["In use"] = 3, Ready = 2 }
+  local worth = { ["In use"] = 4, ["No internet"] = 3, Ready = 2 }
 
   for i, r in ipairs(rows) do
     local had = notes[r.page]
@@ -266,9 +276,10 @@ function M.moved(was, now)
     if a.kind == after.kind then return nil end
 
     if a.kind == before.kind then
-      if a.off or a.link ~= "down" then return nil end
+      if a.off or a.link ~= "down" and not a.silent then return nil end
 
-      local why = a.kind == "wifi" and "Wi-Fi lost its network"
+      local why = a.link ~= "down" and (a.kind == "wifi" and "Wi-Fi" or "the cable") .. " reaches no internet"
+                  or a.kind == "wifi" and "Wi-Fi lost its network"
                   or a.gone and (a.kind == "usb" and "the Ethernet adapter was unplugged"
                                  or "the Ethernet driver stopped answering")
                   or "the cable was unplugged"

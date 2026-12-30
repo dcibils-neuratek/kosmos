@@ -1076,9 +1076,11 @@ static void serve(const struct vpn_request *rq, struct vpn_reply *rp)
 
         if (rq->op == VPN_OP_KEEP_KEY) {
             memcpy(key, rq->key, 32);
-        } else {
-            random_bytes(NULL, key, 32);
+        } else if (kosmos_entropy(key, 32) == 32) {
             clamp(key);
+        } else {
+            rp->error = VPN_ERR_KEYRING;    /* no random numbers for a key */
+            break;
         }
 
         if (keyring_ask(KEY_OP_PUT, rq->config.name, key) != 0) {
