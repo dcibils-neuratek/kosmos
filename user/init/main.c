@@ -137,6 +137,10 @@ void keyring_server(long smb_door, long manage_door, long disk, long devices,
  * across a restart (`struct notify_kept`), or -1. */
 void notify_server(long endpoint, long console, long kept);
 
+/* /Devices/update: its own endpoint, the sticks' blocks and their write door,
+ * and the console's. */
+void updated_server(long endpoint, long blocks_door, long write_door, long console_cap);
+
 /* /Network/Firewall (`docs/firewall.md` F2): its own endpoint, the stack's
  * firewall door, the disk's, the devices server's, the console's and the
  * notification server's. */
@@ -194,6 +198,7 @@ void vmm_server(long running, long ram, long setup, long more1, long more2, long
 #define ROLE_NTFS     39UL    /* NTFS volumes, for /Drives (`ntfsproto.h`) */
 #define ROLE_WIFI     40UL    /* /Devices/wifi: the Wi-Fi station (`docs/wifi.md`) */
 #define ROLE_IWX      41UL    /* an Intel Wi-Fi radio, where there is one (`wifi.md` W8) */
+#define ROLE_UPDATE   43UL    /* /Devices/update (`docs/selfupdate.md` U2) */
 #define ROLE_FIREWALL 42UL    /* /Network/Firewall (`docs/firewall.md` F2) */
 
 /*
@@ -2409,6 +2414,12 @@ int main(unsigned long arg)
         smbd_server(0, 1, 2, 3, kosmos_cap_check(4) == 0 ? 4 : -1,
                     kosmos_cap_check(5) == 0 ? 5 : -1,
                     kosmos_cap_check(6) == 0 ? 6 : -1);
+        kosmos_exit(0);
+    }
+
+    if (arg == ROLE_UPDATE) {
+        named("updated");
+        updated_server(0, 1, 2, 3);
         kosmos_exit(0);
     }
 

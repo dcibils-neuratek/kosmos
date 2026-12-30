@@ -5,7 +5,8 @@ Diego, 30 December 2026: "I want a way for you to keep pushing updates and I
 can put them on the t14 and try new builds", "Can't we just use some sort of
 self updating with the packages system for new kernels and else as well?"
 
-R1-28 in `release1.md`. U1 built in 0.12.527 (`testing.md` 18.1436); the rest designed.
+R1-28 in `release1.md`. U1 built in 0.12.527 (`testing.md` 18.1436), U2 in 0.12.528
+(18.1437); the rest designed.
 
 ## What a person can do
 
@@ -43,19 +44,30 @@ A stick written before this needs one last `tools/mkusb.sh IMAGE --keep-home`.
 2. With one to try, it first writes that it has been tried, and then loads it.
    If the firmware will not write the file, it loads the good one.
 3. One whose sums do not match is not started; the good one is.
-4. Once the desktop is up, `init` tells `updated`, which makes it the good one.
+4. Once the desktop has been up for ten seconds, `system started`, which the
+   shell runs on such a start, tells `updated`, and that one becomes the good
+   one. `updated` takes the word from that file in the image and no other.
 
 A start that hangs is ended by the power button, and the next one is the old
 Kosmos, since step 2 came before it.
 
 ## Who may write it
 
-`updated` holds the only door that writes the start-up partition, and only that
-partition. It checks the signature and the sums itself, from the region it was
-given, before it writes a block, and reads back what it wrote. So a
-program that reaches it can offer it a Kosmos and cannot make it take one that
-is not signed. It refuses one older than the one running unless a person asked
-to go back. Downloaded bytes travel in a region; a message says where they are.
+`/Devices/update` is `updated` (`user/servers/updated.c`), and only a program in
+the image that declares `needs update` is handed it. It copies the offered
+Kosmos into its own memory first, so nobody can change it between the check and
+the write. Then it checks the signature and the sum, writes the spare place,
+reads it back, and only then records it as the next to try. It finds the stick
+by `/Home`'s partition, which is on the same one. A program that reaches it can
+offer it a Kosmos and cannot make it take one that is not signed, and it never
+takes one older than the one running: going back is to the one already on the
+stick, and only when that one is whole.
+
+What is signed is five lines beside the Kosmos: what it is, the processor, the
+version, its size and its SHA-256 (`updatesign.h`).
+
+`updated` holds the sticks' write door, which reaches the whole stick except
+the partitions the disk servers guard. The drive server holds the same one.
 
 ## Steps
 

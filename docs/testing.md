@@ -55666,3 +55666,21 @@ installer told that another brought the package fetches nothing (20 checks; the 
 they ran: they work out the protocol stamp from those headers, and the image had been built with the stamp from before.
 They pass on the tree as committed. `x86-usb-2` failed in the whole run at 100.8 ms for the mouse against 90 (R1-29) and
 passed on its own.
+
+## 18.1437 A new Kosmos put on the stick by the one running (0.12.528, 30 December 2026)
+
+**U2 of `selfupdate.md`: `updated` serves `/Devices/update`.** Three tests hold it.
+
+- `test_updatesign`, on the host: the signed statement with every bit of its signature changed, every byte of it changed,
+  cut at every length, for another processor, older, of another size and with a wrong bit in the Kosmos; and the key in C
+  held to `packages.KEY` (795 checks).
+- `test_bootplace`, on the host, on a real stick's image: an update written with the power gone at each of its 52 writes,
+  half of that write down, and with a wrong bit kept in each. What the loader would start is the old one or the whole new
+  one, every time (223 checks). Its first run failed one check, because the wrong bit was in the zeros after the last byte,
+  which nobody reads; the bit is inside the file now.
+- `x86-update`, in the guest, started by OVMF from a stick with its own `/Home`: five bad ones refused, each with its
+  reason and the stick's record unchanged; a signed one taken, started from the second place, kept after ten seconds, and
+  gone back from (15 checks, 39 seconds).
+
+Not covered: a desktop that comes up and stops within the ten seconds, and any real PC. A stick written before 0.12.527
+has one place, and is told so.

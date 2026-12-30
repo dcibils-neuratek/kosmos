@@ -5524,6 +5524,7 @@ local SPAWN_GRANTED = {
   tunnel = { "tunnel", keyring_grant },                    -- `tun0`'s (`docs/vpn.md` V4)
   vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
   firewall = { "firewall", keyring_grant },                -- /Network/Firewall (`docs/firewall.md`)
+  update = { "update", keyring_grant },                    -- /Devices/update (`selfupdate.md`)
   services = { "services", keyring_grant },                -- /Services, init's (`restart.md`)
   windowserver = { "windowserver", windowserver_grant },
   -- The keyring's `lock` door, the lock screen's (`docs/login.md` L3): to
@@ -5667,7 +5668,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
                           locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap,
                           wifi_cap, sshclient_cap, irckeys_cap, wifikeys_cap,
-                          firewall_cap, modelkeys_cap)
+                          firewall_cap, modelkeys_cap, update_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -5793,6 +5794,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- itself, the prompt's `vpn` being a program it runs.
   if vpn_cap then ns.mount("/Network/VPN", vpn_cap, nil, "vpn") end
   if firewall_cap then ns.mount("/Network/Firewall", firewall_cap, nil, "firewall") end
+  if update_cap then ns.mount("/Devices/update", update_cap, nil, "update") end
   if services_cap then ns.mount("/Services", services_cap, nil, "services") end
 
   -- The programs this image carries, the looks, the fonts and the menu:
@@ -6665,6 +6667,7 @@ query. `find` and `watch` are built on exactly these two calls.
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
       sshkeys = sshkeys_cap, sshclient = sshclient_cap, irckeys = irckeys_cap,
       wifikeys = wifikeys_cap, firewall = firewall_cap, modelkeys = modelkeys_cap,
+      update = update_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -6694,6 +6697,7 @@ query. `find` and `watch` are built on exactly these two calls.
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
       sshkeys = at.sshkeys, sshclient = at.sshclient, irckeys = at.irckeys,
       wifikeys = at.wifikeys, firewall = at.firewall, modelkeys = at.modelkeys,
+      update = at.update,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -7114,6 +7118,14 @@ query. `find` and `watch` are built on exactly these two calls.
     if not ok then
       out("boot: ready: " .. tostring(why) .. "\n")
     end
+  end
+
+  -- **A new Kosmos, started for the first time**, is kept once it is up
+  -- (`docs/selfupdate.md`). One that is never kept is passed over next time.
+  if sys.boot("kosmos-boot/new") == "1" then
+    local boot_word = tostring(sys.boot("opt/kosmos/boot") or ""):match("^(%S+)")
+
+    run_program("system", boot_word == "wm" and "started desktop" or "started", true)
   end
 
   --
@@ -7671,7 +7683,8 @@ if role == ROLE_INIT then
                         models = sys.endpoint(),
                         -- The firewall's two doors, here for the locals' sake:
                         -- the stack's, `firewalld`'s alone, and its own.
-                        fw_stack = sys.endpoint(), firewall = sys.endpoint() }
+                        fw_stack = sys.endpoint(), firewall = sys.endpoint(),
+                        update = sys.endpoint() }
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -8370,6 +8383,12 @@ if role == ROLE_INIT then
         { sys.serve(DRIVES_EP), BLOCKS_EP, CONSOLE_EP, DISKS_EP, BLOCKS_WRITE_EP, NOTIFY_EP,
           DEVICES_EP })
 
+  -- **/Devices/update** (`docs/selfupdate.md` U2): puts a new, signed Kosmos
+  -- on the stick this one started from. It holds the sticks' write door.
+  start("the update server", 43, { -- ROLE_UPDATE in main.c
+    sys.serve(KEYRING_SSH.update), BLOCKS_EP, BLOCKS_WRITE_EP, CONSOLE_EP,
+  }, 0, true)
+
   -- And the notification server, which needs nothing but the console to say
   -- what it was told: who sent a post is the kernel's to say (`SYS_SENDER`).
   --
@@ -8696,7 +8715,9 @@ if role == ROLE_INIT then
                         -- `/Network/Firewall` (`docs/firewall.md` F2), to pass on.
                         KEYRING_SSH.firewall,
                         -- The keyring's `models` door (`xavierclient.md` L3).
-                        KEYRING_SSH.models },
+                        KEYRING_SSH.models,
+                        -- `/Devices/update` (`selfupdate.md` U2), to pass on.
+                        KEYRING_SSH.update },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -8980,7 +9001,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42)
   return
 end
 
@@ -9370,6 +9391,7 @@ if role == ROLE_RUNNER then
   if req.tunnel then ns.tunnel_door(req.tunnel) end
   if req.vpn then ns.mount("/Network/VPN", req.vpn, nil, "vpn") end
   if req.firewall then ns.mount("/Network/Firewall", req.firewall, nil, "firewall") end
+  if req.update then ns.mount("/Devices/update", req.update, nil, "update") end
   if req.services then ns.mount("/Services", req.services, nil, "services") end
   if req.windowserver then
     ns.mount("/Windowserver", req.windowserver, nil, "windowserver")
@@ -9522,6 +9544,7 @@ if role == ROLE_RUNNER then
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
       sshkeys = req.sshkeys, sshclient = req.sshclient, irckeys = req.irckeys,
       wifikeys = req.wifikeys, firewall = req.firewall, modelkeys = req.modelkeys,
+      update = req.update,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -9555,7 +9578,7 @@ if role == ROLE_RUNNER then
       services = at.services, locktest = at.locktest, logintest = at.logintest,
       lock = at.lock, sshkeys = at.sshkeys, sshclient = at.sshclient,
       irckeys = at.irckeys, wifikeys = at.wifikeys, firewall = at.firewall,
-      modelkeys = at.modelkeys,
+      modelkeys = at.modelkeys, update = at.update,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others
