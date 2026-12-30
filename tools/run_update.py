@@ -12,17 +12,24 @@ gone at each write. Then the stick is started over USB, its /Home beside it:
   2. A program cannot say in Kosmos's place that it is up.
   3. A signed one is taken, starts next from the second place, and is kept.
   4. `system back` starts the first again.
+  5. A server offers one (`system_release.py`): with its description changed
+     after it was signed it is not listed; `pkg update` brings a whole one,
+     its download cut halfway the first time and gone on from there, and it
+     starts next; and one no newer than this is not offered.
 
 Usage: run_update.py kosmos.bin BOOTX64.EFI
 """
 
+import functools
 import hashlib
+import http.server
 import os
 import re
 import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkusb_image as M                                     # noqa: E402
 import run_uefi as U                                        # noqa: E402
 import scratch                                              # noqa: E402
+import system_release as O                                  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST = os.path.join(ROOT, "build", "host")
@@ -42,6 +50,41 @@ def quiet(*argv):
 def statement(kernel, version, arch="x86_64"):
     return ("kosmos-system 1\narch %s\nversion %s\nbytes %d\nsha256 %s\n"
             % (arch, version, len(kernel), hashlib.sha256(kernel).hexdigest()))
+
+
+class Server(http.server.SimpleHTTPRequestHandler):
+    """The offer's folder, `cut` the number of downloads to end halfway."""
+    cut = 0
+    asked = []
+
+    def do_GET(self):
+        Server.asked.append((self.path, self.headers.get("Range")))
+        path = self.translate_path(self.path)
+
+        if not os.path.isfile(path):
+            self.send_error(404)
+            return
+
+        with open(path, "rb") as f:
+            body = f.read()
+
+        start = int(re.match(r"bytes=(\d+)-", self.headers.get("Range", "bytes=0-")).group(1))
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Length", str(len(body) - start))
+        if start:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, len(body) - 1, len(body)))
+        self.end_headers()
+        end = len(body)
+
+        if self.path == "/kosmos.zip" and Server.cut:
+            Server.cut -= 1
+            end = len(body) // 2
+
+        self.wfile.write(body[start:end])
+        self.close_connection = True
+
+    def log_message(self, *a):
+        pass
 
 
 class Stick:
@@ -57,7 +100,8 @@ class Stick:
              "-drive", "if=pflash,format=raw,unit=0,readonly=on,file=" + code,
              "-drive", "if=pflash,format=raw,unit=1,file=" + writable,
              "-device", "qemu-xhci,id=xhci", "-drive", "if=none,id=stick,format=raw,file=" + stick,
-             "-device", "usb-storage,bus=xhci.0,drive=stick"],
+             "-device", "usb-storage,bus=xhci.0,drive=stick",
+             "-netdev", "user,id=net0", "-device", "e1000e,netdev=net0"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.PIPE)
         os.set_blocking(self.guest.stdout.fileno(), False)
         self.said = ""
@@ -125,6 +169,11 @@ def main():
         "older": (small, statement(small, "0.12.1"), "ours"),
     }
 
+    offered = os.path.join(work, "offered")
+    os.makedirs(offered)
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Server, directory=offered))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
     lua, kfs = os.path.join(HOST, "lua"), os.path.join(ROOT, "tools", "kfs.lua")
     files = []
 
@@ -153,7 +202,12 @@ def main():
 
     quiet(sys.executable, os.path.join(ROOT, "tools", "mkusb_image.py"), kernel, stick,
           "--loader", loader, "--home", home,
+          "opt/kosmos/packages=10.0.2.2:%d" % httpd.server_address[1],
           "opt/kosmos/packages-key=" + quiet(os.path.join(HOST, "signfile"), "public", keys["ours"]))
+
+    # A Kosmos of a later version: this one's bytes, offered as another.
+    later = ".".join(version.split(".")[:2] + [str(int(version.split(".")[2]) + 1)])
+    O.offer(kernel, offered, keys["ours"], later, "What is new: a test.")
 
     fails, checks = [], 0
 
@@ -212,8 +266,52 @@ def main():
         guest = Stick(stick, work)
         said = guest.run("system")
         check("started from place 1" in said and "did not reach" not in said, "it did not go back", said)
+
+        guest.run('for _ = 1, 100 do local i = fs.net_info("/Network") if i and i.address and '
+                  'i.address ~= "\\0\\0\\0\\0" then break end sys.sleep(25) end')
+        facts = os.path.join(offered, "kosmos.txt")
+
+        with open(facts) as f:
+            good = f.read()
+
+        with open(facts, "w") as f:
+            f.write(good.replace("a test", "a lie!"))
+
+        said = guest.run("pkg list")
+        check(later not in said, "an offer changed after it was signed was listed", said)
+
+        with open(facts, "w") as f:
+            f.write(good)
+
+        said = guest.run("pkg list")
+        check("%s installed, %s here" % (version, later) in said, "the new one is not listed", said)
+        Server.cut = 1
+        said = guest.run("pkg update", 180)
+        check("kosmos - not installed" in said and "stick" not in said, "a cut download was taken", said)
+        said = guest.run("pkg update", 180)
+        check("kosmos - %s -> %s in the stick, for the next start" % (version, later) in said,
+              "pkg update did not bring it", said)
+        check(any(p == "/kosmos.zip" and r for p, r in Server.asked), "the cut download began again",
+              str(Server.asked[-3:]))
+        said = guest.run("system")
+        check("A new one starts next, from place 2" in said, "what pkg brought is not next to start", said)
+        said = guest.run("pkg update")
+        check("everything installed is the version offered" in said, "it was offered again", said)
+        said = guest.run('print("LEFT", #(fs.list("/Home/System/Update") or {}))')
+        check("LEFT\t0" in said or "LEFT 0" in said, "its files were left on the disk", said)
+        guest.close()
+
+        guest = Stick(stick, work)
+        check(guest.wait("system: this Kosmos is kept", 60), "the one pkg brought was not kept", guest.said)
+
+        # This one is really `version`, so the same number is no news.
+        O.offer(kernel, offered, keys["ours"], version, "The same.")
+        said = guest.run("pkg list")
+        check("kosmos     Kosmos" in said and "installed" in said and " here" not in said.split("kosmos  ")[-1].split("\n")[0],
+              "the same version was offered as new", said)
     finally:
         guest.close()
+        httpd.shutdown()
         shutil.rmtree(work, ignore_errors=True)
 
     if fails:
@@ -222,7 +320,7 @@ def main():
         return 1
 
     print("PASS: %d checks on Kosmos updating its stick: five bad ones refused, a signed one taken, "
-          "started, kept, and gone back from." % checks)
+          "started, kept, and gone back from; and one brought by pkg update from a server." % checks)
     return 0
 
 

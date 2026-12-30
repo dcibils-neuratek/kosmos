@@ -6,7 +6,7 @@ can put them on the t14 and try new builds", "Can't we just use some sort of
 self updating with the packages system for new kernels and else as well?"
 
 R1-28 in `release1.md`. U1 built in 0.12.527 (`testing.md` 18.1436), U2 in 0.12.528
-(18.1437); the rest designed.
+(18.1437), U3 in 0.12.529 (18.1438); U4 to do.
 
 ## What a person can do
 
@@ -69,6 +69,20 @@ version, its size and its SHA-256 (`updatesign.h`).
 `updated` holds the sticks' write door, which reaches the whole stick except
 the partitions the disk servers guard. The drive server holds the same one.
 
+## Offering one
+
+`make system-offer`, or `tools/system_release.py`, signs this build and puts it
+beside the packages: `kosmos.txt`, a package's facts, with its signature, and
+`kosmos.zip`, with the Kosmos and its signed statement. The facts are signed for
+every server, a plain address on the local network included. It is asked for by
+name and never part of a build, since every machine served is told.
+
+On the machine it is a package called `kosmos`, for `pkg`, for the Packages
+window and for the update at login, which says so and installs nothing: a
+restart is a person's. A machine with no room for a second one is not offered
+it, and one started from the network is not told at login. A download cut short
+goes on from where it stopped.
+
 ## Steps
 
 - **U1** The image's two places, and the loader's choice, held by OVMF: a good
@@ -78,4 +92,9 @@ the partitions the disk servers guard. The drive server holds the same one.
   an older one, the power going at each write.
 - **U3** The system in the packages' index, `pkg update` and Packages, and the
   applications of a build installed with it.
+- **U3b** From GitHub, once Diego has said the builds may be public: at login the
+  packages are asked only of a server the start names, so a stick away from home
+  is offered a new Kosmos when Packages or `pkg update` is opened, and never at
+  login. After an update whose protocols differ, its applications come from that
+  version's own release, and do not open until they have.
 - **U4** On the T14: an update taken, and a bad one gone back from.

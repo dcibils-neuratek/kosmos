@@ -53,6 +53,12 @@ def new_key():
     return 0
 
 
+def known_key():
+    """The public half Kosmos carries."""
+    with open(LIBRARY) as f:
+        return re.search(r'^packages\.KEY = "(\w*)"', f.read(), re.M).group(1)
+
+
 def main():
     names = sys.argv[1:]
 
@@ -67,10 +73,7 @@ def main():
         print("No key at %s: run this with --new-key first." % KEY)
         return 1
 
-    with open(LIBRARY) as f:
-        known = re.search(r'^packages\.KEY = "(\w*)"', f.read(), re.M).group(1)
-
-    if known != signfile("public", KEY):
+    if known_key() != signfile("public", KEY):
         print("packages.KEY in user/lib/packages.lua is not this key's public half.")
         return 1
 

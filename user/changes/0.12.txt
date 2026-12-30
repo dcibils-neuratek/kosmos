@@ -1,3 +1,9 @@
+0.12.529  30 December 2026
+Kosmos: updates itself
+    A new version is said at login and offered in Packages. Update puts it on
+    the stick beside this one, and Restart starts it. If it does not reach the
+    desktop, the next start is this one again. `pkg update` brings it too.
+
 0.12.528  30 December 2026
 Start-up: a signed Kosmos can be put on the stick from Kosmos itself
     `system` in Terminal says which one started, puts a new one beside it, and

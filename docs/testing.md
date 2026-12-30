@@ -55684,3 +55684,19 @@ passed on its own.
 
 Not covered: a desktop that comes up and stops within the ten seconds, and any real PC. A stick written before 0.12.527
 has one place, and is told so.
+
+## 18.1438 A new Kosmos offered, brought and started (0.12.529, 30 December 2026)
+
+**U3 of `selfupdate.md`.** `x86-update` grew to 25 checks: a server on this Mac offers a later Kosmos; its description
+changed after it was signed is not listed; `pkg update` with the download cut halfway says so, and the next one goes on
+from there; it starts next, is not offered again, leaves nothing on the disk, and is kept after the restart; and the same
+version is no news.
+
+`x86-update-window` does it as a person does, from a stick started by OVMF into the desktop: the notification at login,
+Update and Restart pressed with the mouse, and the second place kept once its desktop is up (6 checks). Its pictures are
+`build/x86_64/kosmos-update-*.png`.
+
+It found one fault. The update at login read the list of packages first, and with a list it could not use it asked again
+for thirty minutes and never looked for a new Kosmos. The two are asked for apart now, in the window and in `pkg` too.
+
+Not covered: GitHub, a new Kosmos whose protocols differ from this one's, and any real PC.

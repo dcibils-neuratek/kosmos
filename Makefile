@@ -7232,6 +7232,10 @@ netboot-serve:
 packages:
 	python3 tools/packages.py $(HOME_DIR)
 
+# This build's Kosmos, signed and offered beside them (`docs/selfupdate.md` U3).
+system-offer: x86-build
+	python3 tools/system_release.py
+
 packages-serve:
 	python3 tools/packages_serve.py $(PACKAGES_PORT)
 
@@ -8287,7 +8291,7 @@ prepush:
 	@echo "ready to push: suites green and $(SHOTDIR) has today's picture."
 
 
-.PHONY: shot book-shots tutorial-shots ide-tutorial-shots packages packages-serve
+.PHONY: shot book-shots tutorial-shots ide-tutorial-shots packages packages-serve system-offer
 # **On x86-64**, where the suites run since 8 October, and where the
 # machine's memory is read from the firmware: the ARM board assumes 512 MB
 # whatever `-m` says (`hal/qemu-virt/memory.c`), and twenty applications

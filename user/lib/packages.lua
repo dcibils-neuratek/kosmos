@@ -8,6 +8,7 @@
 --   packages.source()                   that, or the released packages' address
 --   packages.fetch_index(server, opts)  the index's text, its signature checked
 --   packages.index(server)              the packages offered, or nil, why
+--   packages.offer(server, opts)        the Kosmos offered, as a package
 --   packages.installed(name)            what is installed, its manifest, or nil
 --   packages.install(p, server)         fetched, checked, put in place
 --   packages.plan(names, by_name)       those and what they depend on, in order
@@ -44,6 +45,7 @@ local network = {}
 function network.http() return use("/Kosmos/Libraries/http.lua") end
 function network.download() return use("/Kosmos/Libraries/download.lua") end
 function network.crypto() return use("/Kosmos/Kits/crypto") end
+function network.update() return use("/Kosmos/Libraries/selfupdate.lua") end
 function network.zip() return use("/Kosmos/Libraries/zip.lua") end
 
 local loaded = {}
@@ -83,6 +85,10 @@ end
 packages.RELEASED = "https://github.com/dcibils-neuratek/kosmos/releases/download/packages-%s-%s"
 packages.KEY = "93540b62c514ee4e3a54a185ea4cc01cbb43f85df670ea6f4ddf1e7ca3d9c7f5"
 packages.REDIRECTS = 5
+
+-- And Kosmos itself, the same for every protocol, since a new one may speak
+-- others (`docs/selfupdate.md`).
+packages.RELEASED_KOSMOS = "https://github.com/dcibils-neuratek/kosmos/releases/download/kosmos-x86_64"
 
 function packages.source()
   local server = packages.server()
@@ -187,20 +193,14 @@ local function get(server, name, opts)
   return nil, "the server sent " .. name .. " round in circles"
 end
 
---
--- The index's text, or nil, why, and "unsigned" when it came without the
--- signature it needs. The signature is `index.sig`, in hexadecimal, over
--- the index's bytes. `opts` are `http.get`'s, `pause` among them.
---
-function packages.fetch_index(server, opts)
-  local text, why = get(server, "index.txt", opts)
+-- `name`.txt, held to `name`.sig when there is a `key`.
+local function signed(server, name, key, opts)
+  local text, why = get(server, name .. ".txt", opts)
 
   if not text then return nil, why end
 
-  local key = key_for(server)
-
   if key then
-    local signature = get(server, "index.sig", opts)
+    local signature = get(server, name .. ".sig", opts)
 
     if not signature or not lib("crypto").signed(text, (signature:gsub("%s+$", "")), key) then
       return nil, "its list of packages is not signed by Kosmos", "unsigned"
@@ -208,6 +208,46 @@ function packages.fetch_index(server, opts)
   end
 
   return text
+end
+
+--
+-- The index's text, or nil, why, and "unsigned" when it came without the
+-- signature it needs. The signature is `index.sig`, in hexadecimal, over
+-- the index's bytes. `opts` are `http.get`'s, `pause` among them.
+--
+function packages.fetch_index(server, opts)
+  return signed(server, "index", key_for(server), opts)
+end
+
+-- Where a server keeps the Kosmos it offers.
+local function kosmos_at(server)
+  return not packages.server() and server == packages.source() and packages.RELEASED_KOSMOS or server
+end
+
+--
+-- The Kosmos `server` offers, as a package called `kosmos`, or nil and why:
+-- none is offered, or no stick here has room for one. Always signed, by any
+-- server.
+--
+function packages.offer(server, opts)
+  local room, why = lib("update").room(opts and opts.pause)
+
+  if not room then return nil, why end
+
+  local text
+
+  text, why = signed(kosmos_at(server), "kosmos", key_for(server) or packages.KEY, opts)
+
+  if not text then return nil, why end
+
+  local p = packages.parse(text)[1]
+
+  if not p or p.name ~= "kosmos" or not p.version or p.zip == 0 or #(p.sha256 or "") ~= 64 then
+    return nil, "the Kosmos it offers is not described"
+  end
+
+  p.into = nil
+  return p
 end
 
 function packages.index(server)
@@ -230,6 +270,8 @@ end
 -- from before manifests - one line, the build - is said as that build.
 --
 function packages.installed(name)
+  if name == "kosmos" then return { name = name, version = sys.build().version, files = {} } end
+
   local kept = fs.read(packages.KEPT .. "/" .. name)
 
   if type(kept) ~= "string" then return nil end
@@ -247,6 +289,10 @@ end
 -- manifest is held to the one in its folder: a stick writes JetSki and
 -- WebKit into /Home/System with theirs and keeps none in `KEPT`.
 function packages.current(p)
+  if p.name == "kosmos" then
+    return not lib("update").newer(p.version, sys.build().version) or lib("update").ready()
+  end
+
   local m = packages.installed(p.name)
 
   if not m and p.into then
@@ -429,6 +475,8 @@ local function written(oops)
 end
 
 function packages.install_held(p, server, progress)
+  if p.name == "kosmos" then return lib("update").bring(p, base(kosmos_at(server)), progress) end
+
   local fresh, old, archive = p.into .. ".new", p.into .. ".old", p.into .. ".zip"
 
   -- Onto the disk as it arrives, beside where it goes as `.new` and `.old`
@@ -1024,6 +1072,19 @@ end
 -- when there is one.
 --
 function packages.announce(brought, extra)
+  -- A new Kosmos says its own, since it is not in use until a restart.
+  for i = #brought, 1, -1 do
+    if brought[i].p.name == "kosmos" then
+      local p = table.remove(brought, i).p
+
+      pcall(function()
+        use("/Kosmos/Libraries/notify.lua").post{
+          title = "Kosmos " .. p.version .. " is ready", body = "Restart to start it.",
+          actions = { { "Details", "packages kosmos" } } }
+      end)
+    end
+  end
+
   if #brought == 0 then return end
 
   local names, fresh = {}, false
@@ -1065,6 +1126,11 @@ function packages.command(words, say, note)
   if verb == "remove" then
     if #rest == 0 then say("which package? pkg remove <name>") return false end
 
+    if table.concat(rest, " "):find("%f[%w]kosmos%f[%W]") then
+      say("kosmos - not removed: it is the system. `system back` goes back to the one before")
+      return false
+    end
+
     local going, all = {}, true
 
     for _, name in ipairs(rest) do going[name] = true end
@@ -1104,6 +1170,14 @@ function packages.command(words, say, note)
   end
 
   local list, by_name = packages.index(server)
+  local offered = packages.offer(server)
+
+  if offered then
+    -- Its packages may be for other protocols, or not released yet.
+    if not list then list, by_name = {}, {} end
+
+    list[#list + 1], by_name.kosmos = offered, offered
+  end
 
   if not list then
     say("the package server at " .. server .. " did not answer: " .. tostring(by_name))
@@ -1207,7 +1281,7 @@ function packages.command(words, say, note)
       if ok then
         if word ~= "another" then brought[#brought + 1] = { p = p, before = before } end
         say(("%s - %s%s in %s, %.1f s"):format(p.name,
-            before and (before.version .. " -> ") or "", p.version, p.into,
+            before and (before.version .. " -> ") or "", p.version, p.into or "the stick, for the next start",
             (sys.ticks() - started) / hz))
       else
         all = false

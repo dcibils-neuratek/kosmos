@@ -12,6 +12,10 @@
 --   update.wait(progress)                 until the work ends: true, or nil, why
 --   update.back()                         the Kosmos from before starts next
 --   update.started()                      the desktop is up: this one is kept
+--   update.room(pause)                    whether a stick here has room for one
+--   update.newer(a, b)                    whether version `a` is after `b`
+--   update.ready()                        a new one starts next
+--   update.bring(p, address, progress)    `packages.lua`'s: fetched and installed
 --
 
 local M = {}
@@ -19,7 +23,8 @@ local M = {}
 -- `updateproto.h`.
 local HEAD = "<I4I4I8c64c512"
 local REPLY = "<I4I4I8I8I4I4I4I4"
-local STATE, INSTALL, BACK, UP = 1, 2, 3, 4
+local STATE, INSTALL, BACK, UP, LOOK = 1, 2, 3, 4, 5
+local FOLDER = "/Home/System/Update"
 
 M.PHASES = { [0] = "idle", "checking", "writing", "ready", "failed" }
 
@@ -118,6 +123,87 @@ function M.wait(progress)
 
     sys.sleep(nap)
   end
+end
+
+-- `pause`, when given, is called while the stick is looked for, in place of
+-- sleeping: the Packages window's, which never waits.
+function M.room(pause)
+  local r, why = M.state()
+
+  if r and r.good == 0 then r, why = ask(LOOK) end
+
+  while r and r.phase == "checking" do
+    if pause then pause() else sys.sleep(math.max(1, (sys.info().tick_hz or 250) // 20)) end
+    r, why = M.state()
+  end
+
+  if not r then return false, why end
+
+  return r.good ~= 0, r.good == 0 and M.ERRORS[3] or nil
+end
+
+function M.newer(a, b)
+  local x, y = tostring(a):gmatch("%d+"), tostring(b):gmatch("%d+")
+
+  for _ = 1, 3 do
+    local m, n = tonumber(x() or 0), tonumber(y() or 0)
+
+    if m ~= n then return m > n end
+  end
+
+  return false
+end
+
+function M.ready()
+  local r = M.state()
+
+  return r ~= nil and r.phase == "ready" and r.trying ~= 0
+end
+
+--
+-- The Kosmos `p` offers, from `address`, onto the stick. True, or nil, why,
+-- and `packages.lua`'s word for it. A download cut short is kept, and goes
+-- on from there the next time.
+--
+function M.bring(p, address, progress)
+  local files = use("/Kosmos/Libraries/files.lua")
+  local name = "kosmos-" .. p.version:gsub("[^%w.]", "") .. ".zip"
+  local archive, into = files.join(FOLDER, name), files.join(FOLDER, "new")
+
+  files.make_folder(FOLDER)
+
+  for _, entry in ipairs(fs.list(FOLDER) or {}) do
+    local old = tostring(type(entry) == "table" and entry.name or entry)
+
+    if old ~= name then files.remove(files.join(FOLDER, old)) end
+  end
+
+  local ok, why, wrong = use("/Kosmos/Libraries/download.lua").file(address .. "/kosmos.zip", archive,
+                           { size = p.zip, sha256 = p.sha256, progress = progress })
+
+  if not ok then
+    if wrong then files.remove(archive) end
+
+    why = tostring(why)
+    return nil, why:match("^(.-answered %d+)") or why,
+           wrong and "damaged" or why:lower():find("full", 1, true) and "space" or "unreachable"
+  end
+
+  if progress then progress(p.zip) end
+
+  ok, why = use("/Kosmos/Libraries/zip.lua").extract{ from = archive, into = into }
+
+  if ok then
+    ok, why = M.install(files.join(into, "kosmos.bin"), fs.read(files.join(into, "system.txt")) or "",
+                        fs.read(files.join(into, "system.sig")))
+    if ok then ok, why = M.wait() end
+  end
+
+  files.remove(FOLDER)
+
+  if not ok then return nil, tostring(why), "other" end
+
+  return true
 end
 
 return M

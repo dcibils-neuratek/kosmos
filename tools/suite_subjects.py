@@ -143,10 +143,17 @@ suite("x86-uefi", "core", ["core", "files:boot/efi/*", "files:hal/pc/loader_fb.c
       "run_uefi.py: OVMF, Kosmos's loader and the image - the loader's framebuffer, /Home on the stick")
 suite("x86-places", "core", ["core", "files:boot/efi/*", "files:tools/mkusb_image.py"],
       "run_places.py: two Kosmoses on a stick, a new one tried once, and the one from before")
+suite("x86-update-window", "app", ["app:packages", "files:user/servers/updated.c",
+                                   "files:user/lib/selfupdate.lua", "files:user/lib/packages.lua",
+                                   "files:user/bin/programs/system.lua",
+                                   "files:user/bin/programs/systemapps.lua",
+                                   "files:user/bin/programs/pkg.lua", "files:tools/system_release.py"],
+      "run_updatewin.py: a new Kosmos said at login, brought in Packages, started by Restart, kept")
 suite("x86-update", "core", ["core", "files:boot/efi/*", "files:tools/mkusb_image.py",
                              "files:user/servers/bootplace.*", "files:user/servers/updatesign.*",
                              "files:user/servers/updated.c", "files:user/lib/selfupdate.lua",
-                             "files:user/bin/programs/system.lua", "files:tools/test_bootplace.c"],
+                             "files:user/bin/programs/system.lua", "files:tools/test_bootplace.c",
+                             "files:user/lib/packages.lua", "files:tools/system_release.py"],
       "run_update.py: a new Kosmos put on the stick, bad ones refused, started, kept, gone back from")
 suite("x86-netboot", "core", ["core", "files:boot/efi/*", "files:tools/netboot.py", "driver:usb/xhci"],
       "run_netboot.py: PXE/TFTP loader, kernel over the network, /Home on a USB stick, long cmdline")

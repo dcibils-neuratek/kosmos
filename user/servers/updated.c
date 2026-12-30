@@ -51,7 +51,7 @@ static struct bootplace place;
 static bool found;
 
 /* The work in hand. The worker writes these and the loop reads them. */
-enum job { JOB_INSTALL, JOB_BACK, JOB_KEEP };
+enum job { JOB_INSTALL, JOB_BACK, JOB_KEEP, JOB_LOOK };
 
 static enum job job;
 static long worker = -1;
@@ -279,6 +279,12 @@ static void work_main(unsigned long arg)
 
     (void)arg;
 
+    if (job == JOB_LOOK) {
+        (void)find();
+        __atomic_store_n(&phase, UPDATE_IDLE, __ATOMIC_RELEASE);
+        kosmos_thread_exit(0);
+    }
+
     if (job == JOB_INSTALL) {
         e = install();
         (void)kosmos_unmap((unsigned long)(uintptr_t)offered, offered_pages);
@@ -379,12 +385,14 @@ static void answer(const struct message *in, uint64_t sender, long cap)
     out.tag = in->tag;
     out.length = sizeof(*rep);
 
-    if (in->length != sizeof(*req) || req->op < UPDATE_OP_STATE || req->op > UPDATE_OP_UP) {
+    if (in->length != sizeof(*req) || req->op < UPDATE_OP_STATE || req->op > UPDATE_OP_LOOK) {
         rep->error = UPDATE_ERR_BAD_OP;
     } else if (req->op != UPDATE_OP_STATE && working()) {
         rep->error = UPDATE_ERR_BUSY;
     } else if (req->op == UPDATE_OP_INSTALL) {
         rep->error = offer(req, cap);
+    } else if (req->op == UPDATE_OP_LOOK) {
+        rep->error = found ? UPDATE_OK : begin(JOB_LOOK);
     } else if (req->op == UPDATE_OP_BACK) {
         rep->error = begin(JOB_BACK);
     } else if (req->op == UPDATE_OP_UP) {

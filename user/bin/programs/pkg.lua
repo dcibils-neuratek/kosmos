@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs update
 -- Packages from the package server: list, install, remove, update.
 --
 --   pkg                       every package the server offers, and its state here
@@ -6,7 +7,8 @@
 --   pkg install all           every one
 --   pkg remove doom           exactly the files it installed; refused while an
 --                             installed package needs it, unless both go
---   pkg update                every installed package with another version
+--   pkg update                every installed package with another version,
+--                             and Kosmos itself when a new one is offered
 --   pkg ... --from 192.168.1.38:47701    a server other than the boot's
 --   pkg ... --report /Temporary/x.txt     what it says, written there too
 --   pkg install jetski --announce         and its notification says it is opening

@@ -1703,6 +1703,10 @@ SUITES = [
     Suite("x86-places", ["python3", "tools/run_places.py", "build/x86_64/kosmos.bin",
                          "build/x86_64/BOOTX64.EFI"], x86=True),
 
+    # And a new one taken from the desktop, as a person does.
+    Suite("x86-update-window", ["python3", "tools/run_updatewin.py", "build/x86_64/kosmos.bin",
+                                "build/x86_64/BOOTX64.EFI"], x86=True),
+
     # And the Kosmos running from it, putting a new one there.
     Suite("x86-update", ["python3", "tools/run_update.py", "build/x86_64/kosmos.bin",
                          "build/x86_64/BOOTX64.EFI"], x86=True),

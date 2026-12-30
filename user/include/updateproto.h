@@ -16,6 +16,7 @@
 #define UPDATE_OP_INSTALL   2u
 #define UPDATE_OP_BACK      3u  /* the Kosmos in the other place starts next */
 #define UPDATE_OP_UP        4u  /* `system started`'s alone: the desktop is up */
+#define UPDATE_OP_LOOK      5u  /* find the stick; `good` says whether there is one */
 
 #define UPDATE_OK           0u
 #define UPDATE_ERR_BAD_OP   1u

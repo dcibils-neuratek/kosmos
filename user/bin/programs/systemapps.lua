@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network
+-- kosmos: needs network update
 -- systemapps: Kosmos's own applications on the disk, held to this build -
 -- and every installed package, held to the server's.
 --
@@ -124,8 +124,35 @@ end
 -- `ASK_S` have gone, said once; and the index it answers with is kept
 -- (`packages.OFFERED`), which is what the menus offer from.
 --
+--
+-- A newer Kosmos is offered, never installed here (`docs/selfupdate.md`): a
+-- restart is a person's. It is asked for whether or not there are packages.
+-- One started from the network is brought by it, and is not offered another.
+--
+local on_stick = ((use("/Kosmos/Libraries/selfupdate.lua").state() or {}).place or 0) ~= 0
+
+local function look_for_kosmos()
+  local kosmos = on_stick and packages.offer(server)
+
+  if not kosmos then return end
+
+  on_stick = false
+
+  if packages.current(kosmos) then return end
+
+  say("Kosmos " .. kosmos.version .. " is offered")
+
+  pcall(function()
+    use("/Kosmos/Libraries/notify.lua").post{
+      title = "Kosmos " .. kosmos.version .. " is available", body = kosmos.about,
+      actions = { { "Details", "packages kosmos" } } }
+  end)
+end
+
 local list, why = packages.index(server)
 local asked = 0
+
+look_for_kosmos()
 
 while not list do
   if asked == 0 then
@@ -140,6 +167,7 @@ while not list do
   sys.sleep(tick_hz * ASK_EVERY_S)
   asked = asked + ASK_EVERY_S
   list, why = packages.index(server)
+  look_for_kosmos()
 end
 
 if asked > 0 then say(("%s answered after %d s"):format(server, asked)) end

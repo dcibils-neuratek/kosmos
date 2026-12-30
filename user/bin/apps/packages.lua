@@ -7,7 +7,7 @@
 -- kosmos: name Packages
 -- kosmos: section System
 -- kosmos: about Install, update and remove what the package server offers
--- kosmos: needs network
+-- kosmos: needs network update
 -- Every package the server offers: what has an update, what is installed,
 -- what is not installed yet - and Install, Update, Open and Remove.
 --
@@ -56,14 +56,17 @@ local BAR_W = 120
 
 local server = FROM or packages.source()
 local index, by_name, problem = nil, {}, nil
+local kosmos = nil                   -- the Kosmos offered, or nil
 local unsigned = false               -- the list came without its signature
 local on_disk = {}                   -- what /Home/Packages has, while there is no index
 local kind, query, chosen, top = "all", "", nil, 0
 
 -- A package's record opened from Tracker names the package to show.
-chosen = tostring(args or ""):match(packages.KEPT:gsub("%p", "%%%0") .. "/([^%s\"']+)")
+-- And `packages kosmos`, from the notification of a new one.
+chosen = tostring(args or ""):match("^kosmos$") or tostring(args or ""):match(packages.KEPT:gsub("%p", "%%%0") .. "/([^%s\"']+)")
 local states = {}                    -- name -> { state, manifest }
 local running = nil                  -- the action being followed
+local kosmos_ready = false           -- a new Kosmos starts next
 local failures = {}                  -- name -> { word, verb, line, was }
 local opened = {}                    -- name -> Show Details is open
 local sheet = nil
@@ -143,7 +146,14 @@ local function fetch_index()
 
   problem = nil
   fetching = coroutine.create(function()
-    return packages.fetch_index(server, { pause = function(conn) coroutine.yield(conn) end })
+    local opts = { pause = function(conn) coroutine.yield(conn) end }
+    local text, why, word = packages.fetch_index(server, opts)
+
+    -- The new Kosmos is offered with no packages of its own there yet.
+    kosmos = packages.offer(server, opts)
+    if not text and kosmos then text = "" end
+
+    return text, why, word
   end)
 end
 
@@ -164,6 +174,7 @@ local function step_fetch()
   end
 
   index, by_name, problem = packages.parse(a), {}, nil
+  if kosmos then table.insert(index, 1, kosmos) end
 
   for _, p in ipairs(index) do by_name[p.name] = p end
 
@@ -200,6 +211,7 @@ end
 -- than on every paint: an index arrived, or an action finished.
 function recount()
   states = {}
+  kosmos_ready = kosmos ~= nil and use("/Kosmos/Libraries/selfupdate.lua").ready()
 
   if not index then
     on_disk, by_name = packages.all_installed(), {}
@@ -227,7 +239,7 @@ function recount()
     end
   end
 
-  if chosen and not by_name[chosen] then chosen = nil end
+  if index and chosen and not by_name[chosen] then chosen = nil end
 
   if not chosen then
     for _, p in ipairs(known()) do
@@ -292,7 +304,7 @@ local function sections()
   if #ups > 0 then out[#out + 1] = { key = "update", title = "Updates", rows = ups } end
   if #ins > 0 then
     out[#out + 1] = { key = "installed", title = "Installed", rows = ins,
-                      note = (index and #ups == 0 and query == "" and kind == "all") and "Up to date" or nil }
+                      note = (index and not kosmos_ready and #ups == 0 and query == "" and kind == "all") and "Up to date" or nil }
   end
   if #abs > 0 then out[#out + 1] = { key = "absent", title = "Not installed", rows = abs } end
 
@@ -874,6 +886,15 @@ local function open(p)
   fs.send("/Running/wm", { type = "launch", program = program, wait = false })
 end
 
+-- Kosmos's own row: a new one is on the stick and starts next.
+local function waiting_restart(p)
+  return p.name == "kosmos" and not running and kosmos_ready
+end
+
+local function restart()
+  fs.send("/Running/wm", { type = "power", action = "restart" })
+end
+
 local function show_in_tracker(p)
   local m = packages.installed(p.name)
   local into = (m and m.into) or p.into
@@ -895,7 +916,9 @@ function row_menu(p, x, y)
     items[#items + 1] = { text = "Update", on_choose = function() run("install", { p.name }) end }
   end
 
-  if s ~= "absent" then
+  if p.name == "kosmos" then
+    if waiting_restart(p) then items[#items + 1] = { text = "Restart", on_choose = restart } end
+  elseif s ~= "absent" then
     if program_here(p) then items[#items + 1] = { text = "Open", on_choose = function() open(p) end } end
     items[#items + 1] = { text = "Show in Tracker", on_choose = function() show_in_tracker(p) end }
 
@@ -930,6 +953,7 @@ local function facts_of(p, s, m)
     out[#out + 1] = { "Available", p.version or "" }
   else
     out[#out + 1] = { "Version", (m and m.version) or p.version or "" }
+    if waiting_restart(p) then out[#out + 1] = { "Next start", p.version } end
   end
 
   if (p.zip or 0) > 0 then out[#out + 1] = { "Download", files.size(p.zip) } end
@@ -988,7 +1012,12 @@ local function actions_of(p, s)
       out[#out + 1] = { "Update", function() run("install", { p.name }) end, go = true }
     end
     if program_here(p) then out[#out + 1] = { "Open", function() open(p) end } end
-    out[#out + 1] = { "Remove\u{2026}", function() ask_remove(p) end }
+
+    if waiting_restart(p) then
+      out[#out + 1] = { "Restart", restart, go = true }
+    elseif p.name ~= "kosmos" then
+      out[#out + 1] = { "Remove\u{2026}", function() ask_remove(p) end }
+    end
   end
 
   return out, f
@@ -1081,7 +1110,8 @@ function detail:draw(g)
   else
     local tone, words = "ok", "Installed"
 
-    if s == "update" then tone, words = "warn", "Update available"
+    if waiting_restart(p) then tone, words = "warn", "Restart to start it"
+    elseif s == "update" then tone, words = "warn", "Update available"
     elseif s == "absent" then tone, words = "off", "Not installed" end
 
     ui.status(g, tx, ty, { tone = tone, text = words }, theme.window)
