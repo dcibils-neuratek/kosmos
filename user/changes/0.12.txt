@@ -1,3 +1,8 @@
+0.12.530  30 December 2026
+JetSki: sharp at every scale of the desktop
+    Its tabs, its address and the page are drawn at the screen's own size.
+    At 125% they were drawn at 100% and stretched.
+
 0.12.529  30 December 2026
 Kosmos: updates itself
     A new version is said at login and offered in Packages. Update puts it on

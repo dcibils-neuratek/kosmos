@@ -11051,7 +11051,18 @@ do
     paint.run(surface, ops, scaled[pct])
   end
 
+  -- A view drawn at `x`, `y` of a surface, or of a window's canvas
+  -- (`window:canvas`), whose commands it joins.
   function ui.paint_view(view, surface, x, y)
+    if getmetatable(surface) == gc then
+      local saved = surface:push(x or 0, y or 0, view.w, view.h)
+
+      surface.ox, surface.oy = surface.ox - view.x, surface.oy - view.y
+      view:paint(surface)
+      surface:pop(saved)
+      return
+    end
+
     painter = painter or use("/Kosmos/Libraries/paint.lua").new(picture, ui.sized)
 
     local g = new_gc()
@@ -11238,9 +11249,17 @@ function ui.window(spec)
   local draws_itself = not spec.direct
   local pct = 100
 
-  if spec.direct then
+  --
+  -- `sharp`, for a direct window with a header of its own (`docs/ui.md`
+  -- 16.18): its region is in the screen's pixels as a kit window's is, so it
+  -- is never stretched. It draws the kit's part through `window:canvas`, in
+  -- points, and its own pixels at `window:px` of their place.
+  --
+  local sharp = (spec.direct and spec.sharp and spec.header) and true or nil
+
+  if spec.direct and not sharp then
     region, shared_cap = direct_region(spec.w or 400, (spec.h or 240) + head_h)
-  elseif draws_itself then
+  else
     pct = scale_now()
     region, shared_cap = direct_region(at_scale(spec.w or 400, pct),
                                        at_scale((spec.h or 240) + head_h, pct))
@@ -11282,7 +11301,8 @@ function ui.window(spec)
     -- A window that draws its own pixels and can make a new region at
     -- another size, and says so: it gets a grip (`take_size`, 6zz e).
     resizable = (spec.direct and spec.resizable) or draws_itself or nil,
-    draws_itself = draws_itself or nil,
+    draws_itself = draws_itself or sharp,
+    sharp = sharp,
 
     -- **May be glass** (Liquid Glass LG4): a window the kit draws on the
     -- palette's ground - not one that asked for a colour of its own, and
@@ -11405,7 +11425,7 @@ function ui.window(spec)
 
   -- Not taken - the scale changed as it opened - and nothing else to draw
   -- with: the window closed, and said.
-  if draws_itself and not reply.draws_itself then
+  if (draws_itself or sharp) and not reply.draws_itself then
     fs.send("/Running/wm", { type = "close", window = reply.window })
     if shared_cap then sys.release(shared_cap) end
     return nil, "the window manager did not take this window's pictures"
@@ -11473,7 +11493,8 @@ function ui.window(spec)
     region = region,
     shared_cap = region and shared_cap or nil,
     draws_itself = draws_itself or nil,
-    pct = draws_itself and pct or nil,
+    sharp = sharp,
+    pct = (draws_itself or sharp) and pct or nil,
     ticking = {},
     tick_every = spec.tick_every or 0,
   }, window)
@@ -11574,7 +11595,7 @@ function window:surface()
   local slot = self.region.draw_into
   local whole = self.region[slot]
 
-  if ui.hearing[self] and not self.band then self.hear_on = whole end
+  if ui.hearing[self] and not self.band and not self.sharp then self.hear_on = whole end
   if not self.band then return whole end
 
   -- The band, drawn into this buffer when it is not there yet or has
@@ -11593,6 +11614,29 @@ function window:surface()
 
   if ui.hearing[self] then self.hear_on = below end
   return below
+end
+
+-- A length or a place in points, in the pixels of this window's buffers.
+function window:px(v) return self.sharp and at_scale(v, self.pct) or v end
+
+--
+-- What a `sharp` window draws the kit's part of a frame on: a canvas in
+-- points, which takes `ui.paint_view` and what the kit draws with. Nothing
+-- reaches the buffer until `paint_canvas`, so the application's own pixels
+-- go in first and the canvas over them.
+--
+function window:canvas()
+  local g = new_gc()
+
+  g.cw, g.ch = self.w, self.h
+  if ui.hearing[self] then g.noted = self.hear_now end
+  return g
+end
+
+function window:paint_canvas(g)
+  local s = self:surface()
+
+  if s then ui.paint_ops(s, g.ops, self.pct) end
 end
 
 --
@@ -11817,6 +11861,16 @@ function window:commit(damage)
 
   damage = damage or { x = 0, y = 0, w = self.frame.w, h = self.frame.h }
 
+  -- A `sharp` window's damage: in its buffers' pixels when it says so, and
+  -- in points, rounded outwards, when it does not.
+  if self.sharp and not damage.pixels then
+    local pct = self.pct
+    local x, y = damage.x * pct // 100, damage.y * pct // 100
+
+    damage = { x = x, y = y, w = -(-(damage.x + damage.w) * pct // 100) - x,
+               h = -(-(damage.y + damage.h) * pct // 100) - y }
+  end
+
   -- Under the band: moved down past it, and the band with it from the top
   -- when it was just drawn into this buffer.
   if self.band then
@@ -11855,12 +11909,17 @@ end
 -- region, which the window manager is given its own capability to and the
 -- caller may let go of after. With no `cap`, the window has no inset.
 --
+--
+-- A `sharp` window gives the place in points, as any, and `w` and `h` are
+-- the picture's own pixels, which are the screen's.
+--
 function window:inset(cap, x, y, w, h, buffer)
   if not self.region then return false, "this window does not draw its own pixels" end
 
   local reply, why = fs.send("/Running/wm", {
     type = "inset", window = self.handle,
-    x = x, y = (y or 0) + (self.band and self.head_h or 0), w = w, h = h, buffer = buffer,
+    x = x and self:px(x), y = self:px(y or 0) + (self.band and self.head_h or 0),
+    w = w, h = h, buffer = buffer,
   }, cap)
 
   if not reply then return false, why end
@@ -11897,7 +11956,7 @@ function window:take_size(w, h)
   if self.band then self.band.drawn = {} end
 
   -- A window drawing itself, in the screen's pixels at the scale now (D2c).
-  if self.draws_itself then
+  if self.draws_itself or self.sharp then
     self.pct = scale_now()
     w, h = at_scale(w, self.pct), at_scale(h, self.pct)
   end

@@ -1890,7 +1890,7 @@ def cookies():
 DEAF = "(function() return false end)("
 CONTROLS = {
     # Laid out again at the new size, and WebKit never told.
-    "fixed": [("web.resize(PAGE_W, VIEW_H)", "do end")],
+    "fixed": [("  web.resize(w, h)\n", "")],
     # The page never an inset: painted into the window, as in 0.11.456.
     "no-inset": [("  local id = web.shown_id()\n  local fresh",
                   "  do return false end\n  local id = web.shown_id()\n  local fresh")],
@@ -1911,7 +1911,7 @@ CONTROLS = {
     # 0.11.462's: the downloads panel added to the window, never painted;
     # and Web Inspector docked and never drawn.
     "unpainted": [("  if not DL.panel.hidden then ui.paint_view(DL.panel, s, DL.panel.x, DL.panel.y) end\n", ""),
-                  ("web.paint_inspector(s,", "local _ = (function() end)(s,")],
+                  ("web.paint_inspector(pixels,", "local _ = (function() end)(pixels,")],
     # 0.11.462's: byte 10 - Return's and Control-J's - JetSki's own.
     "returnless": [("  if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end\n",
                     "  if c == 10 or inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end\n")],

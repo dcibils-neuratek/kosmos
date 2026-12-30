@@ -140,7 +140,7 @@ return function(J)
       if text ~= "" and not text:find("%c") and text ~= J.setting.home then save("home", text) end
     end
 
-    local zoom = choice("zoom", function(v) J.webkit.zoom(v) end)
+    local zoom = choice("zoom", function(v) J.web.zoom(v) end)
     local images = switch("images", apply_pages)
     local javascript = switch("javascript", apply_pages)
     local search = choice("search")

@@ -55700,3 +55700,18 @@ It found one fault. The update at login read the list of packages first, and wit
 for thirty minutes and never looked for a new Kosmos. The two are asked for apart now, in the window and in `pkg` too.
 
 Not covered: GitHub, a new Kosmos whose protocols differ from this one's, and any real PC.
+
+## 18.1439 JetSki sharp at every scale (0.12.530, 30 December 2026)
+
+Diego, with the T14 at 125%: "opening jetski looks very blurry the entire UI". A window that draws its own pixels drew them
+at 100% and was stretched. JetSki's now asks to be `sharp` (`ui.md` 16.18).
+
+`x86-jetski-scaled` opens a page with a row of stripes for each scale, one pixel of the screen wide at that scale, and
+changes the scale to 125% and 150% under it, then opens JetSki afresh at 125%: each row must come out one pixel wide,
+the page as wide in CSS pixels as it was, and a click on its link must land. 9 checks. Control
+`KOSMOS_JETSKI_SCALED_BREAK=stretched`: widths of 1 and 2 at 125%, 1 and 3 at 150%.
+
+The first version had stripes four CSS pixels wide and passed with the control in: four pixels stretched to 125% are
+five each, the same as four drawn at 125%.
+
+A page's pictures are still the ones a site sends for 100%, since `devicePixelRatio` stays 1.

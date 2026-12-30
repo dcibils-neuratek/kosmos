@@ -112,7 +112,7 @@ return function(J)
   function MENU.zoom_to(percent)
     if percent ~= J.setting.zoom then
       J.keep("zoom", percent)
-      J.webkit.zoom(percent)
+      J.web.zoom(percent)
     end
 
     J.say(("zoom %d%%"):format(percent))

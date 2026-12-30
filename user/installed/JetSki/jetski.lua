@@ -214,8 +214,14 @@ function web.icon_page() return shown:icon_page() end
 function web.icon(path) shown:icon(path) end
 function web.stop() shown:stop() end
 function web.focus(on) shown:focus(on) end
-web.mouse = function(...) shown:mouse(...) end
-web.wheel = function(...) shown:wheel(...) end
+-- The page is drawn in the screen's pixels: `web.pct` of them a hundred
+-- points, the zoom a person chose times that, and the pointer's place in it.
+web.pct = 100
+function web.zoom(percent) webkit.zoom((percent * web.pct + 50) // 100) end
+web.mouse = function(action, button, x, y)
+  shown:mouse(action, button, x * web.pct // 100, y * web.pct // 100)
+end
+web.wheel = function(x, y, n) shown:wheel(x * web.pct // 100, y * web.pct // 100, n) end
 web.key = function(...) return shown:key(...) end
 function web.paint(...) shown:paint(...) end
 function web.damage() if shown then return shown:damage() end end
@@ -289,7 +295,7 @@ local INSPECTOR_W = 548
 --
 local win, why = ui.window{ title = PRIVATE.on and "JetSki - Private" or "JetSki",
                             badge = PRIVATE.on and "private" or nil, w = W, h = H, x = X, y = Y, direct = true,
-                            header = true, resizable = true }
+                            header = true, resizable = true, sharp = true }
 
 if not win then
   print("jetski: " .. tostring(why))
@@ -301,7 +307,9 @@ if not win:surface() then
   return
 end
 
-local made, refused = web.open(W, VIEW_H)
+web.pct = win.pct or 100
+
+local made, refused = web.open(win:px(W), win:px(VIEW_Y + VIEW_H) - win:px(VIEW_Y))
 
 if not made then
   print("jetski: " .. tostring(refused))
@@ -320,7 +328,7 @@ web.developer(DEVELOPER)
 
 -- What Settings says of every page, from the first one.
 webkit.settings{ scripts = setting.javascript, images = setting.images }
-webkit.zoom(setting.zoom)
+web.zoom(setting.zoom)
 
 -- **A page's load, traced in the log** (`webkit.cpp`, *A page's load,
 -- traced*): every request as it ends, and what a page still waits on, for
@@ -680,6 +688,20 @@ view.focusable = true
 view.takes_tab = true                -- Tab is the page's, between its fields
 
 function view:draw() end
+
+-- Where the page is in the window's pixels: its top, its width and its
+-- height; and the inspector's left edge and its width.
+function web.box()
+  local y, split = win:px(VIEW_Y), win:px(PAGE_W + 1)
+  return y, win:px(PAGE_W), win:px(VIEW_Y + VIEW_H) - y, split, win:px(W) - split
+end
+
+-- WebKit told the page's size, and the inspector's beside it.
+function web.sized()
+  local _, w, h, _, split_w = web.box()
+  web.resize(w, h)
+  if inspecting then web.inspector_size(split_w, h) end
+end
 
 -- Which of the two a point is over, and the point in its coordinates: the
 -- page left of the rule, the inspector right of it.
@@ -2155,9 +2177,12 @@ end
 --
 
 local function frame(page_only)
-  local s = win:surface()
+  local pixels = win:surface()
 
-  if not s then return end
+  if not pixels then return end
+
+  -- The page's own pixels go in first and everything else over them.
+  local s = win:canvas()
 
   frame_mark("start")
   take_damage()
@@ -2194,7 +2219,8 @@ local function frame(page_only)
   elseif not (page_clear() and inset_page()) then
     inset_off()
     frame_mark("page")
-    web.paint(s, 0, VIEW_Y, PAGE_W, VIEW_H)
+    local y, w, h = web.box()
+    web.paint(pixels, 0, y, w, h)
     frame_mark("paged")
   end
 
@@ -2202,7 +2228,8 @@ local function frame(page_only)
 
   if inspecting then
     s:fill(PAGE_W, VIEW_Y, 1, VIEW_H, theme.line)
-    web.paint_inspector(s, PAGE_W + 1, VIEW_Y, SPLIT_W - 1, VIEW_H)
+    local y, _, h, x, w = web.box()
+    web.paint_inspector(pixels, x, y, w, h)
   end
 
   if not J.LOCK.panel.hidden then ui.paint_view(J.LOCK.panel, s, J.LOCK.panel.x, J.LOCK.panel.y) end
@@ -2221,6 +2248,8 @@ local function frame(page_only)
   if J.CK.sheet then ui.paint_view(J.CK.sheet, s, 0, 0) end
   if J.PRINT.sheet then ui.paint_view(J.PRINT.sheet, s, 0, 0) end
   if J.LOCK.sheet then ui.paint_view(J.LOCK.sheet, s, 0, 0) end
+
+  win:paint_canvas(s)
 
   local slot = win.region and win.region.draw_into
   for other in pairs(owed) do
@@ -2259,7 +2288,8 @@ local function page_frame()
   if not s then return end
 
   local x, y = math.max(0, o[1]), math.max(0, o[2])
-  local w, h = math.min(PAGE_W, o[1] + o[3]) - x, math.min(VIEW_H, o[2] + o[4]) - y
+  local top, page_w, page_h = web.box()
+  local w, h = math.min(page_w, o[1] + o[3]) - x, math.min(page_h, o[2] + o[4]) - y
 
   owed[slot] = false
   if w <= 0 or h <= 0 then return end
@@ -2267,22 +2297,29 @@ local function page_frame()
   if tracing then frames.part, frames.part_px = frames.part + 1, frames.part_px + w * h end
   frame_mark("start")
   frame_mark("page")
-  web.paint(s, 0, VIEW_Y, PAGE_W, VIEW_H, x, y, w, h)
+  web.paint(s, 0, top, page_w, page_h, x, y, w, h)
   frame_mark("paged")
-  commit_timed(win, { x = x, y = VIEW_Y + y, w = w, h = h })
+  commit_timed(win, { x = x, y = top + y, w = w, h = h, pixels = true })
 end
 
 win.on_paint = function() frame() end
 
 -- Resized by its grip: everything laid out again, and WebKit told the
--- page's new size, which it lays out and paints at.
+-- page's new size, which it lays out and paints at. A change of the
+-- desktop's scale says the same size, in other pixels.
 win.on_resize = function(_, w, h)
-  if w == W and h == H then return end
+  local rescaled = win.pct ~= web.pct
+
+  if w == W and h == H and not rescaled then return end
 
   W, H = w, h
+  if rescaled then
+    web.pct = win.pct
+    web.zoom(setting.zoom)
+    print(("jetski: drawn at %d%%"):format(web.pct))
+  end
   layout()
-  web.resize(PAGE_W, VIEW_H)
-  if inspecting then web.inspector_size(SPLIT_W - 1, VIEW_H) end
+  web.sized()
   web.frame(X, Y, W, H)
   if not SET.view.hidden then SET.fill() end
   if not J.HP.view.hidden then J.HP.fill() end
@@ -2377,8 +2414,7 @@ win.on_frame = function()
       inspecting = now
       if not now then to_inspector = false web.target(false) end
       layout()
-      web.resize(PAGE_W, VIEW_H)
-      if now then web.inspector_size(SPLIT_W - 1, VIEW_H) end
+      web.sized()
       print(("jetski: Web Inspector %s, the page %d wide"):format(now and "docked" or "away", PAGE_W))
     end
     changed = true
@@ -2546,8 +2582,7 @@ function J.relaid()
   if not J.HP.view.hidden then J.HP.fill() end
   if not J.HL.view.hidden then J.HL.place() end
   if not J.CK.view.hidden then J.CK.place() end
-  web.resize(PAGE_W, VIEW_H)
-  if inspecting then web.inspector_size(SPLIT_W - 1, VIEW_H) end
+  web.sized()
   frame()
 end
 

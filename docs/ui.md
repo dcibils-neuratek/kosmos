@@ -1454,6 +1454,14 @@ untouched. What crosses the edge is converted:
   them. The factor is per window, the surface's size against the window's:
   a full-screen window asked for the screen in the screen's own pixels and
   its factor is one.
+- **One that asks to be `sharp`** (0.12.530, JetSki first) has buffers of
+  the screen's pixels, as a window the kit draws has, and is never
+  stretched. It draws the kit's part of each frame on `window:canvas()`,
+  which takes points and is painted at the scale, and its own pixels at
+  `window:px` of their place: JetSki asks WebKit for a page that many
+  pixels wide, at the person's zoom times the scale, so the page has the
+  width in CSS pixels it had. It needs a header of its own, until the band
+  is drawn at a scale too.
 - **The window manager's own chrome** - the title bar, its boxes and its
   words, the borders, the grip - scales with everything else, since those
   sizes are its, not an application's.

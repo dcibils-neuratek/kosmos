@@ -57,6 +57,9 @@ function pixelkit.new(ui)
   function pk.icon(s, name, x, y, colour, size)
     size = size or ICON
 
+    -- A window's canvas draws its own (`window:canvas`).
+    if type(s) == "table" then return s:line_icon(x, y, name, colour or theme.text_dim, size) end
+
     local p = picture(name, size)
 
     if ui.hear then ui.hear(s, "icon", name, x, y, size, size) end

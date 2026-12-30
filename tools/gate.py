@@ -1394,6 +1394,14 @@ SUITES = [
                         "user/installed/JetSki", "user/kits/webkit", "user/lib",
                         "user/bin/programs/wm.lua", "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **JetSki sharp at the desktop's scales** (`docs/ui.md` 16.18): stripes
+    # one pixel of the screen wide at 100, 125 and 150%. `=stretched` must
+    # fail it.
+    Suite("x86-jetski-scaled", ["python3", "tools/run_jetski_scaled.py", X86,
+                                "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_jetski_scaled.py", "user/installed/JetSki", "user/kits/webkit",
+                        "user/lib", "user/bin/programs/wm.lua", "user/servers/net.c", *WEBKIT, *W5)),
+
     # **JetSki's start page and Settings** (`docs/webkit.md`, *The start
     # page* and *Settings*): the favorites seeded and shown as tiles, one
     # added, opened and removed, History cleared, a site's allowance taken

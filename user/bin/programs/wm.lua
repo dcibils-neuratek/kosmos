@@ -4190,6 +4190,7 @@ handlers.open = function(req, who, cap)
 
       -- A kit window drawing itself (D2): its region in the screen's pixels.
       win.draws_itself = req.draws_itself == true
+      win.sharp = req.sharp == true
     else
       -- Said rather than silently ignored. A window that quietly refuses a
       -- shared surface is a window that opens, stays blank, and gives the
@@ -5913,7 +5914,7 @@ handlers.windows = function(req)
 
                -- Drawn by the UI kit in its own process, rather than every
                -- pixel by the application (`docs/astra-display.md` D2c).
-               kit = win.draws_itself or nil,
+               kit = (win.draws_itself and not win.sharp) or nil,
 
                -- Chrome rather than an application: the desktop underneath
                -- everything and the bar across the top. The Deskbar lists
