@@ -215,6 +215,10 @@ int main(void)
         check(s.nfree == IGPU_SLOTS_FREE, "runs apart are kept up to the table's 64");
     }
 
+    /* The engines are Gen9's: the M700's HD 530, and never the T14's Xe. */
+    check(igpu_engines_known(0x1912u), "Skylake's engines are programmed");
+    check(!igpu_engines_known(0x9A49u), "Tiger Lake's engines are left alone");
+
     printf("%s: %d checks on intelgpu_decode\n", failed ? "FAIL" : "PASS", checks);
     return failed != 0;
 }

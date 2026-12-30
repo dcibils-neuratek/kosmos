@@ -1175,7 +1175,7 @@ static void cast_shadow(struct scene *sc, const struct sc_window *w, const struc
     long sx, sy, sw, sh, reach, drop;
     long clip[4];
 
-    if (s <= 0 || !(w->flags & SC_SHADOW) || (w->flags & SC_HIDDEN) || sc_faded(w)) {
+    if (s <= 0 || !(w->flags & SC_SHADOW) || (w->flags & SC_HIDDEN)) {
         return;
     }
 
@@ -1197,7 +1197,7 @@ static void cast_shadow(struct scene *sc, const struct sc_window *w, const struc
     clip[3] = r->h;
     gfx_shadow_cast(sc->back->pixels, sc->back->pitch, (long)sc->back->width,
                     (long)sc->back->height, w->x, w->y, w->w, w->h, sc->corner, s,
-                    (w->flags & SC_DIM) ? 1 : 0, clip);
+                    (w->flags & SC_DIM) ? 1 : 0, sc_faded(w) ? w->opacity : 255, clip);
 }
 
 /* Both lists of pieces at least `want` long; they keep what they hold.

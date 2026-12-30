@@ -650,6 +650,11 @@ address is.
   stick read back and compared with its image sector by sector, naming the
   file, and in the kernel the page and section, of anything that differs, and
   telling a macOS mount's bookkeeping from damage (`testing.md` §18.45).
+- **A newer Kosmos on a stick, its `/Home` kept** (`tools/stickupdate.py`,
+  0.12.519): `bash tools/mkusb.sh <image> --keep-home` writes the image's
+  start-up partition over the stick's, with the stick's own `/Home` named in
+  its start words, and reads it back. A stick laid out otherwise is refused
+  before anything is written.
 - **A stick from a GitHub release, on any Mac** (`tools/getstick.sh`, 22
   September): `bash getstick.sh 0.10.115` downloads the release's image and
   tools into `~/Downloads/kosmos-<version>`, holds both to the release's

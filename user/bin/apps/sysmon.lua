@@ -92,10 +92,9 @@ local S = sample.new(counter_hz, 60)
 
 S.pace_ticks = pace_ticks(pace)
 S.span = 0
-if START_DRIVE then S.chosen_drive = START_DRIVE end
 
--- What a person left open on the Processor page.
-local open = prefs.open("sysmon", { cores = false, who = false, about = false })
+-- What a person left open on every page.
+local open = prefs.open("sysmon", { cores = false })
 
 --------------------------------------------------------------------------
 -- The pages.
@@ -103,30 +102,37 @@ local open = prefs.open("sysmon", { cores = false, who = false, about = false })
 
 local P = cpu_page.processor(S.cores)
 local win, err
-local show, relayout, show_program    -- defined with the window, below
+local show, relayout, show_program, page_at    -- defined with the window, below
 
 local function the_pace() return pace end
 local function in_bits() return bits end
 
 local PAGE_W = WIDTH - SIDE
 
+-- What a page is given: `more` is what only it needs.
+local function given(more)
+  local spec = { S = S, w = PAGE_W, pace = the_pace, bits = in_bits, processor = P, open = open,
+                 changed = function(what) relayout(("%s %s"):format(what, open[what] and "shown" or "hidden")) end,
+                 show_program = function(id) show_program(id) end }
+
+  for k, v in pairs(more or {}) do spec[k] = v end
+
+  return spec
+end
+
 local pages = {
-  cpu = cpu_page.new{ S = S, w = PAGE_W, pace = the_pace, processor = P, open = open,
-                      changed = function(what)
-                        relayout(("%s %s"):format(what, open[what] and "shown" or "hidden"))
-                      end,
-                      show_program = function(id) show_program(id) end },
-  overview = overview_page.new{ S = S, w = PAGE_W, bits = in_bits, processor = P,
-                                show_page = function(id, why) show(id, why) end,
-                                show_program = function(id) show_program(id) end },
-  processes = processes_page.new{ S = S, w = PAGE_W, pace = the_pace, cpu = CPU,
-                                  window = function() return win end },
+  cpu = cpu_page.new(given()),
+  overview = overview_page.new(given{ show_page = function(id, why) show(id, why) end }),
+  processes = processes_page.new(given{ cpu = CPU, tell = TELL and function() return page_at() end or nil,
+                                        changed = function(why) relayout(why) end }),
   gpu = gpu_page.new{ S = S, pace = the_pace, prefix = "sysmon: gpu" },
-  disks = disks_page.new{ S = S, pace = the_pace, bits = in_bits, prefix = "sysmon: disks" },
-  network = network_page.new{ S = S, w = PAGE_W, pace = the_pace, bits = in_bits },
-  memory = memory_page.new{ S = S, w = PAGE_W, pace = the_pace },
-  heat = heat_page.new{ S = S, w = PAGE_W, pace = the_pace },
+  disks = disks_page.new(given()),
+  network = network_page.new(given()),
+  memory = memory_page.new(given()),
+  heat = heat_page.new(given()),
 }
+
+if START_DRIVE then pages.disks:choose(START_DRIVE) end
 
 -- The order `--tell` says them in: a suite waits for the Network page's.
 local TOLD = { "overview", "cpu", "memory", "heat", "processes", "gpu", "disks", "network" }
@@ -145,7 +151,7 @@ if not S.gpu_lib then print("sysmon: no GPU tile: " .. tostring(S.gpu_why or "no
 
 local function side_items()
   local trouble = pages.overview.verdict.part
-  local items = { { id = "overview", name = "Overview", icon = "gauge" } }
+  local items = { { id = "overview", name = "Overview", icon = "dashboard" } }
 
   for _, p in ipairs(overview_page.PARTS) do
     if overview_page.has(S, p.id) then
@@ -176,41 +182,23 @@ local side = ui.sidebar{ x = 0, y = L.head, w = SIDE - 1, h = HEIGHT - L.head, n
                          items = side_items(), selected = showing, between = 3,
                          follow = { "left", "top", "bottom" } }
 
--- The pointer chooses here; the arrows are the Programs page's table's.
+-- The pointer chooses here; the arrows are the Programs page's.
 side.focusable = false
 
 --------------------------------------------------------------------------
--- The header: the page's name, what its two colours mean, and the menu.
+-- The header: the page's name, the Programs page's search, and the menu.
 --------------------------------------------------------------------------
-
-local function make_legend(first, second)
-  local v = ui.view{ w = 2 * (10 + 6) + 14 + gfx.measure(first) + gfx.measure(second), h = 26 }
-
-  function v:draw(g)
-    local x = 0
-
-    for _, part in ipairs({ { theme.io_in, first }, { theme.io_out, second } }) do
-      g:fill_round(x, (self.h - 10) // 2, 10, 10, part[1], 3)
-      g:text(x + 16, (self.h - gfx.height()) // 2, part[2], theme.text_dim, theme.raised, "ui")
-      x = x + 16 + gfx.measure(part[2]) + 14
-    end
-  end
-
-  return v
-end
-
-local legend_io, legend_net = make_legend("Read", "Write"), make_legend("In", "Out")
 
 -- A sample now, or only the header and the page again.
 local sampler = ui.view{ x = 0, y = 0, w = 0, h = 0 }
-local header, more, end_button
+local header, more, search
 
 local function header_for(id)
-  legend_io.hidden = (id ~= "disks") or nil
-  legend_net.hidden = (id ~= "network") or nil
-  end_button.hidden = (id ~= "processes") or nil
-  header.title = pages[id].title
-  header.sub = id == "processes" and pages.processes:summary() or pages[id].sub
+  local page = pages[id]
+
+  search.hidden = (id ~= "processes") or nil
+  header.title = page.title
+  header.sub = page.status and page:status() or nil
 end
 
 local function refresh(now)
@@ -224,7 +212,8 @@ local function end_program()
   refresh()
 end
 
-end_button = ui.button{ text = "End", on_click = end_program }
+search = ui.field{ w = 200, text = "", hint = "Search", icon = "search", name = "Search programs",
+                   on_change = function(_, words) pages.processes:search(words) end }
 
 local paced_at = sys.ticks()
 local told_ticks = 0                  -- how long `--tell` has taken since `paced_at`
@@ -296,7 +285,7 @@ do
 end
 
 header = ui.header{ x = SIDE, y = 0, w = PAGE_W, title = "", title_bar = true,
-                    right = { legend_io, legend_net, end_button, more } }
+                    right = { search, more } }
 header_for(showing)
 
 --------------------------------------------------------------------------
@@ -310,26 +299,21 @@ local bar = ui.view{ x = PAGE_W - ui.SCROLL_W - 4, y = 0, w = ui.SCROLL_W + 4, h
 local scroll = 0
 local hover = nil                     -- { x, y, words }: the graph's column under the pointer
 
--- The Programs page is a view of its own, there while it shows.
-for id, page in pairs(pages) do
-  if page.view then
-    body:add(page.view)
-    page.view.hidden = (id ~= showing) or nil
-  end
-end
-
 body:add(bar)
 
+-- Where the page's top left corner is in the window.
+function page_at() return body.x, body.y - scroll end
+
 -- The page laid out in the body as it is now, and scrolled no further than
--- it goes.
+-- it goes, or to where it asks to be.
 local function place()
   local page = pages[showing]
 
-  page.w, page.room = body.w, body.h
+  page.w, page.room, page.scroll = body.w, body.h, scroll
   page:measure()
-  scroll = math.max(0, math.min(scroll, page.h - body.h))
+  scroll = math.max(0, math.min(page.wanted or scroll, page.h - body.h))
+  page.scroll, page.wanted = scroll, nil
   bar.hidden = page.h <= body.h
-  if page.view then page.view.y = -scroll end
 end
 
 local function scroll_to(to)
@@ -360,8 +344,6 @@ end
 -- Every word a page draws selects by a drag, and Control-C copies it.
 local sel = ui.selection()
 
-local function selection() return pages[showing].sel or sel end
-
 local painted = { ticks = 0, kb = 0 }
 
 --------------------------------------------------------------------------
@@ -389,6 +371,12 @@ local function say_places()
     say("sidebar " .. it.id, ("at %d,%d"):format(side.x + side.w // 2, side.y + y + h // 2))
   end
 
+  if showing == "processes" then
+    local x, y = search:in_window()
+
+    say("search at", ("%d,%d"):format(x + search.w // 2, y + search.h // 2))
+  end
+
   if showing == "overview" then
     local out = {}
 
@@ -398,6 +386,19 @@ local function say_places()
 
     say("tiles", table.concat(out, "; "))
   end
+end
+
+-- Where a page's rows that open are.
+local function say_parts(page)
+  local out = {}
+
+  for _, r in ipairs(page.open and page.hits or {}) do
+    if not r.key:find("^program:") then
+      out[#out + 1] = ("%s@%d,%d"):format(r.key, body.x + r.x + r.w // 2, body.y + r.y + r.h // 2 - scroll)
+    end
+  end
+
+  say(showing .. " parts", table.concat(out, "; "))
 end
 
 -- The header places its buttons as it draws, so what is where is said after.
@@ -429,12 +430,11 @@ function body:draw(g)
 
   ui.history.forget()
 
-  if page.draw then
-    local saved = g:push(0, -scroll, self.w, math.max(page.h, self.h))
+  local saved = g:push(0, -scroll, self.w, math.max(page.h, self.h))
 
-    page:draw(sel:through(g))
-    g:pop(saved)
-  end
+  page:draw(sel:through(g))
+  g:pop(saved)
+  if TELL then say_parts(page) end
 
   painted.ticks, painted.kb = sys.ticks() - t0, collectgarbage("count") - kb
   if hover then draw_hover(g) end
@@ -444,11 +444,13 @@ end
 function body:mouse(action, x, y)
   local page = pages[showing]
 
-  if page.sel then return false end
-
   y = y + scroll
+  if page.grab and page:grab(action, x, y) then return true end
 
   local selected = (action == "press" or action == "move") and sel:pointer(action, x, y)
+
+  -- A second quick press on a row that acts is a click, and selects no word.
+  if action == "press" and sel:range() and parts.hit_at(page, x, y) then sel:clear() end
 
   if action == "release" and sel:range() then
     page.click_key, page.click_act = nil, nil
@@ -456,6 +458,16 @@ function body:mouse(action, x, y)
   end
 
   return page.mouse and page:mouse(action, x, y) or selected
+end
+
+function body:on_context(x, y)
+  local page = pages[showing]
+  local items = page.context and page:context(x, y + scroll)
+
+  if not items then return false end
+
+  win:open_menu((win.origin_x or 0) + self.x + x, (win.origin_y or 0) + self.y + y, items)
+  return true
 end
 
 --------------------------------------------------------------------------
@@ -476,7 +488,9 @@ local function tell_rows()
   print("sysmon: first core " .. pages.cpu:bars_line())
   print("sysmon: cut core words " .. pages.cpu:cut_words())
   print("sysmon: heat limits " .. pages.heat:limits())
+  print("sysmon: heat shows " .. pages.heat:shape())
   print("sysmon: memory spaces " .. pages.memory:spaces())
+  print("sysmon: memory most " .. pages.memory:most_line())
   print("sysmon: gpu temperature " .. pages.gpu:temperature())
   print("sysmon: strip " .. pages.processes:strip_words())
 
@@ -547,7 +561,6 @@ function relayout(why)
 end
 
 local function first_line(id)
-  if id == "processes" then return pages.processes:summary(true) end
   if id == "overview" then return "tiles " .. pages.overview:names() end
   return pages[id]:heading()
 end
@@ -556,46 +569,39 @@ end
 local function wants_for(id)
   S:want("windows", id == "processes")
   S:want("rendering", id == "gpu")
-  S:want("programs", id == "disks" and "chosen" or id == "processes" and "all" or nil)
+  S:want("programs", id == "disks" or id == "processes")
   S:want("connections", id == "network" or id == "processes")
+  S:want("adapter", id == "network")
   S:want("game", id == "cpu")
 end
 
 -- What a page says as it is shown: its first line, and where a suite finds
--- its graph, its drives and End.
+-- its graph and its drives.
 local function say_page(id)
   local page = pages[id]
 
   print(("sysmon: page %s shown: %s"):format(id, first_line(id)))
 
-  if page.graph_box then
-    local x, y, w, h = page:graph_box()
+  local x, y, w, h
 
+  if page.graph_box then x, y, w, h = page:graph_box() end
+
+  if x then
     print(("sysmon: %s graph at %d,%d, %dx%d"):format(id, body.x + x, body.y + y - scroll, w, h))
   end
 
   for _, d in ipairs(page.places and id == "disks" and page:places() or {}) do
     print(("sysmon: drive %s at %d,%d"):format(d.key, body.x + d.x, body.y + d.y - scroll))
   end
-
-  if id == "processes" and end_button.x then
-    local x, y = end_button:in_window()
-
-    print(("sysmon: end at %d,%d"):format(x + end_button.w // 2, y + end_button.h // 2))
-  end
 end
 
 function show(id, why)
   -- What was selected was words of the page going away.
   sel:clear()
-  if pages[id].sel then pages[id].sel:clear() end
 
   showing, side.selected, scroll, hover = id, id, 0, nil
 
-  for pid, page in pairs(pages) do
-    page.hot = nil
-    if page.view then page.view.hidden = (pid ~= id) or nil end
-  end
+  for _, page in pairs(pages) do page.hot = nil end
 
   wants_for(id)
   if id == "processes" then pages.processes:refresh() end
@@ -605,8 +611,13 @@ function show(id, why)
   say_page(id)
 end
 
--- The Programs page with a program chosen.
+-- The Programs page with a program's row open.
 function show_program(id)
+  if search.text ~= "" then
+    search:set_text("")
+    pages.processes:search("")
+  end
+
   show("processes", "program " .. id)
   pages.processes:select(id)
   win:paint()
@@ -635,8 +646,14 @@ function win:on_resize(w, h)
 end
 
 -- Copy and Select All, for the page shown.
-win.on_edit = function(_, kind) return selection():edit(kind) end
-win.edit_can = function(_, kind) return selection():can_edit(kind) end
+win.on_edit = function(_, kind) return sel:edit(kind) end
+win.edit_can = function(_, kind) return sel:can_edit(kind) end
+
+win.on_key = function(_, c)
+  local page = pages[showing]
+
+  return page.key and page:key(c) or false
+end
 
 -- What a page draws and a click presses, by name, for automation.
 win:publish_controls(function()

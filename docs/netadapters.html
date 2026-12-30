@@ -1,0 +1,80 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Network's Connections page, drawn before it is built (release1.md R1-23).
+  Every name and address in it is made up. -->
+<title>Kosmos Network Connections</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root { --ground:#f2f5f2; --ink:#1b2a22; --muted:#56655c; --rule:#d8e0da;
+  --side:#eef2ed; --body:#f6f8f5; --card:#fff; --line:#dfe6e0; --dim:#6a776f; --sel:#dfe7e0;
+  --accent:#2a7a4d; --soft:#e2f1e7; --warn:#a86a10; --wsoft:#fbf0dc; --off:#a9b3ac;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif; --text:"IBM Plex Sans",system-ui,sans-serif; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--ground); color:var(--ink); font:15px/1.55 var(--text); }
+.wrap { max-width:1000px; margin:0 auto; padding:40px 16px 80px; }
+h1 { font:600 30px/1.2 var(--display); margin:0 0 6px; }
+h2 { font:600 19px/1.3 var(--display); margin:44px 0 10px; }
+p { max-width:78ch; } .cap { color:var(--muted); font-size:14px; margin:12px 0 0; }
+.stage { background:#81a389; padding:28px 20px; border-radius:12px; overflow-x:auto; }
+.win { width:800px; height:var(--h,560px); margin:0 auto; background:var(--body); border-radius:12px; overflow:hidden; display:grid; grid-template-columns:204px 1fr; font-size:15px; line-height:1.35; box-shadow:0 18px 40px rgba(0,0,0,.28); }
+.side { background:var(--side); border-right:1px solid var(--line); padding:0 8px; }
+.head { height:46px; display:flex; align-items:center; gap:10px; font-weight:600; }
+.side .head { padding-left:10px; }
+.it { display:flex; align-items:center; gap:10px; height:35px; padding:0 10px; border-radius:8px; margin-top:2px; }
+.it.on { background:var(--sel); } .it small { margin-left:auto; white-space:nowrap; font-size:13px; color:var(--dim); } .it small.use { color:var(--accent); font-weight:600; }
+.it svg, .row svg { width:18px; height:18px; flex:none; color:var(--accent); }
+.main .head { background:var(--card); border-bottom:1px solid var(--line); padding:0 16px; }
+.main .head span { font-weight:400; color:var(--dim); } .main .head .sp { flex:1; }
+.li { display:flex; gap:12px; } .li i { width:14px; height:14px; border-radius:50%; background:#b7d3b4; } .li i:nth-child(2){background:#f0cf9a} .li i:nth-child(3){background:#efaaa2}
+.pg { padding:20px 24px; }
+.say { font-size:22px; line-height:1.3; margin:0; } .say2 { color:var(--dim); margin:4px 0 18px; }
+.lab { font-size:13px; font-weight:600; color:var(--dim); margin:18px 2px 6px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+.row { display:grid; grid-template-columns:14px 20px 1fr auto auto; gap:12px; align-items:center; padding:11px 14px; border-top:1px solid var(--line); min-height:60px; }
+.row:first-child { border-top:0; } .row b { font-weight:600; display:block; } .row span.d { color:var(--dim); font-size:13px; }
+.row.off b, .row.off svg { color:var(--off); } .grip { color:#a9b3ac; letter-spacing:-1px; }
+.row.plain { grid-template-columns:20px 1fr auto auto; }
+.pill { font-size:13px; font-weight:600; border-radius:99px; padding:3px 11px; white-space:nowrap; color:var(--dim); background:#edf1ee; }
+.pill.use { background:var(--accent); color:#fff; } .pill.warn { color:var(--warn); background:var(--wsoft); }
+.go { color:var(--dim); } .hint { color:var(--dim); font-size:13px; margin:8px 2px 0; }
+.kv { display:grid; grid-template-columns:150px 1fr; padding:11px 14px; border-top:1px solid var(--line); } .kv:first-child{border-top:0} .kv span { color:var(--dim); }
+.band { background:var(--soft); border-radius:10px; padding:11px 14px; } .band.no { background:#edf1ee; }
+.strip { display:flex; gap:34px; flex-wrap:wrap; } .strip div { display:flex; align-items:center; gap:10px; color:#fff; } .strip svg { width:20px; height:20px; }
+.q { background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:12px 16px; margin:10px 0; max-width:840px; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Network: every connection in one place</h1>
+<p>Kosmos already uses the cable first and moves to Wi-Fi when the cable goes. This page is how it says so: a first page called Connections, one adapter marked <b>In use</b>, and the order they are used in, which you can change.</p>
+<div id="out"></div>
+<h2>Decisions for Diego</h2>
+<div class="q"><b>1. Connections is the page Network opens on.</b> Recommended: yes. Ethernet, Wi-Fi and VPN keep their own pages for the settings.</div>
+<div class="q"><b>2. The order can be changed by dragging.</b> Recommended: yes, with the cable first until you change it. A row's right click also has Use First.</div>
+<div class="q"><b>3. A cable that reaches no internet.</b> Recommended: Kosmos moves to Wi-Fi by itself and says why, and moves back when the cable works again. Today it stays on the cable.</div>
+<div class="q"><b>4. Wi-Fi while the cable is in use.</b> Recommended: it stays joined, so the change takes a moment and no new password step. It uses a little battery; its switch turns it off.</div>
+</div>
+<script>
+const I={net:'<path d="M12 3v6M5 21v-5h14v5M12 9v7"/><circle cx="12" cy="4" r="2"/><circle cx="5" cy="21" r="2"/><circle cx="19" cy="21" r="2"/>',eth:'<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 18v-5h8v5"/>',wifi:'<path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.500 16.500a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".8"/>',vpn:'<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>',fw:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
+const win=(on,sub,states,body,h)=>`<div class="stage"><div class="win" style="--h:${h}px"><div class="side"><div class="head">Network</div>${[['net','Connections'],['eth','Ethernet'],['wifi','Wi-Fi'],['vpn','VPN']].map(([i,n])=>`<div class="it ${n==on?'on':''}">${ic(i)}${n}<small class="${states[n]=='In use'?'use':''}">${states[n]||''}</small></div>`).join('')}<div style="height:12px"></div><div class="it">${ic('fw')}Firewall…</div></div><div class="main"><div class="head">${on}<span>${sub}</span><div class="sp"></div>⋮<div class="li"><i></i><i></i><i></i></div></div><div class="pg">${body}</div></div></div></div>`;
+const row=(i,n,d,p,c='',off='')=>`<div class="row ${off}"><span class="grip">⋮⋮</span>${ic(i)}<div><b>${n}</b><span class="d">${d}</span></div><span class="pill ${c}">${p}</span><span class="go">›</span></div>`;
+const also=(v,f)=>`<div class="lab">On top of whichever is in use</div><div class="card"><div class="row plain">${ic('vpn')}<div><b>VPN</b><span class="d">${v}</span></div><span></span><span class="go">›</span></div><div class="row plain">${ic('fw')}<div><b>Firewall</b><span class="d">${f}</span></div><span></span><span class="go">›</span></div></div>`;
+const order='<div class="hint">Kosmos uses the first one that works. Drag to change the order.</div>';
+const page=(s,s2,rows,v='Off',f='On, Home network')=>`<p class="say">${s}</p><p class="say2">${s2}</p><div class="lab">Used in this order</div><div class="card">${rows}</div>${order}${also(v,f)}`;
+const E='USB Ethernet adapter', W='Built-in Wi-Fi';
+const S=[
+['Both on: the cable is in use',win('Connections','online',{Ethernet:'In use','Wi-Fi':'Ready'},page('You are online through the cable.','Wi-Fi is joined and takes over if the cable is unplugged.',row('eth',E,'192.168.1.20 · 1000 Mbps','In use','use')+row('wifi',W,'Joined to Maple · strong signal','Ready')),560),'One sentence answers the question. Exactly one row says In use. Ready means joined and waiting, so it shows its network and no address: it has none until it takes over. The sidebar says the same two words on every page.'],
+['The cable is unplugged',win('Connections','online',{Ethernet:'No cable','Wi-Fi':'In use'},page('You are online through Wi-Fi.','The cable was unplugged at 14:32.',row('eth',E,'No cable','Not connected','','off')+row('wifi',W,'192.168.0.15 · Maple · 86 Mbps','In use','use')),560),'The mark moves as it happens, with a short notification: "Using Wi-Fi: the cable was unplugged". Plugged in again, the cable is used again.'],
+['The cable works but reaches no internet',win('Connections','online',{Ethernet:'No internet','Wi-Fi':'In use'},page('You are online through Wi-Fi.','The cable is connected, but nothing on the internet answers through it.',row('eth',E,'192.168.1.20 · 1000 Mbps','No internet','warn')+row('wifi',W,'192.168.0.15 · Maple · 86 Mbps','In use','use'),'On, through Home','On, Public network: only answers come in'),560),'This one is new behaviour (decision 3). The last card says when a VPN carries everything, or when the firewall is what keeps something out.'],
+['Two of the same kind',win('Connections','online',{Ethernet:'In use','Wi-Fi':'Off'},page('You are online through the cable.','The other cable is connected and takes over if this one is unplugged.',row('eth','Built-in Ethernet','192.168.1.23 · 1000 Mbps','In use','use')+row('eth',E,'1000 Mbps','Ready')+row('wifi',W,'Turned off','Off','','off')),620),'Each adapter has a row of its own, named by where it is. Its make, model and hardware address are on its own page.'],
+['Ethernet\'s own page, while the cable is in use',win('Ethernet','in use',{Ethernet:'In use','Wi-Fi':'Ready'},`<div class="band"><b>In use.</b> Everything goes through this cable.</div><div class="lab">Adapter</div><div class="card"><div class="kv"><span>Name</span>${E}</div><div class="kv"><span>Model</span>Realtek RTL8153</div><div class="kv"><span>Link</span>1000 Mbps, full duplex</div></div><div class="lab">Address</div><div class="card"><div class="kv"><span>Address</span>192.168.1.20</div><div class="kv"><span>Router</span>192.168.1.1</div></div>`,470),'Each page starts with the same answer and shows only its own adapter: today it shows the Wi-Fi card\'s name over the cable\'s address. The rest of the page stays as it was agreed.'],
+['Wi-Fi\'s page at the same moment',win('Wi-Fi','joined to Maple',{Ethernet:'In use','Wi-Fi':'Ready'},`<div class="band no"><b>Ready.</b> The cable is in use. Wi-Fi takes over if it is unplugged.</div><div class="lab">Networks</div><div class="card"><div class="row plain">${ic('wifi')}<div><b>Maple</b><span class="d">WPA2 · strong signal</span></div><span class="pill">Joined</span><span class="go">›</span></div><div class="row plain">${ic('wifi')}<div><b>Lakeside</b><span class="d">WPA2 · fair signal</span></div><span></span><span class="go">›</span></div></div>`,330),'Joined says which network Wi-Fi is on. It no longer looks like Wi-Fi is what carries your traffic.'],
+];
+document.getElementById('out').innerHTML=S.map(([t,w,c])=>`<h2>${t}</h2>${w}<p class="cap">${c}</p>`).join('')+`<h2>The strip at the top of the screen</h2><div class="stage"><div class="strip"><div>${ic('eth')}cable in use</div><div>${ic('wifi')}Wi-Fi in use</div><div style="opacity:.5">${ic('net')}not connected</div></div></div><p class="cap">One picture, for the one in use. Clicking it opens Connections.</p>`;
+</script></body></html>

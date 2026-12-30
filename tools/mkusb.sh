@@ -35,6 +35,10 @@
 #  anything happens, and `sudo` asks for a password after it, which is the
 #  last moment to read it.
 #
+#  `--keep-home` after the image erases nothing: a stick that already holds
+#  Kosmos gets the image's start-up partition and keeps its own /Home
+#  (`stickupdate.py`), and one laid out otherwise is refused.
+#
 #  macOS only. It is what this project is developed on, and `diskutil` is
 #  what makes the checks above possible - Linux wants `lsblk` and different
 #  answers, and half a port would be more dangerous than none.
@@ -42,12 +46,15 @@
 set -euo pipefail
 
 IMG="${1:-}"
+KEEP="${2:-}"
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
 #  Named every time, because there is more than one to choose from: the stable
 #  build and the development one (`CLAUDE.md`, *How to work here*).
 [ -n "$IMG" ] || die "mkusb: name the image to write - build/x86_64/kosmos-usb-<version>-stable.img or -development.img."
+
+[ -z "$KEEP" ] || [ "$KEEP" = "--keep-home" ] || die "mkusb: $KEEP is not known; --keep-home is the one option."
 
 [ "$(uname)" = "Darwin" ] || die "mkusb: macOS only - see the comment at the top of this file."
 
@@ -133,6 +140,26 @@ print(d.get("ParentWholeDisk", d.get("DeviceIdentifier", "")))')"
 
 LABEL="$(printf '%s\n' "$DRIVES" | grep "^${CHOSEN}	" | cut -f3-)"
 SIZE="$(printf '%s\n' "$DRIVES" | grep "^${CHOSEN}	" | cut -f2)"
+
+if [ -n "$KEEP" ]; then
+    printf '\n'
+    printf '  Updating        /dev/%s\n' "$CHOSEN"
+    printf '  Which is        %s, %s\n' "$LABEL" "$SIZE"
+    printf '  With            %s\n' "$IMG"
+    printf '  Its /Home stays as it is.\n\n'
+
+    diskutil unmountDisk "/dev/$CHOSEN"
+    printf 'Writing and reading back (this needs your password)...\n'
+
+    if sudo "$PYTHON" "$(dirname "$0")/stickupdate.py" "$IMG" "/dev/r$CHOSEN"; then
+        diskutil eject "/dev/$CHOSEN"
+        printf '\nDone.\n'
+        exit 0
+    fi
+
+    diskutil eject "/dev/$CHOSEN" || true
+    die "mkusb: the stick was not updated; the line above says why."
+fi
 
 printf '\n'
 printf '  About to ERASE  /dev/%s\n' "$CHOSEN"

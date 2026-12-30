@@ -256,3 +256,16 @@ uint32_t igpu_mocs_l3(uint32_t index)
 {
     return index == 0u || index == IGPU_MOCS_OWN ? IGPU_L3_UC : IGPU_L3_WB;
 }
+
+bool igpu_engines_known(uint32_t device)
+{
+    switch (device >> 8) {
+    case 0x19u:                         /* Skylake */
+    case 0x59u:                         /* Kaby Lake */
+    case 0x3Eu:                         /* Coffee Lake */
+    case 0x9Bu:                         /* Comet Lake */
+        return true;
+    default:
+        return false;
+    }
+}

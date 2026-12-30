@@ -11,8 +11,6 @@
 --
 -- `open` keeps what is open: `cores`, `who` and `about`. Nothing here asks
 -- a server anything: the page draws what the window's sample last heard.
---
--- The package's two graphs are drawn by the Heat and power page.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local pulse = use("/Kosmos/Libraries/pulse.lua")
@@ -22,13 +20,8 @@ local L = ui.layout
 
 local M = {}
 
--- The colours of the pages that keep their own graphs, the same in every
--- look, on a dark ground.
-M.USER_COL     = 0xff34c759
+-- The dark ground of the graphs that do not follow the look.
 M.GRAPH_GROUND = 0xff16181d
-M.HEAT_COL     = 0xffff8a5c         -- a temperature, the drawing's `--heat`
-M.WATT_COL     = 0xffffc04d         -- a power, its `--watt`
-M.HELD_COL     = 0xffe3a04f         -- where it was held
 
 -- The words for what this machine does not measure, in a measurement's
 -- place and never as a nought (`sysmonitor.md`, *Sensors*).
@@ -70,143 +63,6 @@ function M.processor(cores)
            lid = lid, part = part }
 end
 
---
--- **The package's heat and power in words**, as the CPU page's graphs and
--- the Heat and power page say them, each with its limit where Nebula read
--- one: "44 °C · hottest core 46 °C · slows at 100 °C", "12.4 W · PL1 65 W
--- sustained · PL2 81 W a burst · never held". A machine that keeps none
--- says so in the reading's place.
---
-function M.temperature_words(S)
-  local heat = S.hot.heat
-
-  if not (heat and heat.temp_c) then return M.UNMEASURED end
-
-  local parts = { ("%d °C"):format(heat.temp_c) }
-  local hottest = S:hottest()
-
-  if hottest then parts[#parts + 1] = ("hottest core %d °C"):format(hottest) end
-  if heat.limit_c then parts[#parts + 1] = ("throttles at %d °C"):format(heat.limit_c) end
-
-  return table.concat(parts, " \u{b7} ")
-end
-
--- How many of the history's columns were held.
-function M.held_columns(S)
-  local n = 0
-
-  for _, col in ipairs(S.held_h) do
-    if col[1] then n = n + 1 end
-  end
-
-  return n
-end
-
-function M.held_words(S)
-  local heat = S.hot.heat
-
-  if not (heat and heat.limit_c) then return M.UNMEASURED end
-  if heat.held == "hot" then return "held now: too hot" end
-  if heat.held == "power" then return "held now: power limit" end
-
-  local n = M.held_columns(S)
-
-  return n > 0 and ("held in %d of %d columns"):format(n, #S.held_h) or "never held"
-end
-
-function M.power_words(S)
-  local heat = S.hot.heat
-
-  if not (heat and heat.watts) then return M.UNMEASURED end
-
-  local parts = { ("%.1f W"):format(heat.watts) }
-
-  if heat.limit_w then parts[#parts + 1] = ("PL1 %.0f W"):format(heat.limit_w) end
-  if heat.burst_w then parts[#parts + 1] = ("PL2 %.0f W"):format(heat.burst_w) end
-  parts[#parts + 1] = M.held_words(S)
-
-  return table.concat(parts, " \u{b7} ")
-end
-
--- A power graph's top: PL2 where it was read, else PL1, else the next
--- five watts above the most it holds.
-local function watts_top(S)
-  local heat = S.hot.heat
-  local most = ui.history.most(S.watts_h, S.span)
-
-  if heat and heat.burst_w and heat.burst_w >= most then return heat.burst_w end
-  if heat and heat.limit_w and heat.limit_w >= most then return heat.limit_w end
-
-  return math.max(5, math.ceil(most / 5) * 5)
-end
-
-M.PACKAGE_TOP = 22                      -- a package graph's line of words above it
-M.HELD_H = 5                            -- the held marks under the power's graph
-
---
--- **The package's two graphs side by side**, `w` wide and `h` tall each
--- with its words above it and the held marks under the power's: its
--- temperature to TjMax (to 100 °C where none was read), and its power to
--- PL2 with a line at PL1. Drawn by the CPU page and the Heat and power
--- page; the height the pair takes is `M.PACKAGE_TOP + h + 3 + M.HELD_H`.
---
-function M.package_graphs(g, x, y, w, h, S)
-  local heat = S.hot.heat
-  local gap = 12
-  local gw = (w - gap) // 2
-  local columns = S.columns
-
-  local function name_line(px, title, words)
-    if words == M.UNMEASURED then words = "No sensor" end
-
-    local room = gw - 4 - gfx.measure(title, "label") - 10
-
-    g:text(px + 2, y + (M.PACKAGE_TOP - 4 - gfx.height("label")) // 2, title, theme.text, theme.window, "label")
-    g:text(px + gw - 2 - gfx.measure(ui.fitted(words, room, "ui"), "ui"),
-           y + (M.PACKAGE_TOP - 4 - gfx.height("ui")) // 2,
-           ui.fitted(words, room, "ui"), theme.text_dim, theme.window, "ui")
-  end
-
-  local gy = y + M.PACKAGE_TOP
-
-  name_line(x, "Package temperature", M.temperature_words(S))
-  ui.history.draw(g, x, gy, gw, h, S.heat_h, {
-    mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6, span = S.span,
-    most = heat and heat.limit_c or 100, colours = { M.HEAT_COL },
-    names = { "the package" }, say = function(v) return ("%d \u{b0}C"):format(math.floor(v + 0.5)) end })
-
-  local px = x + gw + gap
-  local top = watts_top(S)
-
-  name_line(px, "Package power", M.power_words(S))
-  ui.history.draw(g, px, gy, gw, h, S.watts_h, {
-    mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6, span = S.span,
-    most = top, colours = { M.WATT_COL },
-    names = { "the package" }, say = function(v) return ("%.1f W"):format(v) end })
-
-  -- PL1, a line across the graph where it lies under the top.
-  if heat and heat.limit_w and heat.limit_w < top then
-    local inner = h - 4
-    local ly = gy + 2 + inner - math.floor(inner * heat.limit_w / top + 0.5)
-
-    g:fill(px + 2, ly, gw - 4, 1, theme.line_soft)
-  end
-
-  -- Held, a mark a column it was held in.
-  ui.history.draw(g, px, gy + h + 3, gw, M.HELD_H, S.held_h, {
-    mode = "stacked", columns = columns, ground = M.GRAPH_GROUND, radius = 2, span = S.span,
-    colours = { M.HELD_COL }, names = { "held" } })
-end
-
--- 2104 as "2,104".
-local function thousands(n)
-  local s, more = ("%d"):format(n), 1
-
-  while more > 0 do s, more = s:gsub("^(%d+)(%d%d%d)", "%1,%2") end
-
-  return s
-end
-
 function M.new(spec)
   local S = spec.S
   local CORES = S.cores
@@ -218,6 +74,8 @@ function M.new(spec)
   local SCHEDULER = "/Kosmos/Apps/scheduler.lua"
 
   local page = { name = "cpu", title = "Processor", sub = P.full, w = spec.w, hits = {} }
+
+  parts.opens(page, open, spec.changed)
 
   -- Many cores, closed, are eight across with twenty bars each.
   local function cells()
@@ -236,9 +94,24 @@ function M.new(spec)
     return out
   end
 
+  -- The scheduler's numbers, in words; "-" while one is not known.
+  local function who_facts()
+    local who, game = S.who_ran, S.game
+
+    return {
+      { "Changes of program", who.switches and parts.thousands(who.switches) .. " a second" or "-" },
+      { "Longest wait for a key", who.keys_ms and ("%.2f ms"):format(who.keys_ms) or "-" },
+      { "Game mode", not game and "-" or game.pid and "On for " .. tostring(game.title or game.pid) or "Off" },
+      { "Priorities", "Open Scheduler\u{2026}", act = function()
+          fs.send("/Running/wm", { type = "launch", program = SCHEDULER, wait = false })
+          print("sysmon: cpu opens the Scheduler")
+        end },
+    }
+  end
+
   local function who_height(w)
     LANES.w = w - 30
-    return 4 + ui.lanes.height(CORES, LANES) + 12 + parts.FACT + 14
+    return parts.FOLD_IN + ui.lanes.height(CORES, LANES) + 12 + parts.facts_height(w, who_facts()) + parts.FOLD_FOOT
   end
 
   -- What it can do has a line of its own where two columns are too few.
@@ -250,10 +123,21 @@ function M.new(spec)
 
   local function limit() return S.hot.heat and S.hot.heat.limit_c end
 
-  local function about_height(w)
-    local rows = limit() and long_list(w) and 3 or 2
+  local function about_facts(w)
+    local list = { { "Model", P.full, span = 2 }, { "Cores shown", tostring(CORES) },
+                   { "Rated speed", P.rated or "Not known" },
+                   { "Can do", P.can_do, span = long_list(w) and 4 or 2 } }
 
-    return 4 + rows * (parts.FACT + parts.FACT_GAP) - parts.FACT_GAP + 14
+    if limit() then
+      list[#list + 1] = { "Slows down at", ("%d \u{b0}C"):format(limit()) }
+      list[#list + 1] = { "Slowed down", parts.slowed(S, pace()) }
+    end
+
+    return list
+  end
+
+  local function about_height(w)
+    return parts.FOLD_IN + parts.facts_height(w, about_facts(w)) + parts.FOLD_FOOT
   end
 
   -- Where each part begins, from the top down.
@@ -284,7 +168,7 @@ function M.new(spec)
     m.folds = y
     m.who_h = open.who and who_height(m.w) or 0
     m.about_h = open.about and about_height(m.w) or 0
-    m.folds_h = 2 + 2 * 40 + m.who_h + m.about_h
+    m.folds_h = 2 + 2 * parts.FOLD + m.who_h + m.about_h
 
     self.h = y + m.folds_h + L.page_foot
     self.m = m
@@ -298,19 +182,8 @@ function M.new(spec)
     return m.programs_n ~= #using() or (m.cells and m.cells.notes ~= cells().notes) or false
   end
 
-  local function opens(name)
-    return function()
-      open:set(name, not open[name])
-      spec.changed(name)
-    end
-  end
-
   -- Where the graph of every core is, for a suite to point at.
-  function page:graph_box()
-    local m = self.m
-
-    return m.x + 15, m.top + parts.TOP_GRAPH_Y, m.w - 30, parts.TOP_GRAPH_H
-  end
+  function page:graph_box() return parts.top_graph(self.m, true) end
 
   local function busy_words(v)
     return ("%d%% busy"):format(math.floor((v[1] or 0) + (v[2] or 0) + 0.5))
@@ -346,7 +219,8 @@ function M.new(spec)
 
     parts.heading(g, m.x, m.heading, m.w, "Cores", words, 26)
     ui.arrow(g, m.x + m.w - 14 - 15, m.heading + 4, open.cores and "up" or "down")
-    parts.hit(page, m.x, m.heading, m.w, parts.HEAD, "cores", words, opens("cores"))
+    parts.hit(page, m.x, m.heading, m.w, parts.HEAD, "cores", words,
+              function() page:toggle("cores") end)
 
     for c = 1, CORES do
       list[c] = { name = m.cells.of == 8 and tostring(c) or "Core " .. c,
@@ -359,70 +233,13 @@ function M.new(spec)
     parts.when(g, m.x + 15, m.cores + 12 + m.cells_h + 6, m.w - 30, pace())
   end
 
-  -- The scheduler's numbers, in words; "-" while one is not known.
-  local function who_facts()
-    local who, game = S.who_ran, S.game
-
-    return who.switches and thousands(who.switches) .. " a second" or "-",
-           who.keys_ms and ("%.2f ms"):format(who.keys_ms) or "-",
-           not game and "-" or game.pid and "On for " .. tostring(game.title or game.pid) or "Off"
-  end
-
   local function draw_who(g, m, y)
     local x, w = m.x, m.w
-    local switches, keys, game = who_facts()
 
     LANES.cores, LANES.w, LANES.ground, LANES.background = CORES, w - 30, theme.track, theme.raised
-    ui.lanes.draw(g, x + 15, y + 4, w - 30, S.who_ran.lanes, LANES)
-    y = y + 4 + ui.lanes.height(CORES, LANES) + 12
-
-    parts.fact(g, x, y, w, 1, 1, "Changes of program", switches)
-    parts.fact(g, x, y, w, 2, 2, "Longest wait for a key", keys)
-    parts.fact(g, x, y, w, 3, 3, "Game mode", game)
-    parts.fact(g, x, y, w, 4, 4, "Priorities", "Open Scheduler\u{2026}", theme.accent)
-
-    local cx, cw = ui.grid_column(w, 4)
-
-    parts.hit(page, x + cx, y, cw, parts.FACT, "scheduler", "Open Scheduler\u{2026}", function()
-      fs.send("/Running/wm", { type = "launch", program = SCHEDULER, wait = false })
-      print("sysmon: cpu opens the Scheduler")
-    end)
-  end
-
-  -- How long it was held for heat or power in the minute shown.
-  local function slowed_down()
-    local n = M.held_columns(S)
-
-    if n == 0 then return "Not in the last " .. pace().span end
-
-    return ("%d s of the last %s"):format(math.max(1, n * pace().half // 2), pace().span)
-  end
-
-  local function draw_about(g, m, y)
-    local x, w = m.x, m.w
-    local long = long_list(w)
-
-    y = y + 4
-    parts.fact(g, x, y, w, 1, 2, "Model", P.full)
-    parts.fact(g, x, y, w, 3, 3, "Cores shown", tostring(CORES))
-    parts.fact(g, x, y, w, 4, 4, "Rated speed", P.rated or "Not known")
-    y = y + parts.FACT + parts.FACT_GAP
-    parts.fact(g, x, y, w, 1, long and 4 or 2, "Can do", P.can_do)
-
-    if limit() then
-      local col = long and 1 or 3
-
-      if long then y = y + parts.FACT + parts.FACT_GAP end
-      parts.fact(g, x, y, w, col, col, "Slows down at", ("%d \u{b0}C"):format(limit()))
-      parts.fact(g, x, y, w, col + 1, col + 1, "Slowed down", slowed_down())
-    end
-  end
-
-  local function draw_fold(g, m, y, name, words, first, last)
-    ui.fold(g, m.x, y, m.w, { name = words, open = open[name], hot = page.hot == name,
-                              first = first, last = last and not open[name] })
-    parts.hit(page, m.x, y, m.w, 40, name, words, opens(name))
-    return y + 40
+    y = y + parts.FOLD_IN
+    ui.lanes.draw(g, x + 15, y, w - 30, S.who_ran.lanes, LANES)
+    parts.facts(g, page, x, y + ui.lanes.height(CORES, LANES) + 12, w, who_facts())
   end
 
   function page:draw(g)
@@ -441,11 +258,11 @@ function M.new(spec)
 
     ui.card_ground(g, m.x, m.folds, m.w, m.folds_h)
 
-    local y = draw_fold(g, m, m.folds + 1, "who", "What ran on each core", true, false)
+    local y = parts.fold(g, self, m.x, m.folds + 1, m.w, "who", { name = "What ran on each core", first = true })
 
     if open.who then draw_who(g, m, y) end
-    y = draw_fold(g, m, y + m.who_h, "about", "About this processor", false, true)
-    if open.about then draw_about(g, m, y) end
+    y = parts.fold(g, self, m.x, y + m.who_h, m.w, "about", { name = "About this processor", last = true })
+    if open.about then parts.facts(g, self, m.x, y + parts.FOLD_IN, m.w, about_facts(m.w)) end
   end
 
   function page:mouse(action, x, y) return parts.mouse(self, action, x, y) end

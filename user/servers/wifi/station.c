@@ -165,6 +165,25 @@ static void leave(struct station *s, struct station_out *out,
     }
 }
 
+/* The station's rates for a channel, into `rates`, and how many: 11b's
+ * four, 1, 2, 5.5 and 11 Mb/s, do not exist on 5 GHz. */
+static unsigned rates_on(const struct station *s, unsigned channel,
+                         uint8_t rates[IEEE80211_RATES_MAX])
+{
+    unsigned i, n = 0;
+
+    for (i = 0; i < s->config.rate_count; i++) {
+        uint8_t rate = s->config.rates[i] & 0x7Fu;
+        bool cck = rate == 2u || rate == 4u || rate == 11u || rate == 22u;
+
+        if (channel <= 14u || !cck) {
+            rates[n++] = s->config.rates[i];
+        }
+    }
+
+    return n;
+}
+
 /* Tune the next channel, ask who is there unless only listening, and
  * stay as long as `dwell` says. */
 static void scan_channel(struct station *s, struct station_out *out,
@@ -175,7 +194,8 @@ static void scan_channel(struct station *s, struct station_out *out,
     tune(out, channel);
 
     if (!s->config.passive) {
-        unsigned slot;
+        uint8_t rates[IEEE80211_RATES_MAX];
+        unsigned slot, rate_count = rates_on(s, channel, rates);
         uint8_t *f = frame_slot(out, &slot);
 
         /* A connection asks for its network by name, which is how a hidden
@@ -185,8 +205,7 @@ static void scan_channel(struct station *s, struct station_out *out,
                  ieee80211_build_probe_req(
                      f, STATION_FRAME_MAX, s->config.addr, s->want_ssid,
                      s->connecting ? s->want_ssid_length : 0,
-                     s->config.rates, s->config.rate_count,
-                     next_sequence(s)));
+                     rates, rate_count, next_sequence(s)));
         }
     }
 
@@ -218,6 +237,49 @@ static bool open_network(const struct ieee80211_bss *b)
     return !(b->capability & IEEE80211_CAP_PRIVACY) && !b->rsn.present;
 }
 
+int station_worth(int rssi, unsigned channel)
+{
+    return channel > 14u && rssi >= STATION_CLEAR ? rssi + STATION_BAND_5 : rssi;
+}
+
+static bool asked_for(const struct station *s, const struct ieee80211_bss *b)
+{
+    return b->ssid_length == s->want_ssid_length
+           && memcmp(b->ssid, s->want_ssid, b->ssid_length) == 0;
+}
+
+static bool shunned(const struct station *s, const uint8_t bssid[IEEE80211_ADDR])
+{
+    unsigned i;
+
+    for (i = 0; i < s->shunned_count; i++) {
+        if (memcmp(s->shunned[i], bssid, IEEE80211_ADDR) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The best access point heard that the station can join, one not shunned,
+ * or NULL. */
+static const struct ieee80211_bss *best_heard(const struct station *s)
+{
+    const struct ieee80211_bss *best = 0;
+    unsigned i;
+
+    for (i = 0; i < s->result_count; i++) {
+        const struct ieee80211_bss *b = &s->results[i];
+
+        if (asked_for(s, b) && !shunned(s, b->bssid)
+            && (s->secured ? rsn_joinable(b) : open_network(b))
+            && (best == 0 || station_worth(b->rssi, b->channel)
+                             > station_worth(best->rssi, best->channel))) {
+            best = b;
+        }
+    }
+    return best;
+}
+
 /*
  * The scan is over. A scan alone says so; a connection chooses the
  * strongest network of its name it can join, and when there is none says
@@ -244,22 +306,12 @@ static void scan_over(struct station *s, struct station_out *out,
     }
 
     for (unsigned i = 0; i < s->result_count; i++) {
-        const struct ieee80211_bss *b = &s->results[i];
-        bool ok;
-
-        if (b->ssid_length != s->want_ssid_length
-            || memcmp(b->ssid, s->want_ssid, b->ssid_length) != 0) {
-            continue;
-        }
-
-        any = true;
-        any_open = any_open || open_network(b);
-        ok = s->secured ? rsn_joinable(b) : open_network(b);
-
-        if (ok && (best == 0 || b->rssi > best->rssi)) {
-            best = b;
+        if (asked_for(s, &s->results[i])) {
+            any = true;
+            any_open = any_open || open_network(&s->results[i]);
         }
     }
+    best = best_heard(s);
 
     if (best != 0) {
         join(s, out, best, now);
@@ -323,7 +375,8 @@ static void send_auth(struct station *s, struct station_out *out,
 static void send_assoc(struct station *s, struct station_out *out,
                        uint64_t now)
 {
-    unsigned slot;
+    uint8_t rates[IEEE80211_RATES_MAX];
+    unsigned slot, rate_count = rates_on(s, s->bss.channel, rates);
     uint8_t *f = frame_slot(out, &slot);
 
     /* ESS, privacy when the network has it, and the preamble and slot the
@@ -339,8 +392,8 @@ static void send_assoc(struct station *s, struct station_out *out,
              ieee80211_build_assoc_req(f, STATION_FRAME_MAX, s->bss.bssid,
                                        s->config.addr, capability,
                                        LISTEN_INTERVAL, s->bss.ssid,
-                                       s->bss.ssid_length, s->config.rates,
-                                       s->config.rate_count, s->own_rsn,
+                                       s->bss.ssid_length, rates,
+                                       rate_count, s->own_rsn,
                                        s->own_rsn_length, next_sequence(s)));
     }
     timer(s, out, now + s->config.assoc_timeout);
@@ -359,7 +412,7 @@ static void join(struct station *s, struct station_out *out,
     s->bss = *b;
     s->tries = 0;
     s->aid = 0;
-    s->saw_msg1 = false;
+    s->msg1s = 0;
     s->own_rsn_length = 0;
     s->akm = 0;
 
@@ -404,6 +457,28 @@ static bool from_bss(const struct station *s, const uint8_t *addr)
     return memcmp(addr, s->bss.bssid, IEEE80211_ADDR) == 0;
 }
 
+/*
+ * The access point did not answer, or refused: another of the same name is
+ * scanned for, and the attempt ends as `leave` says when none is left.
+ */
+static void another(struct station *s, struct station_out *out,
+                    enum station_reason reason, uint16_t code, uint16_t deauth,
+                    uint64_t now)
+{
+    if (s->shunned_count < STATION_SHUNNED_MAX) {
+        memcpy(s->shunned[s->shunned_count++], s->bss.bssid, IEEE80211_ADDR);
+        if (best_heard(s) != 0) {
+            if (deauth != 0) {
+                send_deauth(s, out, deauth);
+            }
+            act(out, STATION_ACT_NEXT);
+            start_scan(s, out, now);
+            return;
+        }
+    }
+    leave(s, out, reason, code, deauth);
+}
+
 static void on_frame(struct station *s, const struct station_event *e,
                      struct station_out *out)
 {
@@ -441,7 +516,7 @@ static void on_frame(struct station *s, const struct station_event *e,
             return;
         }
         if (a.status != IEEE80211_STATUS_SUCCESS) {
-            leave(s, out, STATION_REASON_AUTH_REJECTED, a.status, 0);
+            another(s, out, STATION_REASON_AUTH_REJECTED, a.status, 0, e->now);
             return;
         }
         s->state = STATION_ASSOCIATING;
@@ -461,8 +536,8 @@ static void on_frame(struct station *s, const struct station_event *e,
             return;
         }
         if (a.status != IEEE80211_STATUS_SUCCESS) {
-            leave(s, out, STATION_REASON_ASSOC_REJECTED, a.status,
-                  IEEE80211_REASON_UNSPECIFIED);
+            another(s, out, STATION_REASON_ASSOC_REJECTED, a.status,
+                    IEEE80211_REASON_UNSPECIFIED, e->now);
             return;
         }
         s->aid = a.aid;
@@ -505,11 +580,12 @@ static void on_frame(struct station *s, const struct station_event *e,
 
         /* An access point that took message 2's MIC for wrong resends
          * message 1 a few times and then sends the station away, with
-         * reason 15 or, as hostapd does, 2. That is a wrong passphrase in
-         * every case but a radio too far away to hear message 3. */
-        if (s->state == STATION_HANDSHAKE && s->saw_msg1
-            && (l.reason == IEEE80211_REASON_4WAY_TIMEOUT
-                || l.reason == IEEE80211_REASON_PREV_AUTH_INVALID)) {
+         * reason 15 or, as hostapd does, 2. Reason 2 after a single
+         * message 1 is one that still held an earlier connection of this
+         * station's, and joining again works. */
+        if (s->state == STATION_HANDSHAKE
+            && ((l.reason == IEEE80211_REASON_4WAY_TIMEOUT && s->msg1s >= 1)
+                || (l.reason == IEEE80211_REASON_PREV_AUTH_INVALID && s->msg1s >= 2))) {
             why = STATION_REASON_WRONG_PASSWORD;
         }
 
@@ -607,7 +683,7 @@ static void on_eapol(struct station *s, const struct station_event *e,
         install(s, out, &k);
 
         if (what == EAPOL_SENT_MSG2) {
-            s->saw_msg1 = true;
+            s->msg1s++;
         } else if (what == EAPOL_SENT_MSG4 && s->state == STATION_HANDSHAKE) {
             s->state = STATION_CONNECTED;
             s->deadline = 0;
@@ -661,7 +737,7 @@ static void on_timer(struct station *s, const struct station_event *e,
         if (s->tries < s->config.tries) {
             send_auth(s, out, e->now);
         } else {
-            leave(s, out, STATION_REASON_AUTH_TIMEOUT, 0, 0);
+            another(s, out, STATION_REASON_AUTH_TIMEOUT, 0, 0, e->now);
         }
         return;
 
@@ -669,15 +745,15 @@ static void on_timer(struct station *s, const struct station_event *e,
         if (s->tries < s->config.tries) {
             send_assoc(s, out, e->now);
         } else {
-            leave(s, out, STATION_REASON_ASSOC_TIMEOUT, 0,
-                  IEEE80211_REASON_UNSPECIFIED);
+            another(s, out, STATION_REASON_ASSOC_TIMEOUT, 0,
+                    IEEE80211_REASON_UNSPECIFIED, e->now);
         }
         return;
 
     case STATION_HANDSHAKE:
-        /* Message 1 came and message 3 never did: the access point did not
-         * like message 2's MIC, which is the passphrase. */
-        leave(s, out, s->saw_msg1 ? STATION_REASON_WRONG_PASSWORD
+        /* Message 1 came again and message 3 never did: the access point did
+         * not like message 2's MIC, which is the passphrase. */
+        leave(s, out, s->msg1s >= 2 ? STATION_REASON_WRONG_PASSWORD
                                   : STATION_REASON_HANDSHAKE_TIMEOUT,
               0, IEEE80211_REASON_4WAY_TIMEOUT);
         return;
@@ -712,6 +788,7 @@ void station_step(struct station *s, const struct station_event *e,
             leave(s, out, STATION_REASON_USER, 0, IEEE80211_REASON_LEAVING);
         }
         s->connecting = true;
+        s->shunned_count = 0;
         memcpy(s->want_ssid, e->ssid, e->ssid_length);
         s->want_ssid_length = e->ssid_length;
         s->secured = e->secured;

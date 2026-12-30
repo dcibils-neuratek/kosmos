@@ -13,7 +13,8 @@ shows, and a process for its End to end.
   label and value of every row of `docs/sysmonitor.md`'s inventory on every
   page it can show, a row number each, and this holds them to the document
   itself - read here, not copied - for rows 1 to 86, 96 to 99 and 102:
-  each on its own page (1-18 and 96-99 the CPU page, 19-41 Processes,
+  each on its own page (1-18 and 96-99 the CPU page, 19-41 Programs but
+  for the kernel's limits, 21-24, on Memory,
   42-60 the GPU, 61-74 Disks, 75-86 Network, 102 Heat and power), each
   whose "Goes to" names Memory or Heat and power on that page too (S6),
   and each whose "Goes to" names the Overview on the Overview as well -
@@ -67,6 +68,13 @@ shows, and a process for its End to end.
 - **The strip**: the process chosen has its minute at once, from before it
   was chosen - its share and memory over more than the moment of the
   click.
+- **The Programs page** (R8): with all eleven columns shown none ends past
+  the table's right edge; a row pressed opens where it is and moves those
+  under it down, the window as it was; End is in the row that opened; an
+  arrow key opens the next row.
+- **Memory** (R5): the programs using it most in order, and its two rows
+  that open making the page taller, the window as it was. **Heat and
+  power** (R5) has no figure, histogram or row under QEMU.
 - **The Deskbar's meters open the Overview** (inventory row 103).
 
 **The second half, `--io`** (S5), boots with a FAT stick and a network
@@ -86,7 +94,12 @@ Monitor's checks, moved here from `run_diskmon.py` and `run_netmon.py`:
 - the sidebar's Network opening its page, a rate in from `pull`'s
   megabytes, `pull`'s connection the busiest by its name, its minute
   mirrored the same way;
+- the drives' rates adding up to the figures at the top (R6), and every
+  connection's program in the list with its connections counted;
+- the rows of the Disks and Network pages that open, opened and closed;
 - "Bits a Second" from the dots, heard;
+- the Programs page's four columns as it first opens, and its search: the
+  name typed leaves the programs with it in their names and no other;
 - **the strip** gaining what S5 adds: `reader` chosen on the Processes
   page has the stick among its drives, and `pull` its connection to this
   Mac.
@@ -118,7 +131,7 @@ DOC = os.environ.get("KOSMOS_SYSMON_DOC") or os.path.join(ROOT, "docs", "sysmoni
 # The rows of the inventory this step's pages answer for, each on the page
 # that is its home. S8 adds 87-93.
 ROWS = list(range(1, 87)) + list(range(96, 100)) + [102]
-HOMES = ((range(1, 19), "cpu"), (range(19, 42), "processes"), (range(42, 61), "gpu"),
+HOMES = ((range(1, 19), "cpu"), (range(21, 25), "memory"), (range(19, 42), "processes"), (range(42, 61), "gpu"),
          (range(61, 75), "disks"), (range(75, 87), "network"), (range(96, 100), "cpu"),
          (range(102, 103), "heat"))
 
@@ -353,7 +366,7 @@ def tiles_wrong(tiles, gpu_why, battery):
 # ---- Processes' headings, moved here from `run_sysapps.py` (S4) ----
 
 # What each column sorts by, from a printed row, and which way it starts:
-# the same table as `SORT_BY` and `DOWN_FIRST` in `sysmon/processes.lua`
+# the same table as `SORT_BY` and `DOWN_FIRST` in `proctable.lua`
 # for the columns this presses.
 KEY = {
     "id":        lambda r: r["id"],
@@ -433,7 +446,7 @@ def swapped(rows, key):
 def sort_checks(heads, press, slide, said, now, check, prefix):
     """Every heading in `SORTS` pressed, a table's order held to `expected`,
     and a heading slid off before the release sorting nothing. `prefix` is
-    what the table's lines begin with ("procs: ", "sysmon: processes ").
+    what the table's lines begin with ("sysmon: processes ").
     Returns `(key, down, rows)` for each order it read, for the controls."""
     seen = []
 
@@ -491,10 +504,6 @@ def strip_wrong(line, ident, name):
 
 
 # ---- Disk Monitor's, Network Monitor's and the strip's (S5, `--io`) ----
-
-# The theme's `io_in`, in the dark palette and the light: whichever look
-# the desktop is in, it is one of the two (`run_netmon.py`'s, moved here).
-IO_IN = ((0x4f, 0xb3, 0xff), (0x1f, 0x7f, 0xd0))
 
 DISK_LINE = re.compile(r"sysmon: disks (\S+) read (\d+) B/s, wrote (\d+) B/s; busiest (\S+) (\d+) (\d+)")
 NET_LINE = re.compile(r"sysmon: network in (\d+) B/s, out (\d+) B/s; (\d+) open; busiest (\S+) (\d+) (\d+)")
@@ -858,6 +867,236 @@ def cut_wrong(line):
     return [] if line == "none" else ["words cut in the cores' cells: %r" % line]
 
 
+# ---- The pages of R5, R6 and R8 ----
+
+def heat_shows_wrong(line):
+    """What Heat and power has under QEMU, which measures nothing of it."""
+    return [] if line == "nothing; 0 histograms; nothing" else ["Heat and power shows %r under QEMU" % line]
+
+
+def most_wrong(line):
+    """The programs using memory most: five, the largest first."""
+    sizes = [int(v) for v in re.findall(r" (\d+)(?:, |$)", line or "")]
+
+    if len(sizes) == 5 and min(sizes) > 0 and sizes == sorted(sizes, reverse=True):
+        return []
+
+    return ["the programs using memory most are not five in order: %r" % line]
+
+
+def together_wrong(lines):
+    """Each line of the Disks page: its drives' rates add up to the figures,
+    a byte a drive aside for the rounding."""
+    seen = 0
+
+    for line in lines:
+        m = re.search(r"; together (\d+)/(\d+) of (.+)", line)
+
+        if not m:
+            return ["the Disks page did not say its drives' rates: %r" % line]
+
+        each = [tuple(int(v) for v in d.split("/")) for d in m.group(3).split()]
+        seen += 1
+
+        for way in (0, 1):
+            total = int(m.group(1 + way))
+
+            if abs(total - sum(d[way] for d in each)) > len(each):
+                return ["the drives do not add up to %d: %r" % (total, line)]
+
+    return [] if seen else ["the Disks page said no rates"]
+
+
+def by_program_wrong(lines, who):
+    """Each line of the Network page: every program once, its connections
+    counted, no more of them than are open, and `who` there with one."""
+    found = False
+
+    for line in lines:
+        m = re.search(r"; (\d+) open; .*; by program (.+)", line)
+
+        if not m:
+            return ["the Network page did not say its programs: %r" % line]
+
+        each = re.findall(r"(\S+):(\d+):(\d+)", m.group(2))
+        count = sum(int(n) for _, n, _ in each)
+
+        if any(int(n) < 1 for _, n, _ in each) or count > int(m.group(1)):
+            return ["the programs' connections are %d where %s are open: %r" % (count, m.group(1), line)]
+
+        found = found or any(name == who for name, _, _ in each)
+
+    return [] if found else ["%s is not among the programs using the network" % who]
+
+
+FOUR = ["name", "kind", "processor", "memory"]
+ALL_COLUMNS = ["name", "kind", "id", "file", "threads", "core", "priority", "privilege", "draws",
+               "processor", "memory"]
+
+
+def columns_wrong(line, want):
+    """The columns `want`, in that order, each ending inside the table."""
+    edges = [(k, int(v)) for k, v in re.findall(r"(\w+)@(\d+)", line or "")]
+    right = re.search(r"the table's right at (\d+)", line or "")
+
+    if right is None or [k for k, _ in edges] != want:
+        return ["the columns are not %s: %r" % (", ".join(want), line)]
+
+    # An edge is told 4 short of its column's end.
+    past = [k for k, v in edges if v + 4 > int(right.group(1))]
+
+    return ["past the table's right edge: %s, %r" % (", ".join(past), line)] if past else []
+
+
+def places(line):
+    """The Programs page's rows in view: `(x, {id: y})`."""
+    m = re.match(r"x (\d+); ?(.*)", line or "")
+
+    if not m:
+        return 0, {}
+
+    return int(m.group(1)), {int(i): int(y) for i, y in re.findall(r"(\d+)@(\d+)", m.group(2))}
+
+
+def opened_wrong(before, after, ident):
+    """A row opened in place: `ident`'s where it was, those above it where
+    they were, and those below it further down or out of view."""
+    was, now = places(before)[1], places(after)[1]
+
+    if ident not in was or now.get(ident) != was[ident]:
+        return ["the row opened did not stay at %r: %r" % (was.get(ident), now.get(ident))]
+
+    below = [i for i, y in was.items() if y > was[ident]]
+    left = [i for i in below if i in now and now[i] < was[i] + 100]
+
+    if not below:
+        return ["the row opened had none under it to move"]
+
+    return ["rows under the one opened did not move down: %r" % left] if left else []
+
+
+def searched_wrong(line, words):
+    """The search's line: some of the programs, each with `words` in its name."""
+    m = re.match(r"(\d+) of (\d+): (.*)", line or "")
+
+    if not m or not 0 < int(m.group(1)) < int(m.group(2)):
+        return ["searching %r did not leave some of the programs: %r" % (words, line)]
+
+    names = [item.split(":", 1)[-1] for item in m.group(3).split()]
+    others = [n for n in names if words not in n.lower()]
+
+    return ["searching %r left %r" % (words, others)] if others or not names else []
+
+
+def folds_wrong(what, sizes):
+    """A row pressed twice: `sizes` the two `(shown or hidden, window, page's
+    height)`. The page is taller with it open, the window the same."""
+    if len(sizes) != 2 or None in sizes or {way for way, _, _ in sizes} != {"shown", "hidden"}:
+        return ["%s did not open and close: %r" % (what, sizes)]
+
+    height = {way: tall for way, _, tall in sizes}
+
+    if height["shown"] <= height["hidden"]:
+        return ["%s opened did not make the page taller: %r" % (what, sizes)]
+
+    return [] if sizes[0][1] == sizes[1][1] else ["%s changed the window's size: %r" % (what, sizes)]
+
+
+def press_folds(key, seen, said, press):
+    """The row `key` pressed twice where the page last said it is; what the
+    window said of each, for `folds_wrong`."""
+    sizes = []
+
+    for _ in range(2):
+        got = None
+
+        # The list above it grows and shrinks, so a press can miss a row that
+        # has just moved: it is looked for again.
+        for _ in range(3):
+            time.sleep(1.5)
+            at = (re.findall(r"%s@(\d+),(\d+)" % re.escape(key), seen()) or [None])[-1]
+
+            if at is None:
+                return sizes
+
+            mark = len(seen())
+            press(int(at[0]), int(at[1]))
+            got = re.match(r"(shown|hidden), (\d+x\d+), the page \d+ wide and (\d+) tall",
+                           said("sysmon: %s " % key, mark, 5) or "")
+            if got:
+                break
+
+        sizes.append((got.group(1), got.group(2), int(got.group(3))) if got else None)
+
+    return sizes
+
+
+# Those pages' lines as the window says them, for the controls on the host.
+MOST = "Nebula 65536, windowserver 48200, wm 20400, deskbar 9000, sysmon 8800"
+DRIVES = ("sysmon: disks /Home read 100 B/s, wrote 5 B/s; busiest - 0 0; together 5101/5 of 100/5 5000/0",)
+NETTED = ("sysmon: network in 9000 B/s, out 90 B/s; 3 open; busiest pull 8000 80; by program pull:2:8900 telnetd:1:0",)
+EDGES = "name@421 kind@606 processor@791 memory@937, the table's right at 941"
+OPENED = ("x 256; 31@117 9@149 7@181 1@213", "x 256; 31@117 9@149 7@460 1@492", 9)
+SEARCHED = ("1 of 41: 40:reader", "reader")
+FOLDED = [("shown", "1000x656", 641), ("hidden", "1000x656", 586)]
+
+
+def page_controls(most=MOST, drives=DRIVES, netted=(NETTED, "pull"), edges=(EDGES, FOUR), opened=OPENED,
+                  searched=SEARCHED, folded=FOLDED):
+    """The checks above, each over what was said with one thing broken."""
+    bitten = []
+
+    def bites(what, wrong):
+        if not wrong:
+            bitten.append(what + " was not caught")
+
+    bites("a temperature's histogram under QEMU", heat_shows_wrong("nothing; 4 histograms; nothing"))
+    bites("a processor's power under QEMU", heat_shows_wrong("Processor power; 0 histograms; Limits"))
+
+    if most:
+        first, rest = most.split(", ", 1)
+        bites("the programs using memory most out of order", most_wrong(rest + ", " + first))
+        bites("a program missing from the five", most_wrong(rest))
+
+    if drives:
+        bites("a drive left out of the figures",
+              together_wrong([re.sub(r"together (\d+)", lambda m: "together %d" % (int(m.group(1)) + 5000), line)
+                              for line in drives]))
+
+    if netted:
+        lines, who = netted
+        bites("a program with no connection counted",
+              by_program_wrong([re.sub(r":\d+:(\d+)", r":0:\1", line) for line in lines], who))
+        bites("more connections by program than are open",
+              by_program_wrong([re.sub(r"; \d+ open", "; 0 open", line) for line in lines], who))
+        bites("the program pulling left out", by_program_wrong(lines, "someone-else"))
+
+    if edges:
+        line, want = edges
+        bites("a column past the table's right edge",
+              columns_wrong(re.sub(r"right at \d+", "right at 700", line), want))
+        bites("a column missing", columns_wrong(re.sub(r" memory@\d+", "", line), want))
+
+    if opened:
+        before, after, ident = opened
+        bites("a row that opened nothing", opened_wrong(before, before, ident))
+        bites("a row that moved as it opened",
+              opened_wrong(before, re.sub(r"\b%d@\d+" % ident, "%d@9" % ident, after), ident))
+
+    if searched:
+        line, words = searched
+        bites("a search that left another program", searched_wrong(line + " 99:something", words))
+        bites("a search that left every program", searched_wrong(re.sub(r"^\d+ of", "9999 of", line), words))
+
+    if folded and len(folded) == 2 and None not in folded:
+        (a, w, tall), other = folded
+        bites("a row that opened nothing under it", folds_wrong("it", [(a, w, other[2]), other]))
+        bites("a row that widened the window", folds_wrong("it", [(a, "1240x656", tall), other]))
+        bites("a row that never closed", folds_wrong("it", [folded[0], folded[0]]))
+
+    return bitten
+
+
 # Those lines as the window says them, for the controls on the host.
 LAID = ("sysmon: page cpu, 1000x656, the page 800 wide and 798 tall\n"
         "sysmon: cores shown, 1000x656, the page 800 wide and 851 tall\n"
@@ -1120,7 +1359,7 @@ def selftest():
 
     # The `--io` half's, over lines in the pages' shapes.
     io_text = ("sysmon: disks /Drives/PHOTOS read 0 B/s, wrote 0 B/s; busiest - 0 0\n"
-               "sysmon: disks /Drives/PHOTOS read 412000 B/s, wrote 0 B/s; busiest reader 409600 0\n"
+               "sysmon: disks /Drives/PHOTOS read 412000 B/s, wrote 0 B/s; busiest reader 409600 0; together 412000/0 of 0/0 412000/0\n"
                "sysmon: network in 1200 B/s, out 300 B/s; 2 open; busiest pull 1100 200\n"
                "sysmon: network in 1048576 B/s, out 9000 B/s; 2 open; busiest pull 1040000 8800\n"
                "sysmon: rates in bits a second\n")
@@ -1155,6 +1394,11 @@ def selftest():
 
     failed += sizes_wrong(LAID) + histogram_wrong(BARS) + sentence_wrong(SENTENCE) + cut_wrong("none")
     bitten += redesign_controls(LAID, BARS, SENTENCE)
+
+    failed += (heat_shows_wrong("nothing; 0 histograms; nothing") + most_wrong(MOST) + together_wrong(DRIVES)
+               + by_program_wrong(NETTED, "pull") + columns_wrong(EDGES, FOUR) + opened_wrong(*OPENED)
+               + searched_wrong(*SEARCHED) + folds_wrong("a row", FOLDED))
+    bitten += page_controls()
 
     for f in failed:
         print("  the good lines failed: " + f)
@@ -1195,6 +1439,7 @@ def main():
     checks = 0
     pace_seen = []
     sorted_seen, ended, strip = [], None, None
+    edges_seen, row_opened, folded = None, None, None
 
     def check(ok, complaint):
         nonlocal checks
@@ -1236,6 +1481,9 @@ def main():
         # this one and over it, and takes the clicks meant for it (as
         # `run_machine` and `run_windows` keep theirs quiet).
         guest.type('fs.write("/Home/Preferences/startup", { items = {} })')
+        # Every column of the Programs page shown.
+        guest.type('fs.write("/Home/Preferences/programs", { columns = "%s" })'
+                   % " ".join("%s 80" % c for c in ALL_COLUMNS))
         start = len(guest.seen)
         guest.type("wm deskbar:--bar top,sysmon:--tell,spin:600")
 
@@ -1297,6 +1545,10 @@ def main():
         spaces = said("sysmon: memory spaces ", start, 5)
         holds(heat_absent_wrong(rows, limits), "Heat and power under QEMU")
         holds(spaces_wrong(spaces), "the Memory page's pools")
+        shows = said("sysmon: heat shows ", start, 5)
+        holds(heat_shows_wrong(shows), "Heat and power under QEMU")
+        most = said("sysmon: memory most ", start, 5)
+        holds(most_wrong(most), "the Memory page's programs")
         holds(who_wrong(rows), "who ran")
 
         # The Overview's sentence, and the first core's bars.
@@ -1366,6 +1618,11 @@ def main():
                 holds(first_wrong(page, got), "the sidebar's %s" % page)
             else:
                 check(False, "the sidebar has no %s row" % page)
+
+            # Each row that opens, opened and closed.
+            for key in {"memory": ("mem_other", "mem_kernel"), "disks": ("disk_files",)}[page]:
+                folded = press_folds(key, lambda: guest.seen, said, lambda x, y: click(ox + x, oy + y))
+                holds(folds_wrong(key, folded), "the %s page" % page)
 
         for page, want in (("overview", r"tiles cpu, .*busiest"),
                            ("cpu", r"\d+ cores? · \d+% busy")):
@@ -1485,13 +1742,13 @@ def main():
             heads = dict((h.group(1), (int(h.group(2)), int(h.group(3))))
                          for h in re.finditer(r"(\w+) (\d+),(\d+)",
                                               said("sysmon: processes headings ", mark, 10) or ""))
-            table = re.match(r"(\d+),(\d+), rows of (\d+), (\d+) shown",
-                             said("sysmon: processes table at ", mark, 5) or "")
-            end_at = re.match(r"(\d+),(\d+)", said("sysmon: end at ", mark, 5) or "")
             listed = parse(said("sysmon: processes rows: ", mark, 5))
-            check(len(listed) > 5 and table is not None and end_at is not None,
-                  "the Processes page did not say its rows, its table and its End: %d rows, %r, %r"
-                  % (len(listed), table, end_at))
+            _, seen_rows = places(said("sysmon: processes places ", mark, 5))
+            check(len(listed) > 5 and len(seen_rows) > 5,
+                  "the Programs page did not say its rows and where they are: %d rows, %r"
+                  % (len(listed), seen_rows))
+            edges_seen = said("sysmon: processes edges ", mark, 5)
+            holds(columns_wrong(edges_seen, ALL_COLUMNS), "every column shown")
 
             # ---- Process Viewer's own checks, moved here with it (S9) ----
             # The file each runs, its threads, its privilege, and how it
@@ -1525,45 +1782,51 @@ def main():
                 said=said, now=lambda: len(guest.seen), check=check, prefix="sysmon: processes ")
 
             # End on spin: sorted by id the newest first, so spin is near
-            # the top, its row chosen by a click where it is in view and by
-            # the arrows where it is not.
+            # the top. Its row pressed opens where it is, with End in it.
             line = None
             for _ in range(2 if "id" in heads else 0):
                 mark = len(guest.seen)
                 press_at(*heads["id"])
                 line = said("sysmon: processes sorted by id, ", mark)
-            view = re.match(r"(\d+) chosen of (\d+), the view from row (\d+)",
-                            said("sysmon: processes row ", mark, 5) or "")
             by_id = parse((line or "").split(": ", 1)[-1])
-            spin = [i for i, r in enumerate(by_id, 1) if r["name"] == "spin"]
-            check(spin and view and table and (line or "").startswith("descending"),
-                  "spin was not in the list sorted by id, the newest first: %r, %r" % (line, view))
+            spin = [r["id"] for r in by_id if r["name"] == "spin"]
+            time.sleep(2)
+            before = (re.findall(r"sysmon: processes places (.*)", guest.seen) or [""])[-1]
+            px, rows_at = places(before)
+            check(spin and spin[0] in rows_at and (line or "").startswith("descending"),
+                  "spin was not in view sorted by id, the newest first: %r, %r" % (line, before))
 
-            if spin and view and table:
-                place, chosen, top = spin[0], int(view.group(1)), int(view.group(3))
-                ident = by_id[place - 1]["id"]
-                tx, ty, row_h, shown = (int(v) for v in table.groups())
+            if spin and spin[0] in rows_at:
+                ident = spin[0]
                 mark = len(guest.seen)
-
-                if top <= place < top + shown:
-                    press_at(tx + 30, ty + (place - top) * row_h + row_h // 2)
-                else:
-                    for _ in range(abs(place - chosen)):
-                        guest.sendkey("up" if place < chosen else "down")
-                        time.sleep(0.15)
-
+                press_at(px, rows_at[ident])
                 picked = said("sysmon: processes selected %d spin" % ident, mark, 10)
                 # The strip as the choice said it, not as a --tell before it.
                 at = guest.seen.find("sysmon: processes selected %d spin" % ident, mark)
                 strip = (said("sysmon: strip ", at, 5) if at >= 0 else None, ident, "spin")
                 check(picked is not None, "spin's row was not chosen: %r" % guest.seen[mark:][-400:])
                 holds(strip_wrong(*strip), "the strip")
+                check(said("sysmon: program opened, ", mark, 10) is not None, "spin's row did not open")
 
+                end_at = re.match(r"(\d+),(\d+)", said("sysmon: end at ", mark, 10) or "")
+                time.sleep(1.5)
+                after = (re.findall(r"sysmon: processes places (.*)", guest.seen) or [""])[-1]
+                row_opened = (before, after, ident)
+                holds(opened_wrong(*row_opened), "spin's row")
+                check(end_at is not None, "the row that opened did not say where its End is")
+
+                if end_at is not None:
+                    mark = len(guest.seen)
+                    press_at(int(end_at.group(1)), int(end_at.group(2)))
+                    said("sysmon: process %d gone" % ident, mark, 15)
+                    ended = (guest.seen[mark:], ident, "spin")
+                    holds(ended_wrong(*ended), "End")
+
+                # An arrow opens a row, spin's being gone.
                 mark = len(guest.seen)
-                press_at(int(end_at.group(1)), int(end_at.group(2)))
-                said("sysmon: process %d gone" % ident, mark, 15)
-                ended = (guest.seen[mark:], ident, "spin")
-                holds(ended_wrong(*ended), "End")
+                guest.sendkey("down")
+                check(said("sysmon: processes selected ", mark, 10) is not None,
+                      "the down arrow opened no program's row")
 
             # How each draws, from the latest rows said - the sorting's, by
             # now: the windows are asked only while this page shows, so the
@@ -1588,27 +1851,27 @@ def main():
                   "draws does not say screen, kit and nothing: windowserver %r, sysmon %r, binfs %r"
                   % (drawn.get("windowserver"), drawn.get("sysmon"), drawn.get("binfs")))
 
-            # The kit's columns: name's edge dragged 40 wider and kept, and
+            # The kit's columns: kind's edge dragged 40 wider and kept, and
             # the headings' menu by a right click - last, since a wider column
             # moves every heading to its right.
             edges = dict((k, int(v)) for k, v in re.findall(
-                r"(\w+)@(\d+)", said("sysmon: processes edges ", start, 5) or ""))
-            if "name" in edges and "name" in heads and "kind" in heads:
-                hy = heads["name"][1]
+                r"(\w+)@(\d+)", (re.findall(r"sysmon: processes edges (.*)", guest.seen) or [""])[-1]))
+            if "kind" in edges and "kind" in heads:
+                hy = heads["kind"][1]
                 at = len(guest.seen)
-                guest.mouse_to(*R._to_tablet(ox + edges["name"], oy + hy, width, height))
+                guest.mouse_to(*R._to_tablet(ox + edges["kind"], oy + hy, width, height))
                 time.sleep(0.3)
                 guest.mouse_button(True)
                 time.sleep(0.2)
                 for step in range(1, 5):
-                    guest.mouse_to(*R._to_tablet(ox + edges["name"] + 10 * step, oy + hy, width, height))
+                    guest.mouse_to(*R._to_tablet(ox + edges["kind"] + 10 * step, oy + hy, width, height))
                     time.sleep(0.1)
                 guest.mouse_button(False)
-                dragged = said("sysmon: processes column name now ", at, 5)
+                dragged = said("sysmon: processes column kind now ", at, 5)
                 kept = said("sysmon: processes columns ", at, 5)
                 w = re.match(r"(\d+)", dragged or "")
-                check(w is not None and kept is not None and ("name %s" % w.group(1)) in kept,
-                      "the name column dragged wider was not kept: %r, %r" % (dragged, kept))
+                check(w is not None and kept is not None and ("kind %s" % w.group(1)) in kept,
+                      "the kind column dragged wider was not kept: %r, %r" % (dragged, kept))
 
                 at = len(guest.seen)
                 guest.mouse_to(*R._to_tablet(ox + heads["kind"][0], oy + hy, width, height))
@@ -1762,6 +2025,10 @@ def main():
                            limits=limits, spaces=spaces, firsts=firsts, late=late):
             check(False, "control: " + b_)
 
+        for b_ in page_controls(most, (), None, (edges_seen or EDGES, ALL_COLUMNS if edges_seen else FOUR),
+                                row_opened, None, folded):
+            check(False, "control: " + b_)
+
         if grip and all(grip):
             for b_ in grip_controls(*grip):
                 check(False, "control: " + b_)
@@ -1784,7 +2051,8 @@ def main():
           "and Disks and the sidebar opening their pages in one window size, the sentence, a "
           "core's bars against its samples, three paces kept by the clock, the processor's "
           "name, speed and heat of each core "
-          "shown and hidden, Programs' headings sorting, End ending spin and its strip "
+          "shown and hidden, Programs' headings sorting, no column past its table, a row "
+          "opening where it is, Memory's rows opening, End ending spin and its strip "
           "holding its minute, Super+Control+Right moving it, and the Deskbar's meters opening the "
           "Overview; every check's control bit)" % (checks, ROWS[0], ROWS[-1]))
     return 0
@@ -1832,6 +2100,7 @@ def main_io(image):
     guest = R.Guest(image, 120)
     failed, checks = [], 0
     disk, net, graphs, strips, first = None, None, [], [], None
+    edges_seen, searched, folded, drives, netted = None, None, None, (), None
     KEY = "/Drives/PHOTOS"
 
     def check(ok, complaint):
@@ -1866,8 +2135,9 @@ def main_io(image):
                 time.sleep(0.3)
                 guest._read_available()
 
-            reader = ('sys.name("reader") for _ = 1, 4000 do '
-                      'fs.read("/Drives/PHOTOS/A Long File Name.txt") sys.sleep(5) end')
+            # Half a megabyte at a time, so that the minute has a height.
+            reader = ('sys.name("reader") local r = sys.memory(128) for i = 1, 40000 do '
+                      'fs.read_into("/Drives/PHOTOS/film.bin", r, i % 8 * 524288, 524288) sys.sleep(50) end')
             guest.type('fs.write("/Temporary/reader.lua", [==[%s]==])' % reader)
             time.sleep(1)
             guest.type("/Temporary/reader.lua &")
@@ -1910,11 +2180,19 @@ def main_io(image):
             guest.mouse_button(False)
             time.sleep(0.5)
 
-        def blue(at, *box):
-            return next((p_ for p_ in (R.find_colour(at, c, *box) for c in IO_IN) if p_), None)
+        def blue(at, x0, y0, x1, y1):
+            """Where `io_in` is in a box, its line or what is under it: the
+            line is blended with the look's ground, so by its hue."""
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    r, _, b = at(x, y)
+                    if b - r >= 90:
+                        return x, y
+
+            return None
 
         def minute(page, mark, what):
-            """The page's minute, looked at: `io_in` above its centre line
+            """The page's minute, looked at: `io_in` above its middle line
             and none below."""
             box = re.match(r"(\d+),(\d+), (\d+)x(\d+)", said("sysmon: %s graph at " % page, mark, 5) or "")
 
@@ -1930,9 +2208,9 @@ def main_io(image):
                 f.write(shot)
 
             x0, y0 = ox + gx, oy + gy
-            centre = y0 + 2 + (gh - 4) // 2
-            above = blue(at, x0 + gw // 2, y0 + 4, x0 + gw - 4, centre - 1)
-            below = blue(at, x0 + 4, centre + 2, x0 + gw - 4, y0 + gh - 4)
+            centre = y0 + gh // 2
+            above = blue(at, x0 + gw // 2, y0, x0 + gw - 1, centre - 2)
+            below = blue(at, x0 + 1, centre + 3, x0 + gw - 1, y0 + gh)
             graphs.append((above, below, what))
             holds(graph_wrong(above, below, what), "the minute")
 
@@ -1962,6 +2240,9 @@ def main_io(image):
             check(shown is not None and place is not None,
                   "the Disks page did not list the stick: %r, %r" % (shown, place))
 
+            folded = press_folds("disk_files", lambda: guest.seen, said, click)
+            holds(folds_wrong("the last files", folded), "the Disks page")
+
             if place:
                 at_ = len(guest.seen)
                 click(int(place.group(1)), int(place.group(2)))
@@ -1978,6 +2259,8 @@ def main_io(image):
                 disk = (guest.seen[mark:], KEY, "reader")
                 holds(disk_wrong(disk_best(*disk), KEY, "reader"), "the Disks page")
                 minute("disks", mark, "the Disks page")
+                drives = re.findall(r"sysmon: disks \S+ read [^\r\n]*", guest.seen[mark:])
+                holds(together_wrong(drives), "the Disks page")
         else:
             print("  SKIP: the stick's checks - mtools is not installed")
 
@@ -2000,6 +2283,12 @@ def main_io(image):
             net = (guest.seen[mark:], "pull")
             holds(net_wrong(net_best(*net), "pull"), "the Network page")
             minute("network", mark, "the Network page")
+            netted = (re.findall(r"sysmon: network in [^\r\n]*", guest.seen[mark:]), "pull")
+            holds(by_program_wrong(*netted), "the Network page")
+
+            for key in ("net_wired", "net_conns"):
+                folded = press_folds(key, lambda: guest.seen, said, click)
+                holds(folds_wrong(key, folded), "the Network page")
 
         # ---- Rates in bits a second, from the dots ----
         mark = len(guest.seen)
@@ -2020,52 +2309,45 @@ def main_io(image):
             click(*side["processes"])
             check(said("sysmon: page processes shown: ", mark, 10) is not None,
                   "the sidebar's Processes did not show its page")
-            heads = dict((h.group(1), (int(h.group(2)), int(h.group(3))))
-                         for h in re.finditer(r"(\w+) (\d+),(\d+)",
-                                              said("sysmon: processes headings ", mark, 10) or ""))
-            table = re.match(r"(\d+),(\d+), rows of (\d+), (\d+) shown",
-                             said("sysmon: processes table at ", mark, 5) or "")
+            edges_seen = said("sysmon: processes edges ", mark, 10)
+            holds(columns_wrong(edges_seen, FOUR), "the columns as the page first opens")
+            field = re.match(r"(\d+),(\d+)", said("sysmon: search at ", mark, 10) or "")
 
             def choose(name):
-                """`name`'s row chosen, sorted by id the newest first; the
-                strip lines said for it from then on, for twenty seconds."""
-                line, view = None, None
-
-                for _ in range(3):
-                    at_ = len(guest.seen)
-                    click(*heads["id"])
-                    line = said("sysmon: processes sorted by id, ", at_, 10)
-                    view = re.match(r"(\d+) chosen of (\d+), the view from row (\d+)",
-                                    said("sysmon: processes row ", at_, 5) or "")
-                    if (line or "").startswith("descending"):
-                        break
-
-                listed = parse((line or "").split(": ", 1)[-1])
-                place = [i for i, r in enumerate(listed, 1) if r["name"] == name]
-
-                if not (place and view and table):
-                    check(False, "%s was not in the list sorted by id: %r" % (name, line))
-                    return None, []
-
-                place, chosen, top = place[0], int(view.group(1)), int(view.group(3))
-                ident = listed[place - 1]["id"]
-                tx, ty, row_h, shown = (int(v) for v in table.groups())
+                """`name` typed in the search and its row opened; the strip
+                lines said for it from then on, for twenty seconds."""
+                nonlocal searched
+                click(int(field.group(1)), int(field.group(2)))
                 at_ = len(guest.seen)
 
-                if top <= place < top + shown:
-                    click(tx + 30, ty + (place - top) * row_h + row_h // 2)
-                else:
-                    for _ in range(abs(place - chosen)):
-                        guest.sendkey("up" if place < chosen else "down")
-                        time.sleep(0.15)
+                for key in name:
+                    guest.sendkey(key)
 
+                line = said('sysmon: processes search "%s", ' % name, at_, 20)
+                searched = (line, name)
+                holds(searched_wrong(line, name), "the search")
+                ident = next((int(i) for i, n in re.findall(r"(\d+):(\S+)", line or "") if n == name), None)
+                time.sleep(2)
+                px, rows_at = places((re.findall(r"sysmon: processes places (.*)", guest.seen) or [""])[-1])
+
+                if ident not in rows_at:
+                    check(False, "%s was not in view once searched for: %r, %r" % (name, line, rows_at))
+                    return None, []
+
+                at_ = len(guest.seen)
+                click(px, rows_at[ident])
                 check(said("sysmon: processes selected %d %s" % (ident, name), at_, 10) is not None,
                       "%s's row was not chosen" % name)
                 time.sleep(20)
-                return ident, re.findall(r"sysmon: strip (%d %s: .*)" % (ident, re.escape(name)),
-                                         guest.seen[at_:])
+                lines = re.findall(r"sysmon: strip (%d %s: .*)" % (ident, re.escape(name)), guest.seen[at_:])
 
-            if "id" in heads and table:
+                click(int(field.group(1)), int(field.group(2)))
+                for _ in name:
+                    guest.sendkey("backspace")
+                said('sysmon: processes search "", ', at_, 10)
+                return ident, lines
+
+            if field:
                 for name, drive, remote in ((("reader", KEY, None),) if stick_ok else ()) + \
                                            (("pull", None, "10.0.2.2"),):
                     ident, lines = choose(name)
@@ -2078,10 +2360,11 @@ def main_io(image):
                     strips.append((line, name, drive, remote))
                     holds(strip_io_wrong(line, name, drive, remote), "the strip")
             else:
-                check(False, "the Processes page did not say its headings and its table")
+                check(False, "the Programs page did not say where its search is")
 
         # The controls, over what this boot said.
-        for b_ in io_controls(guest.seen[start:], disk, net, graphs, strips, first):
+        for b_ in io_controls(guest.seen[start:], disk, net, graphs, strips, first) + \
+                page_controls(None, drives, netted, (edges_seen or EDGES, FOUR), None, searched, folded):
             check(False, "control: " + b_)
 
         check("sysmon.lua:" not in guest.seen[start:] and "System Monitor stopped" not in guest.seen[start:],
@@ -2104,7 +2387,8 @@ def main_io(image):
           "opened from outside with no GPU in the driver's words; rows 42-86 on their pages; "
           "the stick chosen on the Disks page with reader the busiest and its minute mirrored; "
           "Network with pull's megabytes and its connection the busiest, mirrored too; bits "
-          "a second from the dots; the strip with reader's drive and pull's connection; every "
+          "a second from the dots; the drives adding up, the programs using the network with "
+          "their connections, the search; the strip with reader's drive and pull's connection; every "
           "check's control bit)" % checks)
     return 0
 

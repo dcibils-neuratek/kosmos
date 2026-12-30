@@ -20,7 +20,8 @@
 -- 150 ms, from the moment it is first shown. It has the keys from that
 -- moment: only its picture catches up. The scene draws it stretched to
 -- the smaller rectangle at the opacity (`sc:fade`), letting what is under
--- it show; its shadow, lights and inset come once it is all there.
+-- it show, and its shadow fades in with it; its lights and inset come
+-- once it is all there.
 --
 -- **A window closing: the reverse, from its last picture**, in 120 ms. It
 -- has left the window list at once - nothing clicks into it - and its
@@ -268,6 +269,13 @@ return function(ctx)
       local r = f.rect
 
       ctx.add_damage(r.x, r.y, r.w + f.slide, r.h + f.rise)
+
+      -- A window's shadow is outside its rectangle, at its place and lower.
+      if key.handle then
+        local x, y, w, h = ctx.shadowed(key)
+
+        ctx.add_damage(x, y, w, h + f.rise)
+      end
 
       if now - f.at >= f.s * motion.HZ then
         motion.fades[key] = nil

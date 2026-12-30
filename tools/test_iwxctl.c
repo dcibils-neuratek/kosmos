@@ -661,7 +661,9 @@ static void test_join_bytes(void)
     check(at32(p + 44) == 0x20 && at32(p + 48) == 0x10 && at32(p + 52) == 0x44,
           "short preamble and slot, as the capability says; beacons and group frames in");
     check(p[60 + 5] == 0 && p[68 + 5] == 2 && p[76 + 5] == 4 && p[84 + 5] == 8 && p[92 + 5] == 16 &&
-          at32(p + 68) == 0, "each FIFO's own mask, its EDCA zero until the access point says");
+          at32(p + 60) == 0 && at32(p + 68) == (15u | 1023u << 16) && p[68 + 4] == 2 &&
+          at32(p + 92) == (15u | 1023u << 16) && p[92 + 4] == 2,
+          "each FIFO's own mask, and the channel waited for as DCF does");
     check(at32(p + 100) == 0 && at32(p + 116) == 100 && at32(p + 132) == 10 && at32(p + 136) == 0,
           "station data: not associated, beacon interval 100, listen interval 10");
     b.capability = 0x0001;
@@ -828,8 +830,14 @@ static void test_tx(void)
     resp[0] = 1;
     resp[40] = 1;
     resp[44] = 8;
+    resp[3] = 2;
+    resp[4] = 0x0b;
+    resp[8] = 0x2c;
+    resp[9] = 0x01;
     check(iwx_tx_done_read(resp, 48, &done) == IWX_OK && done.sent && done.next == 8,
           "TX_CMD's notification: sent, and the ring done to slot 8");
+    check(done.again == 2 && done.rate == 0x0b && done.air_us == 300,
+          "sent again twice, its rate and its time on the air");
     resp[40] = 0x83;
     check(iwx_tx_done_read(resp, 48, &done) == IWX_OK && !done.sent && done.status == 0x83,
           "a frame not acknowledged");

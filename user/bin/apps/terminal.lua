@@ -6,7 +6,7 @@
 -- kosmos: name Terminal
 -- kosmos: section Development
 -- kosmos: about The Kosmos prompt, in a window
--- kosmos: needs profile sshclient
+-- kosmos: needs profile sshclient vpn firewall bluetooth
 -- A terminal, in a window.
 --
 --   wm terminal
@@ -19,6 +19,8 @@
 -- in with this computer's key and prints it (`ssh --key`), as Remote
 -- Terminal does. A program is handed the door only if it declares it and
 -- the image serves it (`keyring_grant`), so nothing else run here gets it.
+-- `vpn`, `firewall` and `bluetooth` are held the same way, for `vpn`, `fw`
+-- and `bt` typed here.
 --
 --------------------------------------------------------------------------
 -- How, and why it is barely any code.

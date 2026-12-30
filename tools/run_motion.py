@@ -88,7 +88,41 @@ NOTIFY = ('local notify = use("/Kosmos/Libraries/notify.lua")\n'
 REDUCE = ('print("REDUCE " .. tostring(fs.send("/Running/wm", '
           '{ type = "theme", reduce_motion = true }).ok))\n')
 
+SHADOW = ('print("SHADOW " .. tostring(fs.send("/Running/wm", '
+          '{ type = "theme", shadow = true }).ok))\n')
+
 RECT = r"(-?\d+),(-?\d+) (\d+)x(\d+)"
+
+
+def shadow_beside(before, after):
+    """How many rows have a run of at least 12 pixels a little darker than
+    before, just left of the first pixel that changed altogether."""
+    width, height, old = R.pixel_reader(before)
+    _, _, new = R.pixel_reader(after)
+    rows = 0
+
+    for y in range(40, height - 120, 2):
+        run = 0
+        for x in range(width):
+            was, now = old(x, y), new(x, y)
+            if was == now:
+                run = 0
+            elif all(0 <= a - b <= 60 for a, b in zip(was, now)):
+                run += 1
+            else:
+                break
+            if run >= 12:
+                rows += 1
+                break
+    return rows
+
+
+def differing(before, after, box):
+    """How many pixels of `box` are not as they were."""
+    x0, y0, w, h = box
+    _, _, old = R.pixel_reader(before)
+    _, _, new = R.pixel_reader(after)
+    return sum(old(x, y) != new(x, y) for y in range(y0, y0 + h) for x in range(x0, x0 + w))
 
 
 def main():
@@ -142,7 +176,7 @@ def main():
         session = S.connect(telnet)
 
         for name, text in (("raise", ask("raise")), ("minimise", ask("minimise")),
-                           ("reduce", REDUCE), ("launch", LAUNCH),
+                           ("reduce", REDUCE), ("shadow", SHADOW), ("launch", LAUNCH),
                            ("close", ask("close", "Calculator")), ("notify", NOTIFY)):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
@@ -260,15 +294,42 @@ def main():
         keys(False, "esc")
         time.sleep(1)
 
+        said["shadows on"] = session.run("/Temporary/shadow.lua").decode(errors="replace").strip()
+        time.sleep(1)
+        plain = guest.screendump()
         mark = len(guest.seen)
         keys(True, "meta_l")
         keys(True, "a")
         keys(False, "a")
         keys(False, "meta_l")
         faded("Quick Settings", mark)
+
+        # Its shadow is there when the fade ends, with nothing else drawn.
+        shaded = shadow_beside(plain, guest.screendump())
+        said["shadow"] = f"{shaded} rows"
+        check(shaded >= 100, f"Quick Settings' shadow was not drawn beside it: {shaded} rows")
         keys(True, "esc")
         keys(False, "esc")
+        time.sleep(1.5)
+
+        # The window in front closed, the one behind has the focus again and
+        # looks as it did: its lights, and its shadow beside the header.
+        session.run("/Temporary/raise.lua")
         time.sleep(1)
+        x, y, w, _ = rect(opened)
+        header = (x - 16, y, w + 32, 46)
+        plain = guest.screendump()
+
+        session.run("/Temporary/launch.lua")
+        line(r"wm: motion open Calculator done", mark, 10)
+        time.sleep(0.5)
+        gone = len(guest.seen)
+        session.run("/Temporary/close.lua")
+        line(r"wm: motion close Calculator done", gone, 10)
+        time.sleep(1)
+        left = differing(plain, guest.screendump(), header)
+        said["after Calculator"] = f"{left} pixels differ"
+        check(left <= 20, f"closing the window in front left {left} pixels of the one behind as they were")
 
         mark = len(guest.seen)
         keys(True, "meta_l")

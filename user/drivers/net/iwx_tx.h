@@ -74,6 +74,9 @@ uint16_t iwx_tx_count(size_t length, unsigned tbs);
 struct iwx_tx_done {
     uint8_t  status;            /* IWX_TX_STATUS_*, the low byte */
     bool     sent;              /* sent, or sent directly */
+    uint8_t  again;             /* times it was sent again */
+    uint32_t rate;              /* rate_n_flags of the first try */
+    uint16_t air_us;            /* the time all its tries took */
     uint16_t next;              /* the slot after the last one done */
 };
 

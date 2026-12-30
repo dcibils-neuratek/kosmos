@@ -1,3 +1,23 @@
+0.12.519  29 December 2026
+System Monitor: Memory, Disks, Network, Heat and Programs are clearer too
+    Every page has the same four parts, and Network follows Wi-Fi as it connects.
+Network: a USB Ethernet adapter unplugged and plugged in again works
+    Before, nothing went through it until the computer was restarted.
+Wi-Fi: Intel cards are faster and prefer 5 GHz
+    When one access point does not answer, another of the same name is tried.
+Speed: the processor chooses its own speed, so drawing is faster
+    On a ThinkPad T14, filling and copying pictures is about half as fast again.
+Launcher: opens in half the time
+    On a ThinkPad T14 it is there 65 ms after the key. Every application starts a little sooner too.
+Desktop: the launcher's shadow appears with the launcher
+    Before, it was drawn a moment later.
+Desktop: the window behind takes its look back when the one in front closes
+    Its three buttons stayed grey, and its shadow pale.
+Startup: a stick can be given a newer Kosmos and keep its files
+    Run mkusb.sh with --keep-home on a Mac.
+Terminal: the commands vpn, fw and bt work when typed there
+    They could not reach the VPN, the firewall or Bluetooth.
+
 0.12.518  29 December 2026
 System Monitor: a clearer Overview and Processor page
     One sentence says how the computer is, and every core shows its last minute.

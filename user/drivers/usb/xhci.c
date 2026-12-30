@@ -287,6 +287,7 @@
 #define BT_ACL_IN_AT        1024u       /* an ACL read lands here, */
 #define BT_ACL_OUT_AT       2560u       /* and a packet goes out from here */
 #define BT_ACL_BYTES        1536u       /* each, in the page */
+#define BT_ACL_TRIES        5u
 #define BT_ACL_READ         1024u       /* one bulk read: a whole number of
                                          * packets of 64 or 512 */
 #define DEVICE_PAGE_POINT_RING   8u   /* a keyboard's own mouse: its ring */
@@ -709,6 +710,8 @@ struct btadapter {
     unsigned           in_dci;          /* bulk IN and OUT: ACL (B5 step 5) */
     unsigned           out_dci;
     bool               acl_receiving;   /* an ACL read is out on the bulk IN */
+    bool               acl_recover;     /* it failed, and is to start again */
+    unsigned           acl_failures;    /* since the last read that worked */
     uint8_t           *acl_in_data;     /* where it lands */
     uint64_t           acl_in_bus;
     uint8_t           *acl_out_data;    /* and where a packet goes out from */
@@ -2036,6 +2039,11 @@ static bool control_in(struct controller *c, struct device *d,
     return control_wait(c, d, status, ANSWER_MS);
 }
 
+static bool control_out(struct controller *c, struct device *d,
+                        uint32_t request, uint16_t value, uint16_t index,
+                        const uint8_t *bytes, uint16_t length);
+static void ep0_recover(struct controller *c, struct device *d);
+
 /*
  * A control transfer with nothing to read or write - SET_CONFIGURATION,
  * HID's SET_PROTOCOL, CLEAR_FEATURE and Bulk-Only's reset: Setup with a
@@ -2093,6 +2101,19 @@ static bool control_nodata(struct controller *c, struct device *d,
 #define SET_INTERFACE       (0x01u | (11u << 8))
 #define GET_INTERFACE       (0x81u | (10u << 8))
 #define SET_ETH_FILTER      (0x21u | (0x43u << 8))
+/*
+ * The RTL8153's registers, by vendor requests to the device: the address in
+ * wValue, and in wIndex the bank with the bytes a write changes. Names and
+ * values are from OpenBSD's if_urereg.h.
+ */
+#define RTL_READ            (0xC0u | (5u << 8))
+#define RTL_WRITE           (0x40u | (5u << 8))
+#define RTL_PLA             0x0100u
+#define RTL_PLA_IDR         0xC000u     /* the address it answers to */
+#define RTL_PLA_RCR         0xC010u     /* which frames it takes */
+#define RTL_PLA_CRWECR      0xE81Cu     /* 0xC0 lets PLA_IDR be written */
+#define RTL_RCR_MATCH       0x0Eu       /* its own, multicast and broadcast */
+#define RTL_RCR_ACCEPT      0x0Fu
 #define DESC_DEVICE         0x0100u
 #define DESC_CONFIGURATION  0x0200u
 #define DESC_STRING         0x0300u
@@ -4770,6 +4791,71 @@ static void take_note(struct controller *c, const uint32_t *event)
 }
 
 /*
+ * Sets the RTL8153's own address and receive filter, and says what they were.
+ * Firmware that started the machine over the network can leave the adapter
+ * dropping every frame addressed to it, and the ECM requests do not undo that.
+ */
+static void rtl8153_receive(struct controller *c, struct ether *e,
+                            struct say_line *line)
+{
+    static const uint8_t unlock[4] = { 0xC0u }, lock[4] = { 0 };
+    struct device *d = &e->dev;
+    uint8_t was[6], address[8] = { 0 }, filter[4];
+    uint32_t rcr;
+    unsigned i;
+    bool ok;
+
+    ok = control_in(c, d, RTL_READ, RTL_PLA_IDR, RTL_PLA, 8u);
+    memcpy(was, d->buffer, sizeof(was));
+    ok = ok && control_in(c, d, RTL_READ, RTL_PLA_RCR, RTL_PLA, 4u);
+    memcpy(filter, d->buffer, sizeof(filter));
+
+    if (!ok) {
+        say_failure(c, d->port, "reading the adapter's receive filter",
+                    "; it is left as it was", line);
+        ep0_recover(c, d);
+        return;
+    }
+
+    rcr = filter[0] | (uint32_t)filter[1] << 8 | (uint32_t)filter[2] << 16
+        | (uint32_t)filter[3] << 24;
+
+    about(line, c);
+    say_text(line, " port ");
+    say_where(line, d);
+    say_text(line, ": it was answering to ");
+
+    for (i = 0; i < 6u; i++) {
+        say_text(line, i != 0 ? ":" : "");
+        say_hex(line, was[i], 2);
+    }
+
+    say_text(line, " with receive filter ");
+    say_hex(line, rcr, 8);
+    say_send(console, line);
+
+    if (e->have_mac) {
+        memcpy(address, e->mac, sizeof(e->mac));
+        ok = control_out(c, d, RTL_WRITE, RTL_PLA_CRWECR, RTL_PLA | 0x11u,
+                         unlock, 4u)
+          && control_out(c, d, RTL_WRITE, RTL_PLA_IDR, RTL_PLA | 0x3Fu,
+                         address, 8u)
+          && control_out(c, d, RTL_WRITE, RTL_PLA_CRWECR, RTL_PLA | 0x11u,
+                         lock, 4u);
+    }
+
+    filter[0] = (uint8_t)((filter[0] & ~RTL_RCR_ACCEPT) | RTL_RCR_MATCH);
+    ok = ok && control_out(c, d, RTL_WRITE, RTL_PLA_RCR, RTL_PLA | 0xFFu,
+                           filter, 4u);
+
+    if (!ok) {
+        say_failure(c, d->port, "setting the adapter's receive filter",
+                    "; frames addressed to it may not arrive", line);
+        ep0_recover(c, d);
+    }
+}
+
+/*
  * **A USB Ethernet adapter, configured** - `usb.md` steps 7a and 7b.
  *
  * `usb_decode_ecm` found a CDC-ECM function in one of its configurations.
@@ -4984,6 +5070,10 @@ static void use_ethernet(struct controller *c, struct device *d,
 
     filtered = control_nodata(c, d, SET_ETH_FILTER, ETH_FILTER_WANTED,
                               ecm->control);
+
+    if (c->vendor[d->slot] == 0x0BDAu && c->product[d->slot] == 0x8153u) {
+        rtl8153_receive(c, e, line);
+    }
 
     about(line, c);
     say_text(line, " port ");
@@ -5337,10 +5427,6 @@ static unsigned long hci_acl_dropped;   /* ACL with no adapter to take it */
 
 #define HCI_COMMAND_REQUEST  0x20u      /* class, host to device; bRequest 0 */
 
-static bool control_out(struct controller *c, struct device *d,
-                        uint32_t request, uint16_t value, uint16_t index,
-                        const uint8_t *bytes, uint16_t length);
-
 static void hci_options(void)
 {
     char option[16] = { 0 };
@@ -5461,9 +5547,9 @@ static bool is_bt_acl(const struct controller *c, const uint32_t *event)
 
 /*
  * **ACL data from the adapter**, put back into packets, each whole one into
- * the ring with the stack told; and the next read out. A read that failed
- * leaves the bulk IN alone until the adapter is plugged in again, as an
- * event read that failed does.
+ * the ring with the stack told; and the next read out. A read that failed is
+ * started again by `recover_bt_acl`, up to BT_ACL_TRIES times in a row: an
+ * Intel adapter fails one as it restarts into its firmware.
  */
 static void take_bt_acl(struct controller *c, const uint32_t *event)
 {
@@ -5491,12 +5577,14 @@ static void take_bt_acl(struct controller *c, const uint32_t *event)
         say_text(&line, completion_name(code));
         say_text(&line, " (");
         say_dec(&line, code);
-        say_text(&line, "); no data is read from it until it is plugged in "
-                        "again");
+        a->acl_recover = ++a->acl_failures <= BT_ACL_TRIES;
+        say_text(&line, a->acl_recover ? "); it is started again"
+                 : "); no data is read from it until it is plugged in again");
         say_send(console, &line);
         return;
     }
 
+    a->acl_failures = 0;
     got = left < BT_ACL_READ ? BT_ACL_READ - left : 0u;
 
     /* In Intel's bootloader the bulk IN carries events, as the interrupt
@@ -5534,6 +5622,37 @@ static void take_bt_acl(struct controller *c, const uint32_t *event)
     }
 
     bt_acl_ask(c, slot);
+}
+
+/*
+ * Starts a failed bulk IN again, from the main loop, since it sends commands
+ * to the controller. An adapter still in its bootloader is left until the
+ * firmware runs.
+ */
+static void recover_bt_acl(struct controller *c, struct say_line *line)
+{
+    unsigned slot;
+
+    for (slot = 1; slot <= DEVICES_MAX; slot++) {
+        struct btadapter *a = &c->bt[slot];
+        const char *failed;
+
+        if (!a->on || !a->acl_recover || hci_bootloader) {
+            continue;
+        }
+
+        a->acl_recover = false;
+        failed = reset_pipe(c, &a->dev, &a->in, a->in_dci,
+                            (uint8_t)(0x80u | a->in_dci / 2u),
+                            "Bluetooth bulk IN");
+
+        if (failed != NULL) {
+            say_failure(c, a->port, failed, "; no data is read from it", line);
+            continue;
+        }
+
+        bt_acl_ask(c, slot);
+    }
 }
 
 /* One ACL packet out on the bulk OUT; false when it did not go. */
@@ -10084,6 +10203,34 @@ static void serve_wifi_chip(struct say_line *line)
     wifi.stepping = true;
 }
 
+/*
+ * A USB Ethernet adapter unplugged: its frames' page is given back, and the
+ * stack's ring let go if it was this adapter's. The stack's next SEND finds
+ * no adapter, and it attaches again to whatever is plugged in later.
+ */
+static void ethernet_gone(struct controller *c, unsigned slot)
+{
+    struct ether *e = &c->ether[slot];
+
+    if (e->frames != 0) {
+        (void)kosmos_share_unmap((unsigned long)e->frames, ETHER_PAGES);
+        (void)kosmos_cap_drop(e->frames_cap);
+    }
+
+    memset(e, 0, sizeof(*e));
+
+    if (frames_ring != NULL && !frames_wifi && frames_on == c && frames_slot == slot) {
+        frames_ring->link = ETH_LINK_DOWN;
+        (void)kosmos_share_unmap((unsigned long)(uintptr_t)frames_ring,
+                                 (ETH_RING_REGION + 4095u) / 4096u);
+        (void)kosmos_cap_drop(frames_ring_cap);
+        frames_ring = NULL;
+        frames_ring_cap = -1;
+        frames_on = NULL;
+        frames_slot = 0;
+    }
+}
+
 /* The dongle unplugged: a line, its page given back, and the chip forgotten
  * - it lost its power with its port, so there is nothing to stop. */
 static void wifi_gone(struct controller *c, unsigned slot,
@@ -11390,9 +11537,10 @@ static void forget(struct controller *c, unsigned slot, struct say_line *line)
     midi_gone(c, slot, line);
     bluetooth_gone(c, slot, line);
     wifi_gone(c, slot, line);
+    disable_slot(c, slot);
+    ethernet_gone(c, slot);
     stick_release_buffer(&c->stick[slot]);
     memset(&c->stick[slot], 0, sizeof(c->stick[slot]));
-    disable_slot(c, slot);
     c->described[slot] = false;
     c->kind_of[slot] = USB_KIND_NONE;
     c->driven_of[slot] = false;
@@ -12530,6 +12678,12 @@ static void eth_drain_out(struct controller *c, unsigned slot,
         if (length >= 14u && length <= ETH_RING_SLOT) {
             (void)ether_send(c, slot, eth_ring_out(frames_ring, read),
                              length, packet);
+
+            /* A send waits on the bus, and the adapter may be pulled out
+             * meanwhile, which lets the stack's ring go. */
+            if (frames_ring == NULL) {
+                return;
+            }
         }
 
         read++;
@@ -14103,6 +14257,7 @@ static void watch(struct controller *list, unsigned count,
                                 && owner[woke] == i;
                 service(&list[i], line);
                 recover_reports(&list[i], line);
+                recover_bt_acl(&list[i], line);
             }
         }
 

@@ -203,7 +203,7 @@ suite("x86-usb-1", "core",
       [USB, "driver:usb/storage_decode", "program:sticks", "program:diskbench", "lib:diskbench.lua",
        "lib:blocks.lua", "lib:gpt.lua", DISK, "program:save", NET, "program:ping"],
       "run_x86.py parts usb, usb_blocks, usb_diskbench, usb_home, usb_second_stick, "
-      "usb_home_late, usb_ethernet, usb_stack (xHCI, sticks, /Home on USB, USB Ethernet)")
+      "usb_home_late, usb_ethernet, usb_replug, usb_stack (xHCI, sticks, /Home on USB, USB Ethernet)")
 suite("x86-usb-2", "core",
       ["core", USB, "driver:usb/storage_decode", "driver:usb/pad_decode", "driver:usb/uac", DISK,
        "server:drives", "files:user/servers/fat_decode*", "files:user/servers/exfat_decode*", "files:user/servers/drives_decode*",
@@ -849,13 +849,13 @@ suite("arm-sysmon x86-sysmon", "app", ["app:sysmon", "lib:sysmon", "kit:series",
                             "lib:prockind.lua", "lib:wmproto.lua", "lib:prefs.lua", "lib:clock.lua",
                             "lib:filetypes.lua", "lib:proctable.lua", "program:spin",
                             "program:clocks", "app:scheduler"],
-      "run_sysmon.py: System Monitor - inventory rows 1-86, 96-99, 102 on their pages, Memory and Heat and power, QEMU's absences, cost, pages, paces, Deskbar meters")
+      "run_sysmon.py: System Monitor - inventory rows 1-86, 96-99, 102 on their pages, Memory and Heat and power, QEMU's absences, cost, pages, paces, Programs' columns, rows and End, Deskbar meters")
 suite("x86-sysmon-io", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:meters.lua",
                                "server:net",
                                "server:drives", "lib:drivelist.lua", "driver:usb/xhci",
                                "lib:proctable.lua", "lib:http.lua", "files:tools/fatstick.py",
                                "files:tools/run_sysmon.py"],
-      "run_sysmon.py --io: GPU, Disks and Network pages - a stick read, the network pulled, the strip")
+      "run_sysmon.py --io: GPU, Disks and Network pages - a stick read, the network pulled, Programs' search")
 suite("x86-sysmon-cores", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:procshare.lua",
                                   "files:tools/run_sysmon.py"],
       "run_sysmon.py --cores: the Processor page with twenty-four cores, every one read and no word cut")

@@ -566,6 +566,16 @@ static bool msi_enable(struct pci_device *dev)
                          (control & 0xFFFFu) | ((uint32_t)message << 16));
     }
 
+    /* MSI-X left on by the firmware would be used in place of the MSI. */
+    at = capability_at(dev, CAP_ID_MSIX);
+
+    if (at != 0) {
+        uint32_t control = pci_config_read(dev->bus, dev->slot, dev->function, at);
+
+        pci_config_write(dev->bus, dev->slot, dev->function, at,
+                         control & ~((uint32_t)MSIX_ENABLE << 16));
+    }
+
     dev->irq = (uint8_t)irq;
 
     return true;

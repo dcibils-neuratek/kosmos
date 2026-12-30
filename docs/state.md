@@ -27,8 +27,11 @@ a server or stop the computer; they are fixed (0.12.515, 18.1421).
 with its Security page. Agreed the same evening for Release 1: System Monitor's redesign (R1 to R4 built, 0.12.518),
 and SVG files, live icons, any scale and a desktop with no bitmaps (`roadmap.md`).
 
-**Next**: the servers' protocols (X2); the T14's radios when it is on, and R1-12, each main
-application used for an hour.
+**0.12.519**: the T14 measured and tuned over the network (`testing.md` 18.1427): Wi-Fi on 5 GHz, the processor's
+own speed, the launcher in 65 ms, and System Monitor's other pages.
+
+**Next**: the T14's Gen12 engines and faster Wi-Fi rates (R1-25), the network adapters' page once agreed (R1-23),
+the SVG Kit (SV1); then the servers' protocols (X2), and R1-12, each main application used for an hour.
 
 **28 December**: the M700 answered from 0.12.386 after 13 days and 12 hours up, its log saved in
 `build/m700/uptime-2026-12-28`. Lines printed over Telnet and SSH arrived one a tenth of a

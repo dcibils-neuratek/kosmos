@@ -321,6 +321,7 @@ _Static_assert(sizeof(struct gpu_ctx_request) == 40 + GPU_EXEC_WAITS * 16,
 #define GPU_ERR_NO_CONTEXT   15u    /* no such context */
 #define GPU_ERR_OVERLAP      16u    /* a binding over one already there, or out of range */
 #define GPU_ERR_NO_EDID      17u    /* the monitor's EDID could not be read; the log says why */
+#define GPU_ERR_NO_ENGINE    18u    /* the driver does not program this chip's engines */
 
 struct gpu_request {
     uint32_t op;

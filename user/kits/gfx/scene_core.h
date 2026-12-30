@@ -85,7 +85,7 @@ struct sc_window {
     /*
      * **Its opacity while it opens or closes** (`docs/astra.md` 4.4, A5):
      * 1 to 254 draws its picture stretched to its rectangle at that alpha,
-     * with no shadow, lights or inset, and lets what is under it show; 0
+     * and its shadow with it, with no lights or inset, and lets what is under it show; 0
      * and 255 are the window as it is (0 so that a window described with
      * nothing said of it, zeroed, is opaque).
      */

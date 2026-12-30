@@ -3023,7 +3023,7 @@ function OUT.describe()
     local shown = win.shared and win.shared[win.shared.live] or win.surface
     local lower = win.menubar and (win.h - win.menubar.h) or win.h
 
-    scene:window(count + j, gx, gy, gw, gh, 4, pic(shown),
+    scene:window(count + j, gx, gy, gw, gh, 4 | 8, pic(shown),
                  win.src_w or win.w, win.src_h or lower)
     scene:fade(count + j, alpha)
   end
@@ -3618,6 +3618,23 @@ function OUT.damage_focus(win)
     add_damage(x, y + h - side, w, side)
     add_damage(x, y + side, side, h - side * 2)
     add_damage(x + w - side, y + side, side, h - side * 2)
+  end
+end
+
+-- Redraws what shows the focus when another window has it than at the last
+-- frame, however it changed: a window raised, closed, minimised or gone.
+function OUT.follow_front()
+  local front, was = focused_window(), OUT.front_drawn
+
+  if front == was then return end
+
+  OUT.front_drawn = front
+
+  for _, win in ipairs({ was or false, front or false }) do
+    if win and by_handle[win.handle] == win and win.drawn ~= false
+       and not (win.backdrop or win.strip or win.popup) then
+      OUT.damage_focus(win)
+    end
   end
 end
 
@@ -10168,6 +10185,7 @@ while OUT.running do
   end
 
   -- 6. The picture, cursor included.
+  OUT.follow_front()
   compose()
 
   if P.measuring then

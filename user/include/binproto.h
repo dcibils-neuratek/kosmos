@@ -35,6 +35,8 @@
 #define BIN_OP_LIST     1u
 #define BIN_OP_READ     2u
 #define BIN_OP_GETATTR  3u
+#define BIN_OP_READ_INTO 4u     /* as read, into the region that came with
+                                   the message; `length` says how much */
 
 #define BIN_OK              0u
 #define BIN_ERR_NO_PROGRAM  1u
@@ -80,6 +82,7 @@
 #define BIN_TITLE_MAX   32u       /* `kosmos: name`, "This Machine" */
 #define BIN_ABOUT_MAX   80u       /* `kosmos: about`, one line */
 #define BIN_EDIT_MAX    24u       /* `kosmos: copies` / `pastes`, a line of kinds */
+#define BIN_PIECE  (1024u * 1024u) /* the most a client asks a region to hold */
 #define BIN_CHUNK     1376u       /* source bytes, or 21 names, per reply */
 
 struct bin_request {
@@ -87,6 +90,8 @@ struct bin_request {
     uint32_t offset;              /* into the source for read, into the
                                      store for list - both continue from
                                      where the last reply stopped */
+    uint32_t bytes;               /* the most READ_INTO writes; 0 for as
+                                     many as the region holds */
     char     name[BIN_NAME_MAX];
 };
 

@@ -341,7 +341,7 @@ int main(void)
 
             for (i = 0; i < W * H; i++) bg[i] = 0xff808080u;
             memcpy(got, bg, sizeof bg);
-            gfx_shadow_cast(got, W * 4, W, H, rx, ry, rw, rh, 10, s, 0, NULL);
+            gfx_shadow_cast(got, W * 4, W, H, rx, ry, rw, rh, 10, s, 0, 255, NULL);
             gfx_shadow_reach(s, &reach, &drop);
 
             for (i = 0; i < W * H; i++) {
@@ -404,12 +404,12 @@ int main(void)
 
             t0 = now();
             for (k = 0; k < N; k++)
-                gfx_shadow_cast(screen, SW * 4, SW, SH, 400, 200, 900, 700, 10, 40, 0, NULL);
+                gfx_shadow_cast(screen, SW * 4, SW, SH, 400, 200, 900, 700, 10, 40, 0, 255, NULL);
             t_cast = (now() - t0) / N;
 
             t0 = now();
             for (k = 0; k < N; k++)
-                gfx_shadow_cast(screen, SW * 4, SW, SH, 400, 200, 900, 700, 10, 40, 0, drag);
+                gfx_shadow_cast(screen, SW * 4, SW, SH, 400, 200, 900, 700, 10, 40, 0, 255, drag);
             t_cast_clip = (now() - t0) / N;
 
             printf("the drawings' two layers on the same window: %.3f ms whole (%.1fx the "

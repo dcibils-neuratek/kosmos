@@ -698,6 +698,30 @@ local function folders_in(from, where, only_folders)
   return out
 end
 
+-- A program's opening comments, read a piece at a time and no further.
+local function header(from, path)
+  if not from.chunks then return from.read(path) end
+
+  local text = ""
+
+  for piece in from.chunks(path) do
+    text = text .. piece
+
+    local at = 1
+
+    while true do
+      local stop = text:find("\n", at, true)
+
+      if not stop then break end
+      if stop > at and text:sub(at, at + 1) ~= "--" then return text:sub(1, at - 1) end
+
+      at = stop + 1
+    end
+  end
+
+  return text ~= "" and text or nil
+end
+
 function filetypes.installed(store)
   local from = store or fs
   local out = {}
@@ -706,7 +730,7 @@ function filetypes.installed(store)
     for _, folder in ipairs(folders_in(from, place[1], place[2])) do
       local name = folder:lower()
       local program = place[1] .. "/" .. folder .. "/" .. name .. ".lua"
-      local source = from.read(program)
+      local source = header(from, program)
 
       if type(source) == "string" and filetypes.declares(source, "application") then
         out[#out + 1] = { name = name, folder = folder, program = program,

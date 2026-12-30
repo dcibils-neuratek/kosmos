@@ -845,6 +845,28 @@ static void test_wrong_password(void)
           && st.code == IEEE80211_REASON_4WAY_TIMEOUT,
           "wrong: sent away with 15 after message 1 is a wrong password");
 
+    /* 4. Reason 2 after one message 1 is an access point that still held an
+     *    earlier connection; after a second it is a wrong password. */
+    for (m = 1; m <= 2; m++) {
+        unsigned i;
+
+        reset();
+        ap_init(&a, 0x04, "Home", 6, -40, true, 0x33);
+        connect("Home", true, 0x33);
+        join_through(&a);
+        for (i = 0; i < m; i++) {
+            n = ap_msg1(&a, f);
+            eapol_from(&a, f, n, (uint8_t)(i + 1));
+        }
+        n = ap_leave(&a, f, true, IEEE80211_REASON_PREV_AUTH_INVALID);
+        frame(f, n, -40, 6);
+        check(st.state == STATION_IDLE
+              && st.reason == (m == 1 ? STATION_REASON_DEAUTHENTICATED
+                                      : STATION_REASON_WRONG_PASSWORD),
+              m == 1 ? "sent away with 2 after one message 1 is not the password"
+                     : "wrong: sent away with 2 after a second message 1 is");
+    }
+
     /* No message 1 at all: a handshake that never started. */
     reset();
     ap_init(&a, 0x04, "Home", 6, -40, true, 0x33);
@@ -925,6 +947,20 @@ static void test_choosing(void)
           && find(STATION_ACT_TUNE)->channel == 11,
           "choose: the strongest Home, on 11");
 
+    /* On 5 GHz and clear, though weaker: chosen. Faint there: not. */
+    reset();
+    ap_init(&far, 0x10, "Home", 40, -69, true, 0x33);
+    ap_init(&near, 0x11, "Home", 11, -20, true, 0x33);
+    connect("Home", true, 0x33);
+    scan_with(aps, 3);
+    check(memcmp(st.bss.bssid, far.bssid, 6) == 0, "choose: 5 GHz heard clearly before a stronger 2.4");
+    reset();
+    ap_init(&far, 0x10, "Home", 40, -74, true, 0x33);
+    ap_init(&near, 0x11, "Home", 11, -71, true, 0x33);
+    connect("Home", true, 0x33);
+    scan_with(aps, 3);
+    check(memcmp(st.bss.bssid, near.bssid, 6) == 0, "choose: a faint 5 GHz gains nothing");
+
     /* A scan alone: done, idle, the results kept. */
     reset();
     {
@@ -940,6 +976,31 @@ static void test_choosing(void)
     check(st.state == STATION_IDLE && st.reason == STATION_REASON_NONE
           && st.result_count == 3 && count(STATION_ACT_FAILED) == 0,
           "scan: idle, three results, no failure");
+
+    /* The probe on 5 GHz offers 6 Mb/s and up: 11b's rates are 2.4's. */
+    {
+        struct station_config c = CONFIG;
+        struct station_event e = { .kind = STATION_EV_SCAN };
+        static const uint8_t all[12] = { 0x82, 0x84, 0x8B, 0x96, 0x0C, 0x12, 0x18, 0x24,
+                                         0x30, 0x48, 0x60, 0x6C };
+        unsigned n;
+        const uint8_t *p;
+
+        memcpy(c.rates, all, sizeof(all));
+        c.rate_count = sizeof(all);
+        c.channels[0] = 40;
+        station_init(&st, &c, &CRYPTO);
+        step(&e);
+        p = sent_frame(STATION_ACT_SEND_MGMT, 0, &n);
+        check(p && p[26] == 1 && p[27] == 8 && memcmp(p + 28, all + 4, 8) == 0,
+              "scan: the eight OFDM rates on 5 GHz, and none of 11b's");
+        c.channels[0] = 6;
+        station_init(&st, &c, &CRYPTO);
+        step(&e);
+        p = sent_frame(STATION_ACT_SEND_MGMT, 0, &n);
+        check(p && p[27] == 8 && p[36] == 50 && p[37] == 4 && memcmp(p + 38, all + 8, 4) == 0,
+              "scan: all twelve on 2.4 GHz, 24 to 54 Mb/s among them");
+    }
 
     /* Passive: no probe at all. */
     {
@@ -1067,6 +1128,32 @@ static void test_refused(void)
     check(st.reason == STATION_REASON_AUTH_TIMEOUT
           && count(STATION_ACT_SEND_MGMT) == 0,
           "auth: three tries and a timeout");
+
+    /* Two of the same name: one refuses, so the other is joined. */
+    {
+        struct ap best, second;
+        struct ap *both[2] = { &best, &second };
+
+        reset();
+        ap_init(&best, 0x41, "Home", 6, -40, false, 0);
+        ap_init(&second, 0x42, "Home", 11, -60, false, 0);
+        connect("Home", false, 0);
+        scan_with(both, 2);
+        n = ap_auth(&best, f, 17);
+        frame(f, n, -40, 6);
+        check(count(STATION_ACT_NEXT) == 1 && count(STATION_ACT_FAILED) == 0
+              && st.state == STATION_SCANNING, "another: a refusal scans for the next");
+        scan_with(both, 2);
+        check(st.state == STATION_AUTHENTICATING
+              && memcmp(st.bss.bssid, second.bssid, 6) == 0, "another: the second is asked");
+        n = ap_auth(&second, f, 17);
+        frame(f, n, -60, 11);
+        check(st.state == STATION_IDLE && st.reason == STATION_REASON_AUTH_REJECTED,
+              "another: both refused, and it ends");
+        connect("Home", false, 0);
+        scan_with(both, 2);
+        check(memcmp(st.bss.bssid, best.bssid, 6) == 0, "another: a new attempt starts from the best");
+    }
 
     /* A stale timer: an event before the deadline does nothing. */
     reset();

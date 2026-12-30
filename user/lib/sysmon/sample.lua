@@ -23,8 +23,8 @@
 -- a source was not asked in is a gap in its history, never a nought. A
 -- call with a deadline (`roadmap.md`) is what takes the rule away.
 --
--- **Each process's share and memory over the minute** (S4), for the
--- Processes page's strip: kept for every process from the moment it is
+-- **Each process's share and memory over the minute** (S4), for a row
+-- opened on the Programs page: kept for every process from the moment it is
 -- seen, so a process chosen after a minute has its minute. Two flat rings
 -- of numbers a process - no table a sample - and only the chosen one is
 -- made into the lists `ui.history` draws (`S:follow`), when it is chosen.
@@ -37,12 +37,11 @@
 -- manager's list of windows, for Processes' **draws** column, once
 -- `S:want("windows", true)`; its rendering mode, for the GPU page
 -- (`"rendering"`); which application has game mode, for the CPU page
--- (`"game"`, S6); and the drives' `.programs` (`"programs"`) - the chosen
--- drive's while Disks shows, every drive's while Processes shows, whose
--- strip says which drives the chosen process reads and writes (S5). The
--- connections come with the network's totals every pace, since a rate is
--- a difference that needs every reading, and are made into rows only
--- while Network or Processes shows (`"connections"`).
+-- (`"game"`, S6); the network's settings, for the Network page
+-- (`"adapter"`); and every drive's `.programs` (`"programs"`), while Disks
+-- or Programs shows. The connections come with the network's totals every
+-- pace, since a rate is a difference that needs every reading, and are made
+-- into rows only while Network or Programs shows (`"connections"`).
 --
 -- **What a sample cost**, for `--tell` and the M700 (`sysmonitor.md`, *The
 -- busiest path*): `cost` holds the counter's ticks spent asking and taking
@@ -74,10 +73,6 @@ end
 -- is handed them with the counter's time they arrived; `messages` and
 -- `calls` are what one ask costs, counted rather than measured.
 --------------------------------------------------------------------------
-
-local function percent(part, whole)
-  return (whole and whole > 0 and part) and (part * 100 // whole) or nil
-end
 
 --------------------------------------------------------------------------
 -- How a few things are said, by every page and by the windows that draw
@@ -143,6 +138,7 @@ SOURCES.cpu = {
     for c = 1, self.cores do
       if cpu.taken[c] then ui.history.push(self.core[c], { cpu.kernel[c], cpu.user[c] }, cols) end
       self.temps[c] = load[c] and load[c].temp_c or nil
+      ui.history.push(self.core_heat[c], { self.temps[c] }, cols)
     end
 
     ui.history.push(self.all, { cpu.all_kernel, cpu.all_user }, cols)
@@ -171,26 +167,14 @@ SOURCES.machine = {
 
     meters.totals(k, m, self.totals)
 
-    -- Used over the history window, Nebula's part at the floor and the
-    -- rest of what is spoken for over it; what is free is the room above
-    -- (S6, the Memory page; the Overview's tile draws the same).
-    local t = self.totals
-    local used = percent(t.used_mb, t.total_mb)
-    local nebula = self.kernel and self.kernel.memory_kb
-                   and percent(self.kernel.memory_kb // 1024, t.total_mb) or nil
-
-    ui.history.push(self.used_h, { t.used_mb }, self.columns)
-
-    if used and nebula and nebula > used then nebula = used end
-
-    ui.history.push(self.memory_h, { nebula or (used and 0), used and (used - (nebula or 0)) }, self.columns)
+    ui.history.push(self.used_h, { self.totals.used_mb }, self.columns)
     return true
   end,
 }
 
 --
--- A process's ring: its share and its memory, a column a pace, `head` the
--- newest. Numbers in two arrays made once, so a hundred processes are two
+-- A process's ring: its share in per cent and its memory, a column a pace,
+-- `head` the newest. Numbers in two arrays made once, so a hundred processes are two
 -- hundred tables for the collector rather than twelve thousand.
 --
 local function ring_put(h, columns, pct, kb)
@@ -254,10 +238,10 @@ SOURCES.processes = {
       end
 
       h.at = now
-      ring_put(h, cols, r.pct, kb)
+      ring_put(h, cols, r.tenths / 10, kb)
 
       if id == strip.id then
-        ui.history.push(strip.share, { r.pct }, cols)
+        ui.history.push(strip.share, { r.tenths / 10 }, cols)
         ui.history.push(strip.memory, { kb }, cols)
       end
     end
@@ -393,18 +377,50 @@ SOURCES.rendering = {
 -- when it was opened, where it goes, its state, and its rates by its own
 -- totals (`meters.network`'s `conn`).
 --
+local STATES = { opening = "Opening", open = "Open", closed = "Closed" }
+
 local function connection(self, c, rin, rout)
-  local to = c.kind == "listener" and ("listening on %d"):format(c.local_port)
-             or c.kind == "udp" and ("port %d, datagrams"):format(c.local_port)
+  local waits = c.kind == "listener" or c.kind == "udp"
+  local to = waits and ("Port %d"):format(c.local_port)
              or ("%s:%d"):format(M.address(c.remote), c.remote_port)
 
   return {
     process = c.process,
     program = self.names[c.process] or (c.process > 0 and ("process " .. c.process) or "the stack"),
-    to = to,
-    state = c.kind == "tcp" and c.state or (c.kind == "udp" and "datagrams" or "listening"),
+    to = to, waits = waits,
+    state = c.kind == "tcp" and (STATES[c.state] or c.state) or waits and "Listening" or "Open",
     rin = rin, rout = rout,
   }
+end
+
+--
+-- What `each` hands out, added up by program and the busiest first:
+-- `{ process, program, rin, rout, count }`.
+--
+local function by_program(each)
+  local list, at = {}, {}
+
+  each(function(r)
+    local p = at[r.process]
+
+    if not p then
+      p = { process = r.process, program = r.program, alive = r.alive, rin = 0, rout = 0, count = 0, most = -1 }
+      at[r.process], list[#list + 1] = p, p
+    end
+
+    p.rin, p.rout, p.count = p.rin + r.rin, p.rout + r.rout, p.count + 1
+
+    -- The last file is the busiest drive's.
+    if r.last and r.last ~= "" and r.rin + r.rout > p.most then p.last, p.most = r.last, r.rin + r.rout end
+  end)
+
+  table.sort(list, function(a, b)
+    if a.rin + a.rout ~= b.rin + b.rout then return a.rin + a.rout > b.rin + b.rout end
+    if a.program ~= b.program then return a.program < b.program end
+    return a.process < b.process
+  end)
+
+  return list
 end
 
 -- The network's totals and its connections: a message to the network server.
@@ -438,9 +454,24 @@ SOURCES.network = {
       end)
 
       self.conns = rows
+      self.net_programs = by_program(function(add)
+        for _, r in ipairs(rows) do add(r) end
+      end)
     end
 
     self.net_open = s.there or #(s.connections or {})
+    return true
+  end,
+}
+
+-- The network's address and its cable, while the Network page shows.
+SOURCES.adapter = {
+  calls = 0, messages = 1,
+  ask = function() return fs.net_info("/Network") end,
+  take = function(self, info)
+    if type(info) ~= "table" then return false end
+
+    self.net_info = info
     return true
   end,
 }
@@ -484,39 +515,31 @@ local function programs_of(self, d, rows, at)
   self.programs[d.key] = { list = list, open = open }
 end
 
--- The drives whose programs are wanted now: the chosen one's while Disks
--- shows, every drive's while Processes shows.
-function S:program_drives()
-  local want = self.wants.programs
-
-  if want == "all" then return self.drives end
-
-  for _, d in ipairs(self.drives) do
-    if d.key == self.chosen_drive then return { d } end
-  end
-
-  return { self.drives[1] }
-end
-
--- A message to each drive's server whose programs are wanted.
+-- Who uses the drives, while Disks or Programs shows: a message to each
+-- drive's server.
 SOURCES.programs = {
   calls = 0, messages = 0,
   ask = function(self)
-    local list, replies = self:program_drives(), {}
+    local replies = {}
 
-    SOURCES.programs.messages = #list
+    SOURCES.programs.messages = #self.drives
 
-    for i, d in ipairs(list) do replies[i] = fs.read(d.path .. "/.programs") end
+    for i, d in ipairs(self.drives) do replies[i] = fs.read(d.path .. "/.programs") end
 
-    return list, replies
+    return self.drives, replies
   end,
   take = function(self, list, replies, at)
-    for i, d in ipairs(list or {}) do programs_of(self, d, replies[i], at) end
+    for i, d in ipairs(list) do programs_of(self, d, replies[i], at) end
+
+    self.disk_programs = by_program(function(add)
+      for _, d in ipairs(list) do
+        for _, r in ipairs(self.programs[d.key].list) do add(r) end
+      end
+    end)
 
     return true
   end,
 }
-
 
 -- The window manager's windows, while the Processes page shows: how each
 -- process draws (its **draws** column). A message a page of windows.
@@ -586,6 +609,7 @@ function S:arrange()
 
   if self.wants.windows then list[#list + 1] = SOURCES.windows end
   if self.wants.rendering then list[#list + 1] = SOURCES.rendering end
+  if self.wants.adapter then list[#list + 1] = SOURCES.adapter end
   if self.wants.game then list[#list + 1] = SOURCES.game end
   if self.wants.programs and #self.drives > 0 then list[#list + 1] = SOURCES.programs end
 
@@ -690,12 +714,11 @@ function S:kept(mirrored)
 end
 
 function S:clear()
-  self.core, self.all = {}, self:kept()
+  self.core, self.core_heat, self.all = {}, {}, self:kept()
 
-  for c = 1, self.cores do self.core[c] = self:kept() end
+  for c = 1, self.cores do self.core[c], self.core_heat[c] = self:kept(), self:kept() end
 
-  self.heat_h, self.watts_h, self.memory_h, self.held_h =
-    self:kept(), self:kept(), self:kept(), self:kept()
+  self.heat_h, self.watts_h, self.held_h = self:kept(), self:kept(), self:kept()
   self.used_h = self:kept()
   self.gpu_h, self.net_h, self.disks_h = self:kept(), self:kept(true), self:kept(true)
   self.gpu_clock_h, self.gpu_mem_h, self.gpu_disp_h, self.gpu_watts_h =

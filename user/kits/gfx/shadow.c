@@ -490,7 +490,8 @@ void gfx_shadow_layer(uint32_t *pixels, unsigned long pitch, long width,
  * one - and the rest follows the drawings' proportions: dropped by 18 of
  * 40, at 28 per cent; the tight one blurred by 6 of 40, dropped by 2, at
  * 20. A window behind the front one (`dim`) casts the same at three fifths
- * of the strength, as the single shadow did (90 and 55).
+ * of the strength, as the single shadow did (90 and 55). A window that is
+ * fading casts them at its own opacity, out of 255.
  */
 static void layers(long s, long dim, long *big_drop, long *tight_blur,
                    long *tight_drop, long *big_a, long *tight_a)
@@ -533,7 +534,7 @@ void gfx_shadow_reach(long s, long *reach, long *drop)
 
 void gfx_shadow_cast(uint32_t *pixels, unsigned long pitch, long width,
                      long height, long rx, long ry, long rw, long rh, long r,
-                     long s, long dim, const long *clip)
+                     long s, long dim, long opacity, const long *clip)
 {
     long bd, tb, td, ba, ta;
 
@@ -542,6 +543,8 @@ void gfx_shadow_cast(uint32_t *pixels, unsigned long pitch, long width,
     }
 
     layers(s, dim, &bd, &tb, &td, &ba, &ta);
+    ba = ba * opacity / 255;
+    ta = ta * opacity / 255;
     gfx_shadow_layer(pixels, pitch, width, height, rx, ry, rw, rh, r, s, bd, ba, clip);
     gfx_shadow_layer(pixels, pitch, width, height, rx, ry, rw, rh, r, tb, td, ta, clip);
 }

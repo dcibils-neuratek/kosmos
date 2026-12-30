@@ -55363,3 +55363,84 @@ on, which keep their old design inside the new window.
 the wider window covers at login. The first now counts the desk's colour across the screen and the second finds a free
 patch to press (4 of 4 each). `x86-crossfade`, `x86-equaliser`, `x86-player-exact` and `x86-evenvolume` passed alone.
 Seen on the way: a login window placed before the dock appears can have its foot behind the dock (`roadmap.md`).
+
+### 18.1426 System Monitor's other pages (0.12.519, 30 December 2026)
+
+Steps R5, R6 and R8 of `sysmonitor-redesign.md`: Memory, Disks, Network, Heat and Programs have the same four parts as
+the first pages, with details that open under them, and the three missing icons are drawn. Network is told how the
+radio stands and follows it. `x86-sysmon` and its two companions hold them. R7, which programs use the graphics chip,
+needs the driver to count each program's busy time and is next.
+
+### 18.1427 The ThinkPad T14, tuned over the network (0.12.519, 29 and 30 December 2026)
+
+The T14 starts from this Mac in 32 s and answers Telnet and VNC over its USB Ethernet adapter, so each change was
+built, started and measured there.
+
+**A USB Ethernet adapter that received nothing.** Started from the network, the RTL8153 kept the address the firmware
+had given it, so every frame to its own address was dropped until it was unplugged. The driver now writes the address
+the stack uses. An adapter unplugged and plugged in again also works: the old one's endpoints are let go
+(`run_x86.py --parts usb_replug`).
+
+**Wi-Fi answered slowly.** Not one of 64 interrupts arrived: the firmware had left MSI-X enabled on the AX201, and a
+device with both uses MSI-X, so Kosmos's MSI was ignored and the driver found its work by looking every 20 ms.
+`msi_enable` now turns MSI-X off. With it, contention windows as OpenBSD sets them, and an access point on 5 GHz
+preferred when it is heard clearly (-70 dBm or better):
+
+| | first | interrupts | 5 GHz |
+|---|---|---|---|
+| Reply from the router | 31-44 ms | 4-27 ms | 3.8-6.7 ms |
+| Download | 0.43 Mb/s | 2.5 Mb/s | 9.0 Mb/s |
+| Frames sent again | - | about half | 15% |
+
+Two things stopped the join on 5 GHz. The station offered only the rates of 11b and the first of 11a, which that
+access point refused with code 18; it offers 6 to 54 Mb/s now, and none of 11b's on 5 GHz. And one of three access
+points of the same name did not answer authentication. The station now puts aside one that refuses or does not answer
+and tries the next of that name, until none is left; `test_station.c` has it refuse one and join the other (215
+checks). The rates are still 11a's: 802.11n and ac come next.
+
+**The processor ran at the speed the firmware left.** Agreed in October and left off since; on by default now,
+balanced (`opt/kosmos/speed=firmware` leaves it alone):
+
+| `gfxbench` on the T14 | firmware's | balanced | M700 |
+|---|---|---|---|
+| Fill, Mpx/s | 5,998 | 8,693 | 6,139 |
+| Copy, Mpx/s | 3,252 | 5,035 | 4,891 |
+| Stretch, Mpx/s | 427 | 655 | - |
+| A disc drawn by the interpreter | 107 | 185 | 128 |
+
+42 to 45 °C and 3 to 4 W with nothing running. The M700 column was read while its packages updated.
+
+**Six seconds of the start** went to the graphics chip: the driver's engines are written for Gen9, the T14's is Gen12,
+and two attempts waited 3 s each. `igpu_engines_known` names the chips whose engines it programs, and any other is
+drawn by the processor, with page flips. Gen12's engines are R1-25's next part.
+
+**The launcher took 130 ms to show, and takes 65.** What it spent its time on, on the T14:
+
+| | before | after |
+|---|---|---|
+| Reading `ui.lua`, 557 KB, from the image | 12.3 ms | 0.8 ms |
+| The installed applications | 17.4 ms | 2.1 ms |
+| The menu that ships | 23.0 ms | 3.5 ms |
+
+The image's store sent a file in pieces of 1,376 bytes; what follows the first piece now goes through a region the
+reader lends (`BIN_OP_READ_INTO`), which every application gains from as it starts. The first
+whole gate caught a fault in it: a read of part of a file ignored how many bytes were asked for, so Kosmos Write's
+Letter template read as a damaged zip (`x86-writeapp`). The request carries the number now. The store read every program's
+header again for each name of the menu, and now reads them once. And an installed application's whole source was read
+for its header.
+
+**Shadows.** The launcher's came after it: it was drawn only when the fade ended. It fades with its window now. And
+when the window in front closed, the one behind kept the paler shadow and grey lights of a window behind, seen in a
+picture of the T14: `OUT.follow_front` redraws them however the front changes. `x86-motion` compares the header and
+the shadow beside it before and after: 1,466 pixels differed, and 0 do.
+
+**Bluetooth**: a read refused as the adapter starts is started again, and Intel's firmware runs 10 s after the start.
+**Terminal** now hands on the VPN, the firewall and Bluetooth, so `vpn`, `fw` and `bt` work when typed there; over
+Telnet they still do not.
+
+**A stick updated without losing its `/Home`**: `bash tools/mkusb.sh IMAGE --keep-home` writes the start-up partition,
+names the stick's own `/Home` in it and reads it back (`test_stickupdate.py`).
+
+**Checked**: the whole gate, 291 suites, in 1,343 s. Two failed beside the others and passed when run by themselves:
+`arm-sandbox-linuxsetup`, which chooses a word in Linux two seconds after typing it, and `x86-wallpapers`, whose
+thumbnails took three times as long as they do alone.

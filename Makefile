@@ -7551,6 +7551,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# files it lists, each with why.
 	$(HOSTDIR)/lua tools/test_typescale.lua $(sort $(shell find user/bin user/lib \
 	    user/installed user/desktops -name '*.lua' -type f))
+	@# A stick updated in place: the start-up partition replaced, /Home kept.
+	python3 tools/test_stickupdate.py
 	@# Labels that open something end in one character, never three full stops.
 	$(HOSTDIR)/lua tools/test_labels.lua $(sort $(shell find user/bin user/lib \
 	        user/installed user/desktops -name '*.lua'))

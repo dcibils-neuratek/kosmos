@@ -25,15 +25,14 @@ local UNMEASURED = cpu_page.UNMEASURED
 
 local ROW, GRAPH_H = 48, 30
 local STATE_H, STATE_GAP = 45, 14
-local QUIET = 500 * 1024             -- a rate's graph is never drawn to less
 
 -- The parts of a machine: the page each opens, its name and its icon.
 M.PARTS = {
   { id = "cpu", name = "Processor", icon = "system" },
-  { id = "memory", name = "Memory", icon = "table" },
+  { id = "memory", name = "Memory", icon = "memory" },
   { id = "gpu", name = "Graphics", icon = "display" },
   { id = "disks", name = "Disks", icon = "drive" },
-  { id = "network", name = "Network", icon = "network" },
+  { id = "network", name = "Network", icon = "lan" },
   { id = "heat", name = "Heat and power", icon = "thermometer" },
 }
 
@@ -92,12 +91,12 @@ function M.new(spec)
     },
     disks = {
       value = function() return rate(S.disks.rin + S.disks.rout) end,
-      graph = function() return S.disks_h, { mode = "two-way", least = QUIET,
+      graph = function() return S.disks_h, { mode = "two-way", least = parts.QUIET,
         tell = two("read", "written") } end,
     },
     network = {
       value = function() return S.net_info and rate(S.net.rin + S.net.rout) or "No data" end, source = "network",
-      graph = function() return S.net_h, { mode = "two-way", least = QUIET,
+      graph = function() return S.net_h, { mode = "two-way", least = parts.QUIET,
         tell = two("received", "sent") } end,
     },
     heat = {

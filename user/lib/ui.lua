@@ -8395,11 +8395,16 @@ end
 -- file) and its edge is not dragged. Wider than the list, it scrolls a
 -- column at a time with the first held in place, so nothing is ever drawn
 -- cut by the list's edge rather than by an ellipsis.
+--
+-- `squeeze = true` makes the columns narrower than asked, down to their
+-- `min` and their headings, before the list has to scroll: each gives in
+-- proportion to what it can. `plain = true` draws no line between headings.
 --------------------------------------------------------------------------
 
 function ui.columns(spec)
   local c = { all = {}, first = 1, drag = nil, last_edge = nil,
-              widest = spec.widest, on_change = spec.on_change, role = spec.role }
+              widest = spec.widest, on_change = spec.on_change, role = spec.role,
+              squeeze = spec.squeeze, plain = spec.plain }
   local PAD, SLOP, ARROW = 8, 4, 15
   local NO_OPTIONS = {}
 
@@ -8408,12 +8413,33 @@ function ui.columns(spec)
 
     c.all[i] = { key = d.key, title = d.title, align = d.align or "left", fill = d.fill,
                  min = min, w = math.max(min, d.w or 100), always = d.always or i == 1,
-                 shown = not d.hidden, start_w = math.max(min, d.w or 100),
+                 asked = math.max(min, d.w or 100), shown = not d.hidden, start_w = math.max(min, d.w or 100),
                  start_shown = not d.hidden }
   end
 
   local function changed()
     if c.on_change then c.on_change(c) end
+  end
+
+  -- A width chosen for a column: `asked` keeps it while `w` is squeezed.
+  local function set_width(col, w) col.w, col.asked = w, w end
+
+  local function chosen_width(col) return c.squeeze and col.asked or col.w end
+
+  -- Columns made narrower by `over` pixels in all, or as far as they go.
+  local function squeezed(out, over)
+    local slack = 0
+
+    for _, col in ipairs(out) do slack = slack + col.w - col.least end
+
+    for _, col in ipairs(out) do
+      if slack > 0 and over > 0 then
+        local give = col.w - col.least
+        local cut = math.min(give, math.ceil(over * give / slack))
+
+        col.w, over, slack = col.w - cut, over - cut, slack - give
+      end
+    end
   end
 
   -- The columns shown, in order, each with its `x` from the list's left.
@@ -8432,8 +8458,13 @@ function ui.columns(spec)
         n = n + 1
 
         -- Never narrower than its heading with the sort's arrow beside it,
-        -- in whatever face the look draws headings in.
-        col.w = math.max(col.w, gfx.measure(col.title, self.role) + ARROW + 2 + PAD)
+        -- in whatever face the look draws headings in. Squeezed, only the
+        -- heading sorted by keeps room for the arrow.
+        local arrow = (not self.squeeze or self.sorted == col.key) and ARROW or 0
+        local least = gfx.measure(col.title, self.role) + arrow + 2 + PAD
+
+        col.w = math.max(self.squeeze and col.asked or col.w, least)
+        col.least = math.max(col.min, least)
 
         if n == 1 or n > self.first then
           out[#out + 1] = col
@@ -8445,7 +8476,14 @@ function ui.columns(spec)
       end
     end
 
-    if filling then filling.w = math.max(filling.min, (room or fixed + filling.min) - fixed) end
+    if self.squeeze and room then
+      squeezed(out, fixed + (filling and filling.w or 0) - room)
+      fixed = 0
+
+      for _, col in ipairs(out) do fixed = fixed + (col.fill and 0 or col.w) end
+    end
+
+    if filling then filling.w = math.max(self.squeeze and filling.least or filling.min, (room or fixed + filling.min) - fixed) end
 
     for _, col in ipairs(out) do
       col.x = x
@@ -8543,10 +8581,12 @@ function ui.columns(spec)
   -- edge so there is something to see where a drag begins.
   --
   function c:headings(g, left, y, h, right, ground, sort_by, reversed)
+    self.sorted = sort_by
+
     local shown = self:shown(left, right - left)
 
     self.right = right
-    local ty = y + (h - gfx.height()) // 2
+    local ty = y + (h - gfx.height(self.plain and self.role or nil)) // 2
 
     --
     -- The column sorted by has its heading in the text's colour and an
@@ -8578,7 +8618,7 @@ function ui.columns(spec)
 
       local edge = col.x + col.w - PAD // 2
 
-      if edge < right and not col.fill then g:fill(edge, y + 5, 1, h - 10, theme.line_soft) end
+      if edge < right and not col.fill and not self.plain then g:fill(edge, y + 5, 1, h - 10, theme.line_soft) end
     end
 
     self:arrows(g, y, h, right, ground)
@@ -8660,13 +8700,13 @@ function ui.columns(spec)
 
       if again and self.widest then
         self.last_edge = nil
-        col.w = math.max(col.min, math.floor(self.widest(col) + PAD + 0.5))
+        set_width(col, math.max(col.min, math.floor(self.widest(col) + PAD + 0.5)))
         changed()
         return "edge", col
       end
 
       self.last_edge = { key = col.key, at = now }
-      self.drag = { col = col, from = x, w = col.w }
+      self.drag = { col = col, from = x, w = col.w, was = chosen_width(col) }
       return "edge", col
     end
 
@@ -8679,14 +8719,14 @@ function ui.columns(spec)
 
     local d = self.drag
 
-    d.col.w = math.max(d.col.min, d.w + (x - d.from))
+    set_width(d.col, math.max(d.col.min, d.w + (x - d.from)))
     return true
   end
 
   function c:release()
     if not self.drag then return false end
 
-    local moved = self.drag.col.w ~= self.drag.w
+    local moved = chosen_width(self.drag.col) ~= self.drag.was
 
     self.drag = nil
 
@@ -8718,14 +8758,17 @@ function ui.columns(spec)
     if not self.widest then return end
 
     for _, col in ipairs(self.all) do
-      if col.shown then col.w = math.max(col.min, math.floor(self.widest(col) + PAD + 0.5)) end
+      if col.shown then set_width(col, math.max(col.min, math.floor(self.widest(col) + PAD + 0.5))) end
     end
 
     changed()
   end
 
   function c:reset()
-    for _, col in ipairs(self.all) do col.w, col.shown = col.start_w, col.start_shown end
+    for _, col in ipairs(self.all) do
+      set_width(col, col.start_w)
+      col.shown = col.start_shown
+    end
 
     self.first = 1
     changed()
@@ -8771,7 +8814,7 @@ function ui.columns(spec)
     local out = {}
 
     for _, col in ipairs(self.all) do
-      out[#out + 1] = ("%s%s %d"):format(col.shown and "" or "-", col.key, col.w)
+      out[#out + 1] = ("%s%s %d"):format(col.shown and "" or "-", col.key, chosen_width(col))
     end
 
     return table.concat(out, " ")
@@ -8785,7 +8828,7 @@ function ui.columns(spec)
 
       if col and not seen[key] then
         seen[key] = true
-        col.w = math.max(col.min, math.tointeger(tonumber(w)) or col.w)
+        set_width(col, math.max(col.min, math.tointeger(tonumber(w)) or col.w))
         col.shown = col.always or hidden ~= "-"
         order[#order + 1] = col
       end

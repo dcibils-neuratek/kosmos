@@ -194,6 +194,8 @@ static void act(const struct station_out *o)
             break;
         case STATION_ACT_TIMER:
             break;                   /* `sta.deadline` holds it */
+        case STATION_ACT_NEXT:
+            break;                   /* the station tunes to the next itself */
         case STATION_ACT_INSTALL_PAIRWISE:
             wifisim_install_pairwise(&sim, a->key);
             installs_pairwise++;

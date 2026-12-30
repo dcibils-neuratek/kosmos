@@ -1675,6 +1675,15 @@ static uint32_t engine_start(struct engine *e)
     if (e->ready) {
         return GPU_OK;
     }
+    if (!igpu_engines_known(G.dev.line)) {
+        static bool said;
+
+        if (!said) {
+            say(mocs_console, "intelgpu: this chip's engines are not programmed; the processor draws");
+            said = true;
+        }
+        return GPU_ERR_NO_ENGINE;
+    }
 
     /* Awake first: register writes to a GT asleep in RC6 are lost, and the
      * first blit, which comes with no engine test before it, found the ring
@@ -4049,6 +4058,10 @@ static void render_state_test(long console, struct gpu_reply *rep)
 
     rep->error = render_state();
     t1 = kosmos_ticks();
+
+    if (rep->error == GPU_ERR_NO_ENGINE) {
+        return;
+    }
 
     {
         static struct sysinfo machine;     /* large: not on the stack */

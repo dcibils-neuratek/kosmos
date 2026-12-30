@@ -17,6 +17,7 @@ local L = ui.layout
 
 local M = {}
 
+M.QUIET = 500 * 1024             -- a two-way graph's least scale, in bytes a second
 M.WIDEST = 1112                  -- a page, its margins in it
 M.HEAD_GAP, M.HEAD = 16, 26      -- above a heading, and the heading
 M.ROW = 32                       -- a program's row
@@ -99,8 +100,39 @@ end
 
 function M.top_height() return 1 + 12 + 49 + 12 + M.TOP_GRAPH + M.WHEN + 8 + 1 end
 
--- Where `M.top`'s graph is under the card's top, with a scale's word.
-M.TOP_GRAPH_Y, M.TOP_GRAPH_H = 1 + 12 + 49 + 12 + 15, M.TOP_GRAPH - 1 - 15
+-- Where `M.top`'s graph is, in a page measured as `m`; `word` when its scale
+-- is said over it.
+function M.top_graph(m, word)
+  local room = word and 15 or 0
+
+  return m.x + 15, m.top + 1 + 12 + 49 + 12 + room, m.w - 30, M.TOP_GRAPH - 1 - room
+end
+
+-- A graph of two directions about a middle line. `tell` is the pointer's words.
+function M.two_way(g, x, y, w, h, list, columns, tell)
+  g:fill(x, y + h // 2, w, 1, theme.line_soft)
+  ui.history.draw(g, x, y, w, h, list, { mode = "two-way", columns = columns, least = M.QUIET, tell = tell })
+end
+
+-- A dashed line across a filled graph at `share` of its scale.
+function M.limit(g, x, y, w, h, share)
+  local ly = y + math.floor(h - h * 0.98 * share + 0.5)
+
+  for dx = 0, w - 1, 7 do g:fill(x + dx, ly, math.min(3, w - dx), 1, theme.text_dim) end
+end
+
+-- A graph in what a row opens, under its name, with a line along its foot:
+-- `draw` is handed its place. Returns its height.
+M.GRAPH = 60
+
+function M.graph(g, x, y, w, name, draw)
+  local top = name and 19 or 0
+
+  if name then M.line(g, x, y, 19, name, theme.text_dim, ui.type("small")) end
+  draw(x, y + top, w, M.GRAPH - 1)
+  g:fill(x, y + top + M.GRAPH - 1, w, 1, theme.line_soft)
+  return top + M.GRAPH
+end
 
 -- A program's share of the processor, in tenths while it is small.
 function M.share(r)
@@ -146,15 +178,163 @@ end
 
 function M.programs_height(n) return math.max(1, n) * M.ROW + 2 end
 
--- A fact: what it is, small, over its value. `last` is its last column.
-function M.fact(g, x, y, w, i, last, name, value, colour)
-  local cx, cw = ui.grid_column(w, i, last)
+--
+-- Two values in a row's last two columns, clear of its arrow: what is read
+-- and written, or received and sent. A heading says what they are with the
+-- same call.
+--
+function M.pair(g, x, y, w, h, first, second, colour, face, ground)
+  local ax, aw = ui.grid_column(w, 3)
+  local bx, bw = ui.grid_column(w, 4)
+
+  if first then M.line(g, x + ax + aw - 26, y, h, first, colour, face, true, ground) end
+  M.line(g, x + bx + bw - 26, y, h, second, colour, face, true, ground)
+end
+
+function M.pair_heading(g, x, y, w, name, first, second)
+  M.heading(g, x, y, w, name)
+  M.pair(g, x, y, w, 20, first, second, theme.text_dim, ui.type("small"), theme.window)
+end
+
+--
+-- A card of programs with what each moves both ways: `{ process, program,
+-- rin, rout }`. A click runs `show` on the program's id; the kernel's own
+-- (0) and one that has ended go nowhere. `heard` is false until the first
+-- answer. Its height is `programs_height`.
+--
+function M.movers(g, page, x, y, w, list, heard, rate, show)
   local body = ui.type("body")
 
-  M.line(g, x + cx, y, 19, name, theme.text_dim, ui.type("small"))
-  M.line(g, x + cx, y + 19, 18, ui.fitted(value, cw, body), colour or theme.text, body)
+  ui.card_ground(g, x, y, w, M.programs_height(#list))
+
+  if #list == 0 then
+    M.line(g, x + 15, y + 1, M.ROW, heard and "Nothing now" or "Not read yet", theme.text_dim, body)
+  end
+
+  for i, r in ipairs(list) do
+    local ry = y + 1 + (i - 1) * M.ROW
+    local key = "program:" .. r.process
+
+    ui.fold(g, x, ry, w, { h = M.ROW, name = r.program, goes = true, hot = page.hot == key,
+                           first = i == 1, last = i == #list })
+    M.pair(g, x, ry, w, M.ROW, rate(r.rin), rate(r.rout), theme.text, body)
+
+    if r.process > 0 and r.alive ~= false then
+      M.hit(page, x, ry, w, M.ROW, key, r.program, function() show(r.process) end)
+    end
+  end
+end
+
+--------------------------------------------------------------------------
+-- Rows that open, and what is in them.
+--------------------------------------------------------------------------
+
+M.FOLD, M.FOLD_IN, M.FOLD_FOOT = 40, 4, 14     -- the row; above and under what it opens
+
+-- What a page has open is kept in `open`, a program's settings; `changed`
+-- is told which row opened or closed.
+function M.opens(page, open, changed)
+  page.open = open
+
+  function page:toggle(key)
+    open:set(key, not open[key])
+    changed(key)
+  end
+end
+
+--
+-- A row of a card that opens where it is, `key` its name in the settings.
+-- `o` holds `name`, `note`, `first`, `last` and `h`. Returns where what is
+-- under it begins.
+--
+function M.fold(g, page, x, y, w, key, o)
+  local h = o.h or M.FOLD
+  local is = page.open[key]
+
+  ui.fold(g, x, y, w, { h = h, name = o.name, note = o.note, open = is, hot = page.hot == key,
+                        first = o.first, last = o.last and not is })
+  M.hit(page, x, y, w, h, key, o.name, function() page:toggle(key) end)
+  return y + h
 end
 
 M.FACT, M.FACT_GAP = 37, 12
+
+-- How many columns facts stand in: two where four would be too narrow.
+function M.across(w) return w < 700 and 2 or 4 end
+
+-- Facts put in rows: `put` is handed each with its first column, its last
+-- and its row. Returns how many rows there are.
+local function flow(w, list, put)
+  local of = M.across(w)
+  local col, row = 1, 0
+
+  for _, f in ipairs(list) do
+    local span = math.min(f.span or 1, of)
+
+    if col + span - 1 > of then col, row = 1, row + 1 end
+    if put then put(f, col, col + span - 1, row, of) end
+    col = col + span
+  end
+
+  return #list > 0 and row + 1 or 0
+end
+
+function M.facts_height(w, list)
+  return math.max(0, flow(w, list) * (M.FACT + M.FACT_GAP) - M.FACT_GAP)
+end
+
+--
+-- Facts in the grid, each a small name over its value: `{ name, value }`
+-- with `span`, how many columns it takes; `path`, cut at its front; and
+-- `act`, what a click on it does. Returns their height.
+--
+function M.facts(g, page, x, y, w, list)
+  local body, small = ui.type("body"), ui.type("small")
+
+  flow(w, list, function(f, first, last, row, of)
+    local cx, cw = ui.grid_column(w, first, last, of)
+    local fy = y + row * (M.FACT + M.FACT_GAP)
+
+    M.line(g, x + cx, fy, 19, ui.fitted(f[1], cw, small), theme.text_dim, small)
+    M.line(g, x + cx, fy + 19, 18, ui.fitted(f[2], cw, body, f.path), f.act and theme.accent or theme.text, body)
+    if f.act then M.hit(page, x + cx, fy, cw, M.FACT, f[1], f[2], f.act) end
+  end)
+
+  return M.facts_height(w, list)
+end
+
+-- 2104 as "2,104".
+function M.thousands(n)
+  local s, more = ("%d"):format(n), 1
+
+  while more > 0 do s, more = s:gsub("^(%d+)(%d%d%d)", "%1,%2") end
+
+  return s
+end
+
+-- "Most in the last minute": the name of a peak at this pace.
+function M.most_name(pace)
+  return pace.span == "minute" and "Most in the last minute" or "Most in " .. pace.span
+end
+
+-- How many of the history's columns the processor was held in, and that in
+-- words.
+function M.held_columns(S)
+  local n = 0
+
+  for _, col in ipairs(S.held_h) do
+    if col[1] then n = n + 1 end
+  end
+
+  return n
+end
+
+function M.slowed(S, pace)
+  local n = M.held_columns(S)
+
+  if n == 0 then return "Not in the last " .. pace.span end
+
+  return ("%d s of the last %s"):format(math.max(1, n * pace.half // 2), pace.span)
+end
 
 return M

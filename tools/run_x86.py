@@ -6928,6 +6928,50 @@ def usb_ethernet(image, check):
           "probe above rather than a claim of its own:\n    " + shown)
 
 
+def usb_replug(image, check):
+    """A USB Ethernet adapter pulled out and plugged in again carries frames.
+
+    A mouse is plugged in between, so the adapter comes back in another of
+    the controller's slots. The stack has to let go of the adapter that left
+    and attach to the one that arrived.
+    """
+    adapter = "usb-net,id=net0,bus=usb0.0,netdev=usbnet,mac=52:54:00:4b:4d:53"
+    extra = ("-device", "qemu-xhci,id=usb0", "-netdev", "user,id=usbnet",
+             "-device", adapter)
+    machine = PluggedMachine(image, extra)
+    held = r"the network stack has it; frames go through a ring of"
+
+    def answered():
+        _, out = machine.typed("ping 10.0.2.2", r"packets? (?:sent|transmitted)|lost|kosmos> $", 30)
+        return re.search(r"time[= ]", out) is not None or " ms" in out, out[-300:]
+
+    try:
+        if not machine.wait_for(0, held, 90) or \
+           not machine.wait_for(0, r"xhci: watching for devices plugged in and out", 60):
+            check(False, "the stack never attached to the adapter")
+            return
+
+        ok, said = answered()
+        check(ok, "the router did not answer before anything was unplugged: %r" % said)
+
+        mark = machine.mark()
+        machine.monitor.ask("device_del net0", quiet=0.3)
+        check(machine.wait_for(mark, r"unplugged, ", 20), "the adapter's unplugging was not said")
+        machine.monitor.ask("device_add usb-mouse,id=between,bus=usb0.0", quiet=0.3)
+        check(machine.wait_for(mark, r"QEMU USB Mouse", 20), "the mouse plugged in was not named")
+
+        mark = machine.mark()
+        machine.monitor.ask("device_add " + adapter, quiet=0.3)
+        check(machine.wait_for(mark, held, 20),
+              "the stack did not attach to the adapter plugged in again: %r"
+              % machine.since(mark)[-600:])
+
+        ok, said = answered()
+        check(ok, "the router did not answer over the adapter plugged in again: %r" % said)
+    finally:
+        machine.close()
+
+
 def ethernet(image, check):
     """An Intel Ethernet card, driven by `user/servers/e1000.c`, on its line.
 
@@ -7683,7 +7727,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_held', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_held', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_replug', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7833,6 +7877,9 @@ def main():
 
     if 'usb_ethernet' in wanted:
         usb_ethernet(image, check)
+
+    if 'usb_replug' in wanted:
+        usb_replug(image, check)
 
     if 'usb_stack' in wanted:
         usb_stack(image, check)

@@ -1238,17 +1238,18 @@ void kmain(void)
     }
 
     /*
-     * **The processor choosing its own speed**, when the command line asks:
+     * **The processor choosing its own speed**, as the command line asks:
      * `opt/kosmos/speed=performance`, `balanced` or `battery` - or a leaning
      * from 0 to 255 - and each core turns its own speed control on at its
-     * next tick (`thread_set_speed`, `cpu_speed_set`). Without the word the
-     * speed is the firmware's, as it always was: it is how the before and
-     * after are measured on the same build (`roadmap.md`, step 2).
+     * next tick (`thread_set_speed`, `cpu_speed_set`). Without the word it
+     * is balanced; `firmware` leaves the speed as the firmware set it.
      */
     {
         char value[16];
 
-        if (hal_boot_option("opt/kosmos/speed", value, sizeof(value))) {
+        if (!hal_boot_option("opt/kosmos/speed", value, sizeof(value))) {
+            thread_set_speed(0x80u);
+        } else if (value[0] != 'f') {
             unsigned leaning = 0x80u;      /* balanced: Linux's balance_performance */
             bool known = true;
 
@@ -1272,7 +1273,7 @@ void kmain(void)
                 kputu(leaning);
                 kputs(" of 255 to saving power\n");
             } else {
-                kputs("       -> opt/kosmos/speed: not performance, balanced, battery or 0-255\n");
+                kputs("       -> opt/kosmos/speed: not performance, balanced, battery, firmware or 0-255\n");
             }
         }
     }

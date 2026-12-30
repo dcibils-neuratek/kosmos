@@ -772,6 +772,15 @@ def intel_main(word="intel"):
     try:
         guest.wait_for("kosmos> ", "reached a prompt")
 
+        # The station attaches by itself: nothing has asked for a scan.
+        end = time.monotonic() + 30
+        said = run("wifi", "kosmos> ", 10)
+        while "none radio" in said and time.monotonic() < end:
+            time.sleep(1)
+            said = run("wifi", "kosmos> ", 10)
+        check("wifi: not joined" in said and "none radio" not in said,
+              "the radio was not offered before a scan asked for it:\n" + said[-600:])
+
         said = run("wifi scan", "networks heard", 60)
         for name, security, channel in SCANNED:
             check(re.search(r"wifi:   %s\s+%s\s+channel %d " % (

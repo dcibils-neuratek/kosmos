@@ -1657,8 +1657,8 @@ wifi_page.control, wifi_page.name = "networks", "Networks"
 wifi_page.hidden = true
 win:add(wifi_page)
 
-local NO_RADIO = "No Wi-Fi radio was found. Kosmos drives Realtek USB dongles (RTL8188EU, "
-                 .. "RTL8192EU, RTL8192FU); Intel cards come later."
+local NO_RADIO = "No Wi-Fi radio was found. Kosmos works with Intel's AX201 and with "
+                 .. "Realtek USB adapters (RTL8188EU, RTL8192EU, RTL8192FU)."
 
 local function hint_words()
   local s = wstate()

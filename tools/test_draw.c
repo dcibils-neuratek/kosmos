@@ -819,6 +819,24 @@ static void fade(void)
           "a window at half opacity, half white over the blue window under it");
     check(at(&back, 20, 30) == 0xff0000ffu, "beside it, the window under it as it is");
 
+    /* Its shadow fades with it: none of it, half of it, all of it. */
+    {
+        unsigned dark[3];
+        int i;
+
+        for (i = 0; i < 3; i++) {
+            sc->win[1].flags = i == 0 ? 0 : SC_SHADOW;
+            sc->win[1].opacity = i == 1 ? 128 : 255;
+            sc->shadow = 20;
+            (void)scene_compose(sc, 0, 0, 120, 60);
+            dark[i] = 255u - (at(&back, 80, 44) & 0xff);
+        }
+        check(dark[0] == 0 && dark[1] > 0 && dark[1] < dark[2],
+              "a fading window's shadow is as strong as the window is there");
+        sc->win[1].flags = 0;
+        sc->shadow = 0;
+    }
+
     /* Stretched to a smaller rectangle, as it opens from 96 per cent. */
     sc->win[1].w = 40;
     sc->win[1].opacity = 254;

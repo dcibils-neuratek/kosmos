@@ -203,6 +203,9 @@ int iwx_tx_done_read(const uint8_t *payload, uint32_t length, struct iwx_tx_done
 
     out->status = payload[40];
     out->sent = out->status == TX_STATUS_SUCCESS || out->status == TX_STATUS_DIRECT_DONE;
+    out->again = payload[3];
+    out->rate = le32(payload + 4);
+    out->air_us = le16(payload + 8);
     out->next = (uint16_t)le32(payload + TX_RESP_BYTES);
     return out->next < IWX_TX_SLOTS ? IWX_OK : IWX_ERR_MALFORMED;
 }

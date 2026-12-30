@@ -24,6 +24,9 @@
 #define CAP_SHORT_PREAMBLE      0x0020u
 #define CAP_SHORT_SLOT          0x0400u
 #define LISTEN_INTERVAL         10u
+#define CW_MIN                  15u
+#define CW_MAX                  1023u
+#define AIFSN                   2u
 #define TU_US                   1024u   /* IEEE80211_DUR_TU */
 
 #define STA_FAT_EN_MSK          (3u << 26)
@@ -159,8 +162,9 @@ void iwx_ack_rates(const struct iwx_join_bss *bss, uint32_t *cck, uint32_t *ofdm
 
 /*
  * struct iwx_mac_ctx_cmd, 148 bytes: the common part, the four access
- * categories, then the station's data at 100. EDCA is zero until the
- * access point gives its own, as net80211's station starts.
+ * categories, then the station's data at 100. Every category waits for the
+ * channel as a station without QoS does (802.11 DCF): two slots, then 0 to
+ * 15 more, up to 1023 after collisions. Zeros would send over other stations.
  */
 void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss, uint16_t aid,
                   uint32_t action, struct iwx_cmd *out)
@@ -185,7 +189,12 @@ void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss, uint16_t
     put32(p + 52, FILTER_ACCEPT_GRP |
                   (aid == 0 || bss->dtim_period == 0 ? FILTER_IN_BEACON : 0u));
     for (i = 0; i < 4; i++) {
-        p[60 + 8u * ac_fifo[i] + 5] = (uint8_t)(1u << ac_fifo[i]);   /* fifos_mask */
+        uint8_t *ac = p + 60 + 8u * ac_fifo[i];
+
+        put16(ac, CW_MIN);
+        put16(ac + 2, CW_MAX);
+        ac[4] = AIFSN;
+        ac[5] = (uint8_t)(1u << ac_fifo[i]);                    /* fifos_mask */
     }
 
     /* struct iwx_mac_data_sta; the DTIM's time is the beacon's moved on

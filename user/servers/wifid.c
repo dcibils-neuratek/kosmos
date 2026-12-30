@@ -129,12 +129,14 @@ static struct {
 #define AUTO_LOOK_MS     30000u     /* a look while not joined */
 #define AUTO_LOCKED_MS   5000u      /* the keyring again, while it is locked */
 #define AUTO_RETRY_MS    60000u     /* after a join that did not take */
+#define AUTO_SOON_MS     3000u      /* the first time it did not */
 
 static struct {
     bool     left;                  /* a person left, or the radio is off */
     bool     asked;                 /* the keeper is reading the keyring */
     bool     looking;               /* a scan of ours is under way */
     bool     tried;                 /* a join of ours is under way */
+    bool     failed;                /* the last join of ours did not take */
     uint32_t scans;                 /* w.scans when the look began */
     uint64_t next;                  /* ms; nothing before this */
     uint8_t  ssid[WIFI_SSID_MAX];   /* the network being joined */
@@ -691,6 +693,13 @@ static void act(void)
             say_dec(&line, station.result_count);
             say_text(&line, station.result_count == 1 ? " network" : " networks");
             say_send(console, &line);
+            break;
+
+        case STATION_ACT_NEXT:
+            if (w.mode == MODE_DRIVER) {
+                radio_push(WIFI_DOWN_LEAVE, NULL, 0);
+            }
+            say(console, "wifid: that access point refused or did not answer; trying another of the same name");
             break;
 
         case STATION_ACT_FAILED:
@@ -1425,8 +1434,16 @@ static void auto_ended(void)
 
     autojoin.tried = false;
 
-    if (station.state == STATION_CONNECTED
-        || station.reason != STATION_REASON_WRONG_PASSWORD) {
+    if (station.state == STATION_CONNECTED) {
+        autojoin.failed = false;
+        return;
+    }
+
+    if (station.reason != STATION_REASON_WRONG_PASSWORD) {
+        if (!autojoin.failed) {
+            autojoin.next = now_ms() + AUTO_SOON_MS;
+        }
+        autojoin.failed = true;
         return;
     }
 
@@ -1438,12 +1455,12 @@ static void auto_ended(void)
     say_send(console, &line);
 }
 
-/* The loop's side: ask, look, then join the strongest one heard. */
+/* The loop's side: ask, look, then join the best one heard. */
 static void auto_tick(void)
 {
     struct known known[KNOWN_MAX];
     unsigned count, i, j, best = KNOWN_MAX;
-    int best_rssi = -1000;
+    int best_worth = -1000;
     uint64_t now = now_ms();
     bool ok;
 
@@ -1506,9 +1523,9 @@ static void auto_tick(void)
         for (j = 0; j < count; j++) {
             if (listed_bss[i].ssid_length == known[j].ssid_length
                 && memcmp(listed_bss[i].ssid, known[j].ssid, known[j].ssid_length) == 0
-                && listed_bss[i].rssi > best_rssi) {
+                && station_worth(listed_bss[i].rssi, listed_bss[i].channel) > best_worth) {
                 best = j;
-                best_rssi = listed_bss[i].rssi;
+                best_worth = station_worth(listed_bss[i].rssi, listed_bss[i].channel);
             }
         }
     }
@@ -1565,7 +1582,8 @@ static void station_setup(const uint8_t addr[6], bool simulated,
                           unsigned bands)
 {
     static const uint8_t rates[] = { 0x82, 0x84, 0x8B, 0x96,
-                                     0x0C, 0x12, 0x18, 0x24 };
+                                     0x0C, 0x12, 0x18, 0x24,
+                                     0x30, 0x48, 0x60, 0x6C };
     struct station_config config;
     unsigned i;
 

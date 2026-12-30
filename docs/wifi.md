@@ -630,3 +630,22 @@ checked, so a hotel's that has both a password and a sign-in page is not found.
 Neither is DHCP's own option for the page's address (RFC 8910) read.
 
 *Checked*: `x86-wifi-signin`, on wifisim, and `test_signin.lua`. No real café yet.
+
+---
+
+## The T14's radio in use, and what makes it faster (0.12.519)
+
+Measured on the T14 on 29 and 30 December (`testing.md` 18.1427): the AX201 joins by itself 17 s after the start,
+prefers an access point on 5 GHz that it hears clearly, tries the next of the same name when one refuses or does not
+answer, and brings 9 Mb/s with replies in 4 ms.
+
+What holds it at 9 Mb/s is one frame at a time. The access point sends each at 54 Mb/s, the fastest rate the station
+offers, and the network stack answers every one with a frame of its own. In order:
+
+- **W11a. 802.11n, receiving.** The station offers HT20 and says so to the firmware; the driver answers the access
+  point's request to send in bundles (ADDBA), allots the receive queue's reordering in the firmware, and hands frames
+  up in order. This is where most of the speed is.
+- **W11b. One acknowledgement for two segments** in the network stack, as RFC 1122 allows, which every radio gains
+  from.
+- **W11c. Both antennas**, 40 and 80 MHz, and 802.11ac's rates.
+- **W11d. Sending in bundles**, for uploads and sharing.

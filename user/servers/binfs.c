@@ -244,7 +244,7 @@ static const char *declared(const char *src, unsigned long len,
     unsigned long wlen = strlen(what);
 
     while (at + 8 < stop) {
-        if (memcmp(src + at, "kosmos:", 7) == 0) {
+        if (src[at] == 'k' && memcmp(src + at, "kosmos:", 7) == 0) {
             unsigned long p = at + 7;
 
             while (p < stop && (src[p] == ' ' || src[p] == '\t')) {
@@ -317,6 +317,21 @@ static enum view view_of(const char **name)
     return VIEW_ALL;
 }
 
+/* What each program's header says of its place, read once when the store
+ * opens: asked for again on every name of every list. NULL when there was no
+ * memory for it, and then it is read each time. */
+struct place {
+    bool app;
+    char menu[BIN_NAME_MAX];      /* where the menu has it, "" for nowhere */
+};
+
+static struct place *places;
+
+static const struct place *place_of(const struct source_entry *e)
+{
+    return places != NULL && store == programs_lua_table ? &places[e - store] : NULL;
+}
+
 static bool in_view(const struct source_entry *e, enum view v)
 {
     unsigned long n = 0;
@@ -337,7 +352,8 @@ static bool in_view(const struct source_entry *e, enum view v)
         return false;
     }
 
-    app = declared(e->text, e->length, "application", &n) != NULL;
+    app = place_of(e) != NULL ? place_of(e)->app
+        : declared(e->text, e->length, "application", &n) != NULL;
 
     return (v == VIEW_APPS) ? app : !app;
 }
@@ -449,7 +465,7 @@ static bool is_page(const struct source_entry *e)
            && declared(e->text, e->length, "page", &n) != NULL;
 }
 
-static bool menu_path(const struct source_entry *e, char *out, size_t cap)
+static bool read_menu_path(const struct source_entry *e, char *out, size_t cap)
 {
     unsigned long n = 0;
     const char *section;
@@ -498,6 +514,47 @@ static bool menu_path(const struct source_entry *e, char *out, size_t cap)
     out[at] = '\0';
 
     return true;
+}
+
+/* `read_menu_path`, from what was read when the store opened. */
+static bool menu_path(const struct source_entry *e, char *out, size_t cap)
+{
+    const struct place *p = place_of(e);
+    size_t len;
+
+    if (p == NULL) {
+        return read_menu_path(e, out, cap);
+    }
+
+    len = strlen(p->menu);
+
+    if (len == 0 || len + 1 > cap) {
+        return false;
+    }
+
+    memcpy(out, p->menu, len + 1);
+    return true;
+}
+
+static void places_open(void)
+{
+    struct place *all = calloc(store_count > 0 ? store_count : 1, sizeof(*all));
+    unsigned long n = 0;
+    unsigned i;
+
+    if (all == NULL) {
+        return;
+    }
+
+    for (i = 0; i < store_count; i++) {
+        all[i].app = declared(store[i].text, store[i].length, "application", &n) != NULL;
+
+        if (!read_menu_path(&store[i], all[i].menu, sizeof(all[i].menu))) {
+            all[i].menu[0] = '\0';
+        }
+    }
+
+    places = all;
 }
 
 /* The application whose place in the menu is `path`, or NULL. */
@@ -788,7 +845,10 @@ static void fill_launcher(const struct source_entry *e, struct bin_reply *rep)
     rep->length = (uint32_t)len;
 }
 
-static void answer(const struct message *in, uint64_t sender)
+/* Answers one request. `region`, or NULL, is the caller's own memory, for
+ * BIN_OP_READ_INTO. */
+static void answer(const struct message *in, uint64_t sender, uint8_t *region,
+                   unsigned long region_bytes)
 {
     struct message out;
     struct bin_reply *rep = (struct bin_reply *)(void *)out.data;
@@ -924,8 +984,15 @@ static void answer(const struct message *in, uint64_t sender)
         break;
     }
 
-    case BIN_OP_READ: {
-        unsigned long left;
+    case BIN_OP_READ:
+    case BIN_OP_READ_INTO: {
+        bool into = req->op == BIN_OP_READ_INTO;
+        unsigned long left, most = into ? region_bytes : BIN_CHUNK;
+
+        if (into && region == NULL) {
+            rep->error = BIN_ERR_BAD_OP;
+            break;
+        }
 
         /* A launcher is an empty file: what it starts is its attributes. */
         if (view == VIEW_DESKBAR) {
@@ -953,9 +1020,13 @@ static void answer(const struct message *in, uint64_t sender)
             break;
         }
 
+        if (into && req->bytes != 0 && req->bytes < most) {
+            most = req->bytes;
+        }
+
         left = e->length - req->offset;
-        rep->length = (uint32_t)((left > BIN_CHUNK) ? BIN_CHUNK : left);
-        memcpy(rep->data, e->text + req->offset, rep->length);
+        rep->length = (uint32_t)((left > most) ? most : left);
+        memcpy(into ? region : rep->data, e->text + req->offset, rep->length);
         rep->more = (req->offset + rep->length < e->length) ? 1u : 0u;
         break;
     }
@@ -1026,6 +1097,7 @@ void binfs_server(long endpoint, int serving_libraries)
     } else {
         store = programs_lua_table;
         store_count = programs_lua_count;
+        places_open();
         folder_open(&fonts, fonts_table);
         folder_open(&filters, filters_table);
         documentation_open(&documentation);
@@ -1042,6 +1114,23 @@ void binfs_server(long endpoint, int serving_libraries)
             return;
         }
 
-        answer(&msg, sender);
+        /* A region is mapped for the answer and let go after, and any other
+         * capability that came with a message is dropped. */
+        {
+            long cap = msg.cap_plus_one ? (long)msg.cap_plus_one - 1 : -1;
+            long pages = cap >= 0 ? kosmos_mem_size(cap) : 0;
+            long at = pages > 0 ? kosmos_mem_map(cap) : -1;
+
+            answer(&msg, sender, at >= 0 ? (uint8_t *)(uintptr_t)at : NULL,
+                   at >= 0 ? (unsigned long)pages * 4096u : 0u);
+
+            if (at >= 0) {
+                kosmos_share_unmap((unsigned long)at, (unsigned long)pages);
+            }
+
+            if (cap >= 0) {
+                (void)kosmos_cap_drop(cap);
+            }
+        }
     }
 }

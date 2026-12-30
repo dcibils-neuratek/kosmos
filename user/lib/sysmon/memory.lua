@@ -1,68 +1,38 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- System Monitor's Memory page: used, free and Nebula's part over the
--- history window, the four pools each of its ceiling, who holds the most,
--- and what the GPU's buffers and the drives' caches hold (`docs/sysmonitor.md`
--- S6; the inventory's rows 21-24, 34, 36, 48 and 71).
+-- System Monitor's Memory page: how much is used and free over the last
+-- minute, the programs using it most, and two rows that open: what the
+-- disks, the graphics and Nebula keep in memory, and Nebula's limits.
 --
 --   local page = use("/Kosmos/Libraries/sysmon/memory.lua").new{
---     S = S, w = 680, pace = function() return pace end }
---   page:measure()            -- page.h
---   page:draw(g)
---   page:rows()               -- its rows of the inventory, for `--tell`
+--     S = S, w = 800, pace = function() return pace end, open = settings,
+--     changed = function(key) end, show_program = function(id) end }
 --
--- **A page that is new, from readings that exist today.** Memory and the
--- pools are the devices server's (`/Devices/memory`, `/Devices/kernel`),
--- every process's pages are Nebula's (`sys.processes()`), the GPU's
--- buffers are its driver's (`GPU_OP_STATS`) and a drive's cache is its
--- server's (`.device`); `sysmon/sample.lua` asks them, `meters.lua` takes
--- the differences, and this draws. **The address spaces' pool is drawn for
--- the first time**: Process Viewer's header counted spaces and drew no bar.
---
--- **What is not measured is left out.** What `/Temporary` holds is no
--- reply's: its server keeps it and nothing asks (`sysmonitor.md`,
--- *Sensors*), so Other shows only the GPU's buffers and the disk caches.
---
--- **Nothing here asks anything.** The page draws what the sample last
--- heard, and the largest ten are the sample's (`S.largest`), sorted where
--- the busiest five are.
+-- `open` keeps what is open: `mem_other` and `mem_kernel`. Nothing here
+-- asks a server anything: the page draws what the window's sample heard.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local files = use("/Kosmos/Libraries/files.lua")
-local proctable = use("/Kosmos/Libraries/proctable.lua")
-local cpu_page = use("/Kosmos/Libraries/sysmon/cpu.lua")
-local sample = use("/Kosmos/Libraries/sysmon/sample.lua")
-local theme = ui.theme
+local parts = use("/Kosmos/Libraries/sysmon/parts.lua")
+local verdict = use("/Kosmos/Libraries/sysmon/verdict.lua")
 local L = ui.layout
 
 local M = {}
 
-local GROUND = cpu_page.GRAPH_GROUND
-local MEM_COL = 0xff4fb3ff              -- the Overview's memory, the same in every look
-local NEBULA_COL = 0xff2f7fc0           -- Nebula's part, under the rest
+local SHOWN = 5                         -- the programs listed
 
-local GRAPH_H = 96
-local POOL_H, POOL_GAP = 35, 14         -- a pool's line and its bar, as Processes' band
-local ROW_H = 24                        -- a holder's row
-local MOST = 10                         -- the largest shown, and Nebula
+local function gb(mb) return mb and ("%.1f GB"):format(mb / 1024) or "-" end
 
-local function gb(mb) return ("%.1f GB"):format(mb / 1024) end
-
--- Each pool, by the devices server's names, and what the page calls it.
-local POOLS = { { "threads", "Threads" }, { "processes", "Processes" },
-                { "endpoints", "Endpoints" }, { "spaces", "Address spaces" } }
+-- Nebula's pools by the devices server's names, and what the page calls them.
+local POOLS = { { "processes", "Programs" }, { "threads", "Threads" },
+                { "endpoints", "Endpoints" }, { "spaces", "Spaces" } }
 
 function M.new(spec)
   local S = spec.S
-  local W = spec.w
   local pace = spec.pace
+  local open = spec.open
+  local page = { name = "memory", title = "Memory", w = spec.w, hits = {} }
 
-  local page = { name = "memory", title = "Memory", w = W }
-
-  local LH, UH = gfx.height("label"), gfx.height("ui")
-
-  --------------------------------------------------------------------------
-  -- What it says, from what the sample last heard.
-  --------------------------------------------------------------------------
+  parts.opens(page, open, spec.changed)
 
   local function nebula_bytes()
     local k = S.kernel or {}
@@ -70,222 +40,173 @@ function M.new(spec)
     return S.nebula_bytes or (k.memory_kb and k.memory_kb * 1024) or nil
   end
 
-  -- "1.9 GB of 7.9 GB used · Nebula 64 MB": the heading, and the Overview's.
-  function page:heading()
-    local t = S.totals
-
-    if not t.used_mb then return "memory not read yet" end
-
+  -- The programs with the most memory, Nebula among them.
+  local function most()
+    local out = {}
     local nb = nebula_bytes()
 
-    return ("%d of %d MB used \u{b7} Nebula %s"):format(t.used_mb, t.total_mb,
-                                                       nb and files.size(nb) or "-")
+    for i, r in ipairs(S.largest) do out[i] = r end
+    if nb then out[#out + 1] = { id = 0, name = "nebula", bytes = nb } end
+
+    table.sort(out, function(a, b)
+      if a.bytes ~= b.bytes then return a.bytes > b.bytes end
+      return a.id < b.id
+    end)
+
+    for i = #out, SHOWN + 1, -1 do out[i] = nil end
+
+    return out
   end
 
-  -- What the GPU's buffers hold: "19.0 MB in 3 buffers".
+  -- How many of the drives' reads were answered from memory, in per cent.
+  local function answered()
+    local hits, asks = 0, 0
+
+    for _, d in ipairs(S.drives) do
+      local c = (S.drive[d.key] or {}).counts or {}
+
+      hits, asks = hits + (c.cache_hits or 0), asks + (c.cache_hits or 0) + (c.cache_misses or 0)
+    end
+
+    return asks > 0 and ("%d%%"):format(hits * 100 // asks) or "Nothing yet"
+  end
+
   local function gpu_words()
     local now = S.gpu_lib and S.gpu.now
 
-    if not now then return "no GPU here" end
-
-    return ("%.1f MB in %d buffers"):format((S.gpu.bytes or 0) / 1048576, #(now.buffers or {}))
+    return now and ("%s in %d buffers"):format(files.size(S.gpu.bytes or 0), #(now.buffers or {})) or nil
   end
 
-  -- Each drive's cache: "/Home 94%", or "-" before two readings.
-  local function cache_words()
-    local out = {}
+  local function other_facts()
+    local nb = nebula_bytes()
+    local list = { { "Disk reads answered from memory", answered(), span = 2 } }
 
-    for _, d in ipairs(S.drives or {}) do
-      local m = S.drive[d.key]
+    if gpu_words() then list[#list + 1] = { "Held by graphics", gpu_words() } end
 
-      out[#out + 1] = ("%s %s"):format(d.path, (m and m.cache) and (m.cache .. "%") or "-")
+    list[#list + 1] = { "Held by the kernel", nb and files.size(nb) or "-" }
+    return list
+  end
+
+  local function pool(name)
+    local n, of = S.totals[name], S.totals[name .. "_max"]
+
+    return n and of and ("%s of %s"):format(parts.thousands(n), parts.thousands(of)) or "-"
+  end
+
+  local function pools()
+    local list, t = {}, S.totals
+
+    for i, p in ipairs(POOLS) do
+      local share = (t[p[1]] or 0) / math.max(1, t[p[1] .. "_max"] or 1)
+
+      list[i] = { name = p[2], value = pool(p[1]), share = share, warn = share > 0.9 }
     end
 
-    return #out > 0 and table.concat(out, ", ") or "no drives"
+    return list
   end
-
-  function page:spaces()
-    local t = S.totals
-
-    return ("%s of %s"):format(tostring(t.spaces or "-"), tostring(t.spaces_max or "-"))
-  end
-
-  --------------------------------------------------------------------------
-  -- Where everything goes.
-  --------------------------------------------------------------------------
 
   function page:measure()
-    local m = { inner = self.w - 2 * L.page_side }
+    local m = {}
     local y = L.page_top
 
-    m.used = y
-    y = y + L.group + GRAPH_H + L.between
+    m.x, m.w = parts.column(self.w)
+    m.top = y
+    y = y + parts.top_height() + parts.HEAD_GAP
+    m.using = y
+    y = y + parts.HEAD
+    m.programs, m.list = y, most()
+    y = y + parts.programs_height(#m.list) + parts.HEAD_GAP
 
-    m.pools = y
-    y = y + L.group + 2 * POOL_H + POOL_GAP + L.between
+    m.levels = { of = parts.across(m.w) }
+    m.other_h = open.mem_other
+                and parts.FOLD_IN + parts.facts_height(m.w, other_facts()) + parts.FOLD_FOOT or 0
+    m.kernel_h = open.mem_kernel
+                 and parts.FOLD_IN + ui.levels.height(#POOLS, m.levels) + parts.FOLD_FOOT or 0
+    m.folds, m.folds_h = y, 2 + 2 * parts.FOLD + m.other_h + m.kernel_h
 
-    m.holders = y
-    y = y + L.group + 4 + (MOST + 1) * ROW_H + 4 + L.between
-
-    m.elsewhere = y
-    y = y + L.group + 2 * (LH + UH + 8)
-
-    self.h = y + L.page_foot
+    self.h = y + m.folds_h + L.page_foot
     self.m = m
     return m
   end
 
-  local function heading(g, x, y, w, title, right)
-    g:text(x + 3, y + (L.group - gfx.height("heading")) // 2, title, theme.text, theme.window, "heading")
-
-    if right then
-      g:text(x + w - gfx.measure(right), y + (L.group - gfx.height()) // 2, right,
-             theme.text_dim, theme.window, "ui")
-    end
-  end
-
-  local function draw_used(g, x, y, w)
-    local t = S.totals
-    local right = t.used_mb and ("%s of %s used \u{b7} %s free"):format(gb(t.used_mb), gb(t.total_mb),
-                                                                      gb(t.total_mb - t.used_mb)) or "-"
-
-    heading(g, x, y, w, pace().heading, right)
-    ui.history.draw(g, x, y + L.group, w, GRAPH_H, S.memory_h, {
-      mode = "stacked", columns = S.columns, ground = GROUND, radius = 6, span = S.span,
-      colours = { NEBULA_COL, MEM_COL }, names = { "Nebula", "Programs" } })
-
-    -- What the two colours are, on the graph's ground.
-    local ly = y + L.group + 8
-    local lx = x + 10
-    local nb = nebula_bytes()
-
-    for _, part in ipairs({ { NEBULA_COL, "Nebula " .. (nb and files.size(nb) or "-") },
-                            { MEM_COL, "Programs" } }) do
-      g:fill_round(lx, ly + (LH - 9) // 2, 9, 9, part[1], 2)
-      g:text(lx + 13, ly, part[2], theme.text_dim, GROUND, "label")
-      lx = lx + 13 + gfx.measure(part[2], "label") + 14
-    end
-  end
-
-  local function draw_pools(g, x, y, w)
-    local t = S.totals
-    local gap = 24
-    local each = (w - gap) // 2
-
-    heading(g, x, y, w, "Kernel objects")
-
-    for i, p in ipairs(POOLS) do
-      local col, row = (i - 1) % 2, (i - 1) // 2
-
-      proctable.level(g, x + col * (each + gap), y + L.group + row * (POOL_H + POOL_GAP), each, POOL_H,
-                      p[2], t[p[1]], t[p[1] .. "_max"])
-    end
-  end
-
-  -- The largest ten and Nebula, each with a bar against the largest.
-  local function draw_holders(g, x, y, w)
-    local list = S.largest or {}
-    local nb = nebula_bytes()
-    local most = math.max(1, nb or 0, list[1] and list[1].bytes or 0)
-
-    heading(g, x, y, w, "Top programs")
-
-    local ty = y + L.group
-
-    g:fill_round(x, ty, w, (MOST + 1) * ROW_H + 8, theme.raised, L.card_r)
-    g:frame_round(x, ty, w, (MOST + 1) * ROW_H + 8, theme.line_soft, L.card_r)
-
-    local rows = { { name = "nebula", id = 0, bytes = nb or 0 } }
-
-    for i = 1, math.min(MOST, #list) do rows[#rows + 1] = list[i] end
-
-    local size_w = gfx.measure("000.0 MB", "ui")
-    local bar_w = w // 3
-    local ry = ty + 4
-
-    for _, r in ipairs(rows) do
-      local size = files.size(r.bytes)
-      local bx = x + w - L.row_in - size_w - 12 - bar_w
-      local by = ry + (ROW_H - 6) // 2
-
-      g:text(x + L.row_in, ry + (ROW_H - UH) // 2,
-             ui.fitted(r.id == 0 and "Nebula" or ("%s \u{b7} %d"):format(r.name, r.id), bx - x - 2 * L.row_in, "ui"),
-             r.id == 0 and theme.text_dim or theme.text, theme.raised, "ui")
-      g:fill_round(bx, by, bar_w, 6, theme.track, 3)
-      g:fill_round(bx, by, math.max(6, bar_w * r.bytes // most), 6, r.id == 0 and NEBULA_COL or MEM_COL, 3)
-      g:text(x + w - L.row_in - gfx.measure(size, "ui"), ry + (ROW_H - UH) // 2, size,
-             theme.text_dim, theme.raised, "ui")
-      ry = ry + ROW_H
-    end
-  end
-
-  -- What the GPU's buffers and the drives' caches hold, each only where
-  -- this machine has one.
-  local function draw_elsewhere(g, x, y, w)
-    heading(g, x, y, w, "Other")
-
-    local cells = {}
-
-    if S.gpu_lib and S.gpu.now then cells[#cells + 1] = { "GPU buffers", gpu_words() } end
-    if #(S.drives or {}) > 0 then cells[#cells + 1] = { "Disk cache hits", cache_words() } end
-
-    local cw = (w - 2 * 12) // 3
-    local cy = y + L.group
-
-    for i, c in ipairs(cells) do
-      local cx = x + (i - 1) * (cw + 12)
-
-      g:text(cx + 3, cy, ui.fitted(c[1], cw - 6, "label"), theme.text_dim, theme.window, "label")
-      g:text(cx + 3, cy + LH, ui.fitted(c[2], cw - 6, "ui"), theme.text, theme.window, "ui")
-    end
-
-    -- The GPU's buffers against the GPU page's scale, where there is one.
-    if S.gpu_lib and S.gpu.now then
-      local bw = cw - 6
-      local filled = math.min(bw, bw * (S.gpu.bytes or 0) // sample.GPU_MEMORY)
-
-      g:fill_round(x + 3, cy + LH + UH + 4, bw, 6, theme.track, 3)
-      if filled > 0 then g:fill_round(x + 3, cy + LH + UH + 4, math.max(6, filled), 6, MEM_COL, 3) end
-    end
-  end
+  function page:graph_box() return parts.top_graph(self.m, true) end
 
   function page:draw(g)
-    local m = self.m or self:measure()
-    local x = L.page_side
+    local m, t = self.m, S.totals
 
-    draw_used(g, x, m.used, m.inner)
-    draw_pools(g, x, m.pools, m.inner)
-    draw_holders(g, x, m.holders, m.inner)
-    draw_elsewhere(g, x, m.elsewhere, m.inner)
+    self.hits = {}
+
+    parts.top(g, m.x, m.top, m.w,
+              { { gb(t.used_mb), "Used" }, { gb(t.used_mb and t.total_mb - t.used_mb), "Free" } },
+              gb(t.total_mb), pace(), function(x, y, w, h)
+      ui.history.draw(g, x, y, w, h, S.used_h, {
+        mode = "area", columns = S.columns, most = t.total_mb or 1,
+        colours = verdict.full(t) and { (ui.warning_colours()) } or nil,
+        tell = function(v) return gb(v[1] or 0) .. " used" end })
+    end)
+
+    parts.heading(g, m.x, m.using, m.w, "Using it most")
+    parts.programs(g, self, m.x, m.programs, m.w, m.list, "memory", spec.show_program, t.total_mb)
+
+    ui.card_ground(g, m.x, m.folds, m.w, m.folds_h)
+
+    local y = parts.fold(g, self, m.x, m.folds + 1, m.w, "mem_other",
+                         { name = "Disk cache and graphics", first = true })
+
+    if open.mem_other then parts.facts(g, self, m.x, y + parts.FOLD_IN, m.w, other_facts()) end
+    y = parts.fold(g, self, m.x, y + m.other_h, m.w, "mem_kernel", { name = "Kernel limits", last = true })
+    if open.mem_kernel then ui.levels.draw(g, m.x, y + parts.FOLD_IN, m.w, pools(), m.levels) end
   end
 
-  --------------------------------------------------------------------------
-  -- Its rows of `docs/sysmonitor.md`'s inventory, for `--tell`.
-  --------------------------------------------------------------------------
+  function page:mouse(action, x, y) return parts.mouse(self, action, x, y) end
 
+  -- "1940 of 8060 MB used · Nebula 64 MB", for a suite.
+  function page:heading()
+    local t, nb = S.totals, nebula_bytes()
+
+    if not t.used_mb then return "memory not read yet" end
+
+    return ("%d of %d MB used \u{b7} Nebula %s"):format(t.used_mb, t.total_mb, nb and files.size(nb) or "-")
+  end
+
+  function page:spaces()
+    return ("%s of %s"):format(tostring(S.totals.spaces or "-"), tostring(S.totals.spaces_max or "-"))
+  end
+
+  -- The programs listed, in kilobytes and the most first, for a suite.
+  function page:most_line()
+    local out = {}
+
+    for i, r in ipairs(most()) do out[i] = ("%s %d"):format(verdict.name_of(r), r.bytes // 1024) end
+
+    return table.concat(out, ", ")
+  end
+
+  -- What this page shows, a row of the inventory each (`sysmonitor.md`).
   function page:rows()
-    local t = S.totals
-    local nb = nebula_bytes()
-    local holders = {}
+    local t, nb = S.totals, nebula_bytes()
+    local holders, caches = {}, {}
 
-    for i = 1, math.min(MOST, #(S.largest or {})) do
-      local r = S.largest[i]
+    for i, r in ipairs(S.largest) do holders[i] = ("%s %s"):format(r.name, files.size(r.bytes)) end
 
-      holders[#holders + 1] = ("%s %s"):format(r.name, files.size(r.bytes))
+    for i, d in ipairs(S.drives) do
+      local m = S.drive[d.key]
+
+      caches[i] = ("%s %s"):format(d.path, (m and m.cache) and (m.cache .. "%") or "-")
     end
 
-    local function pool(n, name)
+    local function told(n, name)
       return { n, name, ("%s of %s"):format(tostring(t[name] or "-"), tostring(t[name .. "_max"] or "-")) }
     end
 
     return {
       { 21, "Used, free and Nebula's", t.used_mb and ("%d of %d MB, %d free, Nebula %s; %d columns"):format(
-              t.used_mb, t.total_mb, t.total_mb - t.used_mb, nb and files.size(nb) or "-", #S.memory_h) or "-" },
-      pool(22, "threads"), pool(23, "processes"), pool(24, "endpoints"),
+              t.used_mb, t.total_mb, t.total_mb - t.used_mb, nb and files.size(nb) or "-", #S.used_h) or "-" },
+      told(22, "threads"), told(23, "processes"), told(24, "endpoints"),
       { 34, "Who holds the most", #holders > 0 and table.concat(holders, ", ") or "-" },
       { 36, "Nebula's part", nb and ("holds %s"):format(files.size(nb)) or "-" },
-      { 48, "The GPU's buffers", gpu_words() },
-      { 71, "The drives' caches answered", cache_words() },
+      { 48, "The GPU's buffers", gpu_words() or "no GPU here" },
+      { 71, "The drives' caches answered", #caches > 0 and table.concat(caches, ", ") or "no drives" },
     }
   end
 

@@ -225,6 +225,13 @@ void igpu_decode_curpos(uint32_t v, int *x, int *y);
  * (`PLANE_BUF_START` 12:0, `PLANE_BUF_END` 28:16); none when both are 0. */
 void igpu_decode_buf(uint32_t v, unsigned *start, unsigned *end);
 
+/*
+ * Whether the chip's engines are ones this driver programs: Gen9's, by its
+ * PCI device id. The display side works on later chips too; their engines
+ * have other registers, contexts and commands.
+ */
+bool igpu_engines_known(uint32_t device);
+
 /* A watermark: enabled (31), lines (26:14), blocks (12:0). */
 void igpu_decode_wm(uint32_t v, bool *enabled, unsigned *lines, unsigned *blocks);
 

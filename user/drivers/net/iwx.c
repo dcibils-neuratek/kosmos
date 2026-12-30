@@ -93,6 +93,7 @@
  */
 #define CSR_HW_IF_CONFIG_REG        0x000u
 #define CSR_INT_COALESCING          0x004u      /* one byte */
+#define CSR_INT_PERIODIC            0x005u      /* one byte: 0 off, 255 is 8 ms */
 #define CSR_INT                     0x008u
 #define CSR_INT_MASK                0x00Cu
 #define CSR_FH_INT_STATUS           0x010u
@@ -130,11 +131,18 @@
 
 #define INT_ALIVE                   (1u << 0)
 #define INT_SW_RX                   (1u << 3)
+#define INT_WAKEUP                  (1u << 1)
 #define INT_RF_KILL                 (1u << 7)
 #define INT_SW_ERR                  (1u << 25)
+#define INT_FH_TX                   (1u << 27)
+#define INT_RX_PERIODIC             (1u << 28)
 #define INT_HW_ERR                  (1u << 29)
 #define INT_FH_RX                   (1u << 31)
+/* `IWX_CSR_INI_SET_MASK`: what the running firmware may interrupt for. */
+#define INT_RUNNING (INT_ALIVE | INT_WAKEUP | INT_SW_RX | INT_RF_KILL | INT_SW_ERR | \
+                     INT_FH_TX | INT_RX_PERIODIC | INT_HW_ERR | INT_FH_RX)
 #define FH_INT_RX_MASK              ((1u << 30) | (1u << 17) | (1u << 16))
+#define FH_INT_TX_MASK              ((1u << 1) | (1u << 0))
 
 #define RESET_SW_RESET              0x00000080u
 #define RESET_LINK_PWR_MGMT_DISABLED 0x80000000u
@@ -256,6 +264,7 @@ static struct {
     long      ring_cap;
     uint32_t  pid;
     bool      announced;            /* READY published to this ring */
+    bool      called;               /* the station told to attach */
     bool      more;                 /* frames up since the last pulse */
     uint8_t   pending;              /* a channel asked for, not yet scanned */
     bool      join_pending;         /* an authentication frame named a network */
@@ -863,6 +872,35 @@ static bool tx_send(const uint8_t *frame, uint32_t length)
 
 /* TX_CMD's notification: the queue done to its slot, and a frame the
  * access point did not acknowledge logged. */
+static uint32_t refused;            /* sealed frames for us not taken */
+
+/* Counts a frame sent, and at each power of two from 64 says how many were
+ * sent again, at what rate, and how many arrived twice. */
+static void say_sent(const struct iwx_tx_done *d)
+{
+    static unsigned long sent, again;
+    struct say_line line;
+
+    sent++;
+    again += d->again;
+    if (sent < 64u || (sent & (sent - 1u))) return;
+    say_begin(&line);
+    say_text(&line, "iwx: ");
+    say_dec(&line, sent);
+    say_text(&line, " frames sent, ");
+    say_dec(&line, again);
+    say_text(&line, " sent again, the last first at rate ");
+    say_hex(&line, d->rate, 8);
+    say_text(&line, " and on the air ");
+    say_dec(&line, d->air_us);
+    say_text(&line, " us; ");
+    say_dec(&line, refused);
+    say_text(&line, " refused, heard last at ");
+    say_dec(&line, station.ring != NULL ? station.ring->rate : 0u);
+    say_text(&line, " x 100 kb/s");
+    say_send(console, &line);
+}
+
 static void tx_done(const struct iwx_rx_packet_view *v)
 {
     struct iwx_tx_done d;
@@ -873,6 +911,7 @@ static void tx_done(const struct iwx_rx_packet_view *v)
         return;
     }
     radio.tx_tail = d.next;
+    say_sent(&d);
     if (!d.sent) {
         say_begin(&line);
         say_text(&line, "iwx: a frame went unacknowledged, status ");
@@ -932,6 +971,27 @@ static void wire_to_stack(const uint8_t *frame, unsigned length)
     (void)kosmos_net_wake();
 }
 
+/* A protected frame to this station that was not taken: the 1st, 2nd, 4th
+ * and so on are logged, with the chip's status and how many there were. */
+static void say_refused(const struct iwx_mpdu *m)
+{
+    struct say_line line;
+
+    if (m->length < 24u || !(m->frame[1] & IEEE80211_FC_PROTECTED) ||
+        memcmp(m->frame + 4, radio.ctl.mac, 6) != 0) {
+        return;
+    }
+    refused++;
+    if (refused & (refused - 1u)) return;
+    say_begin(&line);
+    say_text(&line, "iwx: a sealed frame was refused, status ");
+    say_hex(&line, m->status, 8);
+    say_text(&line, ", ");
+    say_dec(&line, refused);
+    say_text(&line, " so far");
+    say_send(console, &line);
+}
+
 /*
  * A heard frame, opened, to whoever it is for: management frames and
  * EAPOL to the station, every other data frame to the stack. A data frame
@@ -944,6 +1004,7 @@ static void route(const struct iwx_mpdu *m)
     unsigned n = iwx_rx_open(m, &station.keys, f, sizeof(station.opened)), header;
 
     if (n == 0) {
+        say_refused(m);
         return;
     }
     if ((f[0] & 0x0cu) == 0x08u) {
@@ -1016,6 +1077,13 @@ static void heard(const struct iwx_rx_packet_view *v)
     say_send(console, &line);
 }
 
+/* What the firmware sends with every beacon once associated. */
+static bool every_beacon(const struct iwx_rx_packet_view *v)
+{
+    return (v->group == 0 && v->code == IWX_STATISTICS_NOTIFICATION) ||
+           (v->group == IWX_DATA_PATH_GROUP && v->code == IWX_BEACON_FILTER_IN_NOTIF);
+}
+
 /* One receive buffer's packets: the alive read, frames heard, the rest to
  * the controller, and anything it does not want named. */
 static void rx_packets(const uint8_t *buffer, size_t room)
@@ -1046,7 +1114,7 @@ static void rx_packets(const uint8_t *buffer, size_t room)
                 say_alive();
                 iwx_ctl_start(&radio.ctl, &facts);
             }
-        } else if (!iwx_ctl_packet(&radio.ctl, &v)) {
+        } else if (!iwx_ctl_packet(&radio.ctl, &v) && !every_beacon(&v)) {
             say_packet(&v);
         }
     }
@@ -1257,14 +1325,22 @@ static bool on_stage(enum iwx_ctl_stage stage)
     return true;
 }
 
-/* The radio's words, once it is ready and the station is attached: its
- * address and ids written before READY is published, and the station told. */
+/* The radio's words, once it is ready: its address and ids written before
+ * READY is published, and the station told. A station not attached yet is
+ * told once, since it attaches when it first hears of a radio. */
 static void station_announce(void)
 {
     struct wifi_ring *r = station.ring;
     unsigned i;
 
-    if (r == NULL || station.announced || stopped || radio.ctl.scans == 0) {
+    if (station.announced || stopped || radio.ctl.scans == 0) {
+        return;
+    }
+    if (r == NULL) {
+        if (!station.called && station.pulse >= 0) {
+            station.called = true;
+            (void)kosmos_pulse(station.pulse, WIFI_PULSE_RADIO, 1);
+        }
         return;
     }
     for (i = 0; i < 6u; i++) {
@@ -1709,9 +1785,28 @@ static bool service(void)
         return false;
     }
 
-    if ((r1 & (INT_FH_RX | INT_SW_RX)) != 0) {
-        wr(CSR_FH_INT_STATUS, FH_INT_RX_MASK);
+    if ((r1 & INT_FH_TX) != 0) {
+        wr(CSR_FH_INT_STATUS, FH_INT_TX_MASK);
+    }
+
+    /* The periodic interrupt is a second look 8 ms after a frame, for one
+     * that arrived while the first was read. */
+    if ((r1 & (INT_FH_RX | INT_SW_RX | INT_RX_PERIODIC)) != 0) {
+        bool heard = (r1 & (INT_FH_RX | INT_SW_RX)) != 0;
+
+        if (heard) {
+            wr(CSR_FH_INT_STATUS, FH_INT_RX_MASK);
+        }
+        mmio_write8(radio.regs + CSR_INT_PERIODIC, 0);
+        if (heard) {
+            mmio_write8(radio.regs + CSR_INT_PERIODIC, 0xFFu);
+        }
         rx_drain();
+    }
+
+    /* `iwx_enable_interrupts`, once the firmware runs. */
+    if (radio.alive) {
+        radio.intmask = INT_RUNNING;
     }
 
     wr(CSR_INT_MASK, radio.intmask);
@@ -1723,18 +1818,55 @@ static unsigned long ticks_of_ms(unsigned ms)
     return (ms * radio.tick_hz + 999u) / 1000u + 1u;
 }
 
+/* How work was found: by an interrupt, or by a timed look. Said once,
+ * after 64, with what the chip holds of its interrupt settings. */
+static void say_woken(bool interrupted)
+{
+    static unsigned long by_interrupt, by_look;
+    struct say_line line;
+
+    if (interrupted) by_interrupt++; else by_look++;
+    if (by_interrupt + by_look != 64u) return;
+    say_begin(&line);
+    say_text(&line, "iwx: work found ");
+    say_dec(&line, by_interrupt);
+    say_text(&line, " times by an interrupt and ");
+    say_dec(&line, by_look);
+    say_text(&line, " by looking; claim ");
+    say_dec(&line, (unsigned long)(radio.irq < 0 ? 0 : radio.irq));
+    say_reg(&line, ", mask ", rd(CSR_INT_MASK));
+    if (nic_lock()) {
+        say_reg(&line, ", kind ", prph_read(UREG_CHICK));
+        nic_unlock();
+    }
+    say_reg(&line, ", MSI-X ", rd(0x2804u));
+    say_reg(&line, " ", rd(0x280Cu));
+    say_send(console, &line);
+}
+
 /*
- * Wait for the interrupt, and look at the registers anyway every
- * `LOOK_MS`: an MSI that never arrives is then a line in the log rather
+ * Wait for the interrupt or a message at either door, and look at the
+ * registers anyway every `LOOK_MS`: an MSI that never arrives is then a line in the log rather
  * than a radio that appears to have said nothing.
  */
 static bool wait_turn(void)
 {
-    long got = radio.irq >= 0 ? kosmos_irq_wait_for(radio.irq, ticks_of_ms(LOOK_MS))
-                              : (kosmos_sleep(ticks_of_ms(LOOK_MS)), SYS_NO_INTERRUPT);
-    bool ok = service();
+    long lines[1] = { radio.irq }, ends[2];
+    unsigned count = 0, before;
+    long got;
+    bool ok;
 
-    if (got != SYS_NO_INTERRUPT && radio.irq >= 0) {
+    if (station.door >= 0) ends[count++] = station.door;
+    if (wire.door >= 0) ends[count++] = wire.door;
+    got = kosmos_irq_wait_any(lines, radio.irq >= 0 ? 1u : 0u, ticks_of_ms(LOOK_MS), ends, count);
+    if (got < 0 && got != SYS_NO_INTERRUPT) {
+        kosmos_sleep(ticks_of_ms(LOOK_MS));
+    }
+    before = radio.rx_cur;
+    ok = service();
+    if (radio.rx_cur != before) say_woken(got == 0);
+
+    if (got == 0 && radio.irq >= 0) {
         (void)kosmos_irq_ack(radio.irq);
     }
     return ok;

@@ -1603,24 +1603,45 @@ local function new_namespace()
   -- version of this, because it looks like a problem with those files.
   --
   local BIN_NAME_MAX = 64                 -- has to match binproto.h
-  local BIN_REQUEST  = "<I4I4c" .. BIN_NAME_MAX   -- op, offset, name
+  local BIN_REQUEST  = "<I4I4I4c" .. BIN_NAME_MAX   -- op, offset, bytes, name
   local BIN_NEEDS_MAX = 24                -- has to match binproto.h
   local BIN_HEAD     = "<I4I4I4I4I4I4c16c16" .. string.rep("c16", BIN_NEEDS_MAX) .. "c32c40c32c80c24c24"
 
-  assert(#string.pack(BIN_REQUEST, 0, 0, "") == 8 + BIN_NAME_MAX,
+  assert(#string.pack(BIN_REQUEST, 0, 0, 0, "") == 12 + BIN_NAME_MAX,
          "namespace: the /bin request layout does not match binproto.h")
 
   -- Past the header, the icon, what it opens, its name, its line and what
   -- it copies and pastes, 1-based.
   local BIN_DATA = 24 + 32 + 16 * BIN_NEEDS_MAX + 32 + 40 + 32 + 80 + 24 + 24 + 1
-  local BIN_OPS = { list = 1, read = 2, getattr = 3 }
+  local BIN_OPS = { list = 1, read = 2, getattr = 3, into = 4 }
+  local BIN_PIECE = 1024 * 1024           -- has to match binproto.h
   local BIN_ERRORS = {
     [1] = "no such program",
     [3] = "the /bin server did not understand that",
   }
 
-  local function bin_request(capability, op, rest, extra)
-    local code = BIN_OPS[op]
+  local bin_request
+
+  -- The rest of a read whose first bytes are `value`, to the end or to a
+  -- piece, through a region let go of after. Returns it all, and whether
+  -- more follows.
+  local function bin_rest(capability, rest, value, from, size)
+    local left = math.min(size - from, BIN_PIECE)
+    local region = sys.memory((left + 4095) // 4096)
+
+    if not region then return value, true end
+
+    local r = bin_request(capability, "read", rest, { into = true, offset = from, bytes = left },
+                                region)
+    local got = r and sys.region_read(region, 0, math.min(r.bytes, left)) or ""
+
+    sys.release(region)
+    return value .. got, from + #got < size
+  end
+
+  function bin_request(capability, op, rest, extra, pass)
+    local into = op == "read" and extra and extra.into and pass
+    local code = BIN_OPS[into and "into" or op]
 
     if not code then
       return nil, "no such operation: " .. tostring(op)
@@ -1633,7 +1654,7 @@ local function new_namespace()
 
     local reply, why = sys.call_raw(capability,
         string.pack(BIN_REQUEST, code, (extra and extra.offset) or 0,
-                    rest or ""))
+                    into and extra.bytes or 0, rest or ""), into and pass or nil)
 
     if not reply then return nil, tostring(why) end
     if #reply < BIN_DATA then return nil, "a /bin reply of the wrong size" end
@@ -1738,8 +1759,16 @@ local function new_namespace()
       } }
     end
 
-    return { ok = true, size = size, more = (more ~= 0),
-             value = reply:sub(BIN_DATA, BIN_DATA + length - 1) }
+    if into then return { ok = true, bytes = length, size = size } end
+
+    local value, again = reply:sub(BIN_DATA, BIN_DATA + length - 1), more ~= 0
+
+    if again and length > 0 then
+      value, again = bin_rest(capability, rest, value,
+                              ((extra and extra.offset) or 0) + length, size)
+    end
+
+    return { ok = true, size = size, more = again, value = value }
   end
 
   --------------------------------------------------------------------------
@@ -4060,7 +4089,7 @@ local function new_namespace()
     end
 
     if proto == "bin" then
-      return bin_request(capability, op, rest, extra)
+      return bin_request(capability, op, rest, extra, pass)
     end
 
     if proto == "app" then

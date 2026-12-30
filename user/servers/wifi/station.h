@@ -107,6 +107,7 @@ enum station_action_kind {
     STATION_ACT_LINK_DOWN,       /* and every key installed is gone */
     STATION_ACT_SCAN_DONE,       /* `station.results` holds what answered */
     STATION_ACT_FAILED,          /* `station.reason` says why */
+    STATION_ACT_NEXT,            /* this access point let go: another is tried */
 };
 
 struct station_action {
@@ -125,6 +126,8 @@ struct station_action {
 #define STATION_ACTIONS_MAX   8u
 #define STATION_FRAMES_MAX    2u
 #define STATION_FRAME_MAX   512u
+
+#define STATION_SHUNNED_MAX   4u
 
 /*
  * What one step asks for, in order. A send's frame is `frame[slot]`; a
@@ -171,6 +174,11 @@ struct station {
     bool     secured;
     uint8_t  pmk[EAPOL_PMK];
 
+    /* Access points of this name that failed to answer or refused, in this
+     * attempt: the others are tried before it is given up. */
+    uint8_t  shunned[STATION_SHUNNED_MAX][IEEE80211_ADDR];
+    unsigned shunned_count;
+
     /* Scanning. */
     struct ieee80211_bss results[STATION_RESULTS_MAX];
     unsigned result_count;
@@ -183,7 +191,7 @@ struct station {
     unsigned own_rsn_length;
     uint16_t aid;
     unsigned tries;
-    bool     saw_msg1;
+    unsigned msg1s;            /* message 1s answered in this handshake */
     struct eapol_supplicant supplicant;
 
     uint64_t deadline;         /* 0: no timer the station is waiting on */
@@ -198,5 +206,14 @@ void station_step(struct station *s, const struct station_event *e,
 
 /* What a reason is called, for a log line or a test's message. */
 const char *station_reason_name(enum station_reason r);
+
+/*
+ * How good an access point is to join, for choosing between two. One on
+ * 5 GHz heard clearly comes before any on 2.4, however strong: that band is
+ * less crowded, and its signal is weaker for the same distance.
+ */
+#define STATION_CLEAR   (-70)
+#define STATION_BAND_5  60
+int station_worth(int rssi, unsigned channel);
 
 #endif /* KOSMOS_SERVERS_WIFI_STATION_H */

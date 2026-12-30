@@ -32,7 +32,9 @@
 #define IWX_MCC_UPDATE_CMD             0xc8u
 #define IWX_SOC_CONFIGURATION_CMD      0x01u   /* system group */
 #define IWX_INIT_EXTENDED_CFG_CMD      0x03u   /* system group */
+#define IWX_STATISTICS_NOTIFICATION    0x9du
 #define IWX_DQA_ENABLE_CMD             0x00u   /* data path group */
+#define IWX_BEACON_FILTER_IN_NOTIF     0xf8u   /* data path group */
 #define IWX_NVM_ACCESS_COMPLETE        0x00u   /* NVM group */
 #define IWX_NVM_GET_INFO               0x02u   /* NVM group */
 
