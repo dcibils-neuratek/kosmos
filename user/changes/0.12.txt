@@ -1,3 +1,15 @@
+0.12.522  30 December 2026
+Pictures: SVG drawings open everywhere pictures do
+    Preview and Quick Look keep them sharp at any zoom, Paint opens them, and
+    Write takes them, as it now takes GIF and WebP.
+Displays: any size from 100% to 200%
+    Preferences, Displays, Exact size goes a percent at a time, and icons,
+    lines and text are drawn for the size you choose.
+Icons: drawn at the size they are shown
+    Every icon is a drawing now, so none is stretched or blurred.
+Windows: the three buttons stay put when the scale changes
+    They were left where the old scale had them in windows already open.
+
 0.12.521  30 December 2026
 Graphics: the ThinkPad T14's chip can draw the desktop
     In Preferences, Displays, Blitter copy and Blitter composing now work

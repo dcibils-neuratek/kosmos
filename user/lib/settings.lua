@@ -455,6 +455,12 @@ settings.ITEMS = {
                     { 200, "200%" } } },
 
   item{ category = "displays", group = "Screen",
+        label = "Exact size", note = "Any size from 100% to 200%",
+        words = "scale bigger text zoom percent",
+        kind = "percent_step", file = settings.APPEARANCE, key = "scale",
+        default = 100, least = 100, most = 200 },
+
+  item{ category = "displays", group = "Screen",
         label = "Brightness", words = "dim light", row = "brightness", kind = "brightness" },
 
   --

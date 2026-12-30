@@ -142,7 +142,7 @@ Vendored third-party code keeps its own licence, which travels beside it:
       assets/icons/lucide/, under the LICENSE beside them, which also
       gives the MIT terms of the icons derived from Feather, by Cole
       Bemis; the vendoring is recorded in README.kosmos.md, and the line
-      icons rendered from them into assets/icons/line/ carry the same terms
+      icons written from them into assets/icons/line/ carry the same terms
 
   Realtek's Wi-Fi firmware, from linux-firmware, redistributable
       assets/firmware/rtlwifi/: the RTL8188EUS's and the RTL8192FU's,

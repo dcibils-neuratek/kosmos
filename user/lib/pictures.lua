@@ -3,7 +3,9 @@
 --
 --   local pictures = use("/Kosmos/Libraries/pictures.lua")
 --   local s, why = pictures.from("/Home/Captures/screenshot.png")   -- a file
---   local s, why = pictures.from("64x64/mail.png")              -- an asset
+--   local s, why = pictures.from("test-pattern.png")            -- an asset
+--   local s, why = pictures.from(pictures.icon("mail", 48))     -- an icon at a size
+--   local s, why = pictures.from(pictures.line("search", 15))   -- a line icon's coverage
 --   local keep = pictures.kept(4)      -- files decoded once, four at most
 --   local s = keep:get(name)
 --   local name = pictures.part(path, offset, bytes, mime)  -- a picture inside a file
@@ -29,7 +31,31 @@ local pictures = {}
 
 -- GIF and WebP since daily-driver item (9) (`docs/pictures.md`): a GIF's
 -- first frame, and a WebP of any kind, an animated one's first frame.
+-- An SVG has no pixels of its own: it is drawn with its longer side at
+-- 1024, or at the size it asks for when that is larger, to 4096.
+local SVG_LEAST, SVG_MOST = 1024, 4096
+
+-- The width and height being asked for, or the longer side alone.
+local asked = nil
+
+local function drawing(...)
+  local pic, why = use("/Kosmos/Kits/svg").parse(...)
+
+  if not pic then return nil, why end
+
+  local w, h = pic:size()
+  local longer = math.max(w, h)
+  local scale = (asked and asked.longest or math.max(SVG_LEAST, math.min(SVG_MOST, longer))) / longer
+  local s, bad = pic:surface(asked and asked.w or math.max(1, math.floor(w * scale + 0.5)),
+                             asked and asked.h or math.max(1, math.floor(h * scale + 0.5)))
+
+  pic:free()
+
+  return s, bad
+end
+
 local DECODERS = {
+  svg  = drawing,
   png  = function(...) return gfx.png(...) end,
   jpg  = function(...) return gfx.jpeg(...) end,
   jpeg = function(...) return gfx.jpeg(...) end,
@@ -78,12 +104,99 @@ function pictures.decoder(name)
   return suffix and DECODERS[suffix], suffix
 end
 
+-- Whether a file is a drawing, sharp at any size.
+function pictures.is_drawing(name)
+  return tostring(name):lower():match("%.svg$") ~= nil
+end
+
+-- A drawing's name at one size in pixels, for whatever takes a picture's
+-- name: `drawn:WxH:` and the path.
+function pictures.drawn(path, w, h)
+  return ("drawn:%dx%d:%s"):format(w, h, path)
+end
+
+--
+-- **Icons are drawings** (`docs/roadmap.md`, SV3): each is an SVG file in the
+-- image, drawn at the size asked for. A coloured icon has a simple drawing
+-- for small sizes; a line icon is white, for its coverage, and some have a
+-- finer line for large sizes.
+--
+local ICON_SIMPLE, LINE_LARGE = 20, 64
+
+-- The names of a coloured icon and of a line icon at `size` pixels, for
+-- whatever takes a picture's name.
+function pictures.icon(name, size)
+  return ("icon:%d:%s"):format(math.floor(size + 0.5), (tostring(name):gsub("%.png$", "")))
+end
+
+function pictures.line(name, size)
+  return ("line:%d:%s"):format(size, name)
+end
+
+-- The same icon at another size, or nil for a name that is not an icon's.
+function pictures.icon_at(name, size)
+  local kind, icon = name:match("^(%a+):%d+:(.+)$")
+
+  return (kind == "icon" or kind == "line") and ("%s:%d:%s"):format(kind, size, icon) or nil
+end
+
+-- Parsed icons by file, kept: a few kilobytes each. False for one that is
+-- not there.
+local parsed = {}
+
+local function parse_icon(file)
+  if parsed[file] == nil then
+    local bytes = sys.asset(file)
+
+    parsed[file] = bytes and use("/Kosmos/Kits/svg").parse(bytes) or false
+  end
+
+  return parsed[file] or nil
+end
+
+local function draw_icon(kind, size, name)
+  if size < 1 or size > 1024 then return nil, "not a size to draw an icon at" end
+
+  local pic, colour
+
+  if kind == "line" then
+    pic = size >= LINE_LARGE and parse_icon("line/" .. name .. "-large.svg")
+          or parse_icon("line/" .. name .. ".svg")
+    colour = 0xffffffff
+  else
+    pic = size <= ICON_SIMPLE and parse_icon("icons/" .. name .. "-16.svg")
+          or parse_icon("icons/" .. name .. ".svg")
+  end
+
+  if not pic then return nil, "no icon named " .. name end
+
+  return pic:surface(size, size, colour)
+end
+
 -- A surface, or nil and why.
 function pictures.from(name)
+  local kind, side, icon = tostring(name):match("^(%a+):(%d+):(.+)$")
+
+  if kind == "icon" or kind == "line" then return draw_icon(kind, tonumber(side), icon) end
+
+  local w, h, drawing = tostring(name):match("^drawn:(%d+)x(%d+):(/.+)$")
+
+  if w then
+    w, h = tonumber(w), tonumber(h)
+
+    if w < 1 or h < 1 or w > SVG_MOST or h > SVG_MOST then return nil, "not a size to draw at" end
+
+    asked = { w = w, h = h }
+    local s, why = pictures.from(drawing)
+    asked = nil
+
+    return s, why
+  end
+
   local decode, suffix = pictures.decoder(name)
 
   if not decode then
-    return nil, "this opens PNG, JPEG, GIF and WebP, and that is none of them"
+    return nil, "this opens PNG, JPEG, GIF, WebP and SVG, and that is none of them"
   end
 
   local path, offset, span = part_of(name)
@@ -93,10 +206,10 @@ function pictures.from(name)
 
     if not bytes then return nil, why end
 
-    local ok, made = pcall(decode, bytes)
+    local ok, made, bad = pcall(decode, bytes)
 
     if not ok or not made then
-      return nil, tostring(made or ("that " .. suffix .. " would not decode"))
+      return nil, tostring(made or bad or ("that " .. suffix .. " would not decode"))
     end
 
     return made
@@ -134,7 +247,7 @@ function pictures.from(name)
     return nil, "could only read " .. done .. " of " .. size .. " bytes"
   end
 
-  local ok, made = pcall(decode, region.at, size)
+  local ok, made, bad = pcall(decode, region.at, size)
 
   -- The compressed copy is scratch: the surface holds the pixels now.
   regions.free(region)
@@ -142,10 +255,36 @@ function pictures.from(name)
   if not ok or not made then
     -- `made` is the decoder's own sentence when the call raised, which is
     -- the one that says *what* was wrong with the file.
-    return nil, tostring(made or ("that " .. suffix .. " would not decode"))
+    return nil, tostring(made or bad or ("that " .. suffix .. " would not decode"))
   end
 
   return made
+end
+
+-- A picture for a program that keeps its pixels: a drawing with its longer
+-- side at `longest`, and any other picture at its own size.
+function pictures.sized(path, longest)
+  asked = { longest = longest }
+  local s, why = pictures.from(path)
+  asked = nil
+
+  return s, why
+end
+
+-- Any picture here as a PNG's bytes, for a program that keeps only PNG and
+-- JPEG. A drawing's longer side is 2048.
+function pictures.as_png(path)
+  local s, why = pictures.sized(path, 2048)
+
+  if not s then return nil, why end
+
+  local ok, png = pcall(gfx.encode_png, s, { alpha = true })
+
+  s:free()
+
+  if not ok then return nil, tostring(png) end
+
+  return png
 end
 
 --
@@ -295,22 +434,39 @@ end
 -- Whether a frame can be cut out of a file: any picture there is a decoder
 -- for, in an image with the Picture Kit.
 function pictures.can_crop(path)
-  return pictures.decoder(path) ~= nil and (pcall(use, "/Kosmos/Kits/picture"))
+  local decode, suffix = pictures.decoder(path)
+
+  return decode ~= nil and suffix ~= "svg" and (pcall(use, "/Kosmos/Kits/picture"))
 end
 
 --
 -- **Kept**: each name decoded once, and a wrong one remembered as wrong so
--- it is not read again on every paint. An asset is kept for good; a file is
+-- it is not read again on every paint. An asset is kept for good, and the
+-- last 256 icons, since a growing dock asks for many sizes; a file is
 -- one of the last `bound` (four, as the window manager has always kept), and
 -- the oldest is freed when another comes - a photograph is ten megabytes
 -- decoded, and a viewer stepping through a folder would otherwise keep them
 -- all.
 --
+local ICONS_KEPT = 256
+
 function pictures.kept(bound)
-  local cache, files = {}, {}
+  local cache, files, icons = {}, {}, {}
   local keep = {}
 
   bound = bound or 4
+
+  -- Puts `name` last in `list` and frees the oldest past `most`.
+  local function remember(list, name, most)
+    list[#list + 1] = name
+    if #list <= most then return end
+
+    local old = table.remove(list, 1)
+    local gone = cache[old]
+
+    cache[old] = nil
+    if gone then gone:free() end
+  end
 
   function keep:get(name)
     local got = cache[name]
@@ -321,16 +477,10 @@ function pictures.kept(bound)
 
     cache[name] = made or false
 
-    if made and (name:sub(1, 1) == "/" or name:sub(1, 5) == "part:") then
-      files[#files + 1] = name
-
-      while #files > bound do
-        local old = table.remove(files, 1)
-        local gone = cache[old]
-
-        cache[old] = nil
-        if gone and gone ~= made then gone:free() end
-      end
+    if made and (name:sub(1, 1) == "/" or name:sub(1, 5) == "part:" or name:sub(1, 6) == "drawn:") then
+      remember(files, name, bound)
+    elseif made and (name:sub(1, 5) == "icon:" or name:sub(1, 5) == "line:") then
+      remember(icons, name, ICONS_KEPT)
     end
 
     return made

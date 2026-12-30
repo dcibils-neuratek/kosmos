@@ -1,5 +1,5 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""The line icons, rendered from Lucide's vectors.
+"""The line icons, written from Lucide's vectors.
 
     python3 tools/lineicons.py            # writes assets/icons/line/
 
@@ -9,39 +9,20 @@ is one of these. Diego, 26 September 2026, choosing Lucide from three sets
 laid side by side in the IDE's bar (`docs/icon-sets.html`, `roadmap.md` 6o):
 "Lucide it is". Until then they were 26 drawn by hand from the mockups.
 
-**The vectors are the source, and the pictures are what the build carries.**
-Lucide's SVGs are vendored unmodified in `assets/icons/lucide/`, with their
-licence; each one Kosmos uses is named below and rendered by a real browser
-at every size the desktop's scale can ask for - 15 at 100 per cent, 19 at
-125, 23 at 150, 30 at 200 - rather than rendered once and resampled, because
-a resampled one-pixel line is a grey smear. The kit paints a look's colour
-through each one's coverage (`gfx.c`'s `tint`), so one picture per size
-serves every look, light or dark.
+**Each is one small SVG file**, Lucide's drawing with Kosmos's name and line
+width, and the desktop draws it at the size it needs (`user/lib/pictures.lua`).
+Lucide's own SVGs are vendored unmodified in `assets/icons/lucide/`, with
+their licence. The colour is `currentColor`: the kit paints a look's colour
+through the icon's coverage (`gfx.c`'s `tint`).
 
-**An icon more is a line below and a run of this**, which is by hand, not
-by the build, because it needs a browser and the build must not. What it
-writes is committed, as a font's BDF is: an input the build converts, and
-whose origin is written down here.
-
-Each PNG is white with the icon's coverage as its alpha - the colour is
-never in the file, which is the point.
+An icon more is a line below and a run of this. What it writes is committed.
 """
 
 import os
-import struct
-import subprocess
 import sys
-import zlib
-
-import scratch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "icons", "line")
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-
-# The sizes the desktop's scale turns 15 points into: `scale.px(15, pct)`
-# at 100, 125, 150 and 200 per cent.
-SIZES = (15, 19, 23, 30)
 
 LUCIDE = os.path.join(ROOT, "assets", "icons", "lucide")
 
@@ -339,18 +320,11 @@ ICONS = {
     "movedown":       ("arrow-down", None),
 }
 
-#
-# **And the sky large**, for Weather's Now card: its one picture is 64 in
-# the drawing, and a line drawn at 15 and blown up is a smear - so these
-# are drawn again at 64 and at what 64 points comes to at 125, 150 and 200
-# per cent, each from its vectors with a finer line (Lucide's 2 would be a
-# heavy stroke at 64; the drawing's is 1.6). `gc:line_icon` asks for a
-# size by name, and the paint path finds the scaled one as it does for 15.
-#
+# The sky for Weather's Now card, drawn at 64 and more with a finer line:
+# Lucide's 2 would be a heavy stroke there, and the drawing's is 1.6.
 BIG = ("sun", "moon", "cloud", "cloud-sun", "cloud-moon", "cloudy", "cloud-drizzle",
        "cloud-rain", "cloud-snow", "cloud-lightning", "cloud-fog", "cloud-hail",
        "cloud-sun-rain", "cloud-moon-rain")
-BIG_SIZES = (64, 80, 96, 128)
 BIG_WIDTH = "1.6"
 
 # The ones drawn filled as well as stroked - Lucide's shapes are outlines,
@@ -370,155 +344,35 @@ def body(lucide):
     return text[text.index(">", text.index("<svg")) + 1:text.rindex("</svg>")]
 
 
-STEP = 40          # one cell per icon on the sheet, wider than the largest
+def drawing(name, line=None):
+    """The icon `name` as an SVG file: Lucide's own attributes - a 24 box,
+    lines of 2 with round ends and joins - in the colour it is drawn with."""
+    lucide, width = ICONS[name]
+
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" '
+            'fill="%s" stroke="currentColor" stroke-width="%s" stroke-linecap="round" '
+            'stroke-linejoin="round">%s</svg>\n'
+            % ("currentColor" if name in FILLED else "none", line or width or "2",
+               " ".join(body(lucide).split())))
 
 
-def step(size):
-    """A cell on the sheet: 40, or wider for the large ones."""
-    return max(STEP, size + 8)
-
-
-def sheet(size, names=None, line=None):
-    """One page with every icon at `size`, in a row, black on nothing."""
-    cells = []
-    chosen = sorted(names or ICONS)
-
-    # Lucide's own attributes - a 24 box, lines of 2 with round ends and
-    # joins - in black, since only the coverage is kept.
-    for i, name in enumerate(chosen):
-        lucide, width = ICONS[name]
-        width = line or width
-        cells.append(
-            '<svg style="position:absolute;left:%dpx;top:0" width="%d" '
-            'height="%d" viewBox="0 0 24 24" fill="%s" stroke="#000" '
-            'stroke-width="%s" stroke-linecap="round" '
-            'stroke-linejoin="round">%s</svg>'
-            % (i * step(size), size, size, "#000" if name in FILLED else "none",
-               width or "2", body(lucide)))
-
-    return ('<!doctype html><html><head><style>html,body{margin:0;'
-            'background:transparent}</style></head><body>%s</body></html>'
-            % "".join(cells))
-
-
-def rgba_rows(path):
-    """A PNG's rows as RGBA bytearrays, undoing the filters."""
-    data = open(path, "rb").read()
-    pos, idat = 8, b""
-    width = height = 0
-
-    while pos < len(data):
-        n = struct.unpack(">I", data[pos:pos + 4])[0]
-        tag, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
-
-        if tag == b"IHDR":
-            width, height, depth, kind = struct.unpack(">IIBB", body[:10])
-
-            if depth != 8 or kind != 6:
-                sys.exit("lineicons: the browser gave a PNG that is not "
-                         "8-bit RGBA (%d, %d)" % (depth, kind))
-        elif tag == b"IDAT":
-            idat += body
-
-        pos += 12 + n
-
-    raw = zlib.decompress(idat)
-    stride = width * 4
-    prev = bytearray(stride)
-    rows = []
-
-    for y in range(height):
-        kind = raw[y * (stride + 1)]
-        line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-
-        for i in range(stride):
-            a = line[i - 4] if i >= 4 else 0
-            b = prev[i]
-            c = prev[i - 4] if i >= 4 else 0
-
-            if kind == 1:
-                line[i] = (line[i] + a) & 255
-            elif kind == 2:
-                line[i] = (line[i] + b) & 255
-            elif kind == 3:
-                line[i] = (line[i] + (a + b) // 2) & 255
-            elif kind == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc
-                                      else b if pb <= pc else c)) & 255
-
-        prev = line
-        rows.append(line)
-
-    return width, height, rows
-
-
-def write_mask(path, size, rows, x0):
-    """White, with the icon's coverage as alpha."""
-    raw = bytearray()
-
-    for y in range(size):
-        raw.append(0)
-
-        for x in range(size):
-            raw += bytes((255, 255, 255, rows[y][(x0 + x) * 4 + 3]))
-
-    def chunk(tag, body):
-        return (struct.pack(">I", len(body)) + tag + body
-                + struct.pack(">I", zlib.crc32(tag + body)))
-
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n"
-                + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size,
-                                             8, 6, 0, 0, 0))
-                + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-                + chunk(b"IEND", b""))
+def files():
+    """Every file this writes, by name: `NAME.svg`, and `NAME-large.svg` for
+    the icons drawn with a finer line from 64 pixels up."""
+    out = {name + ".svg": drawing(name) for name in ICONS}
+    out.update({name + "-large.svg": drawing(name, BIG_WIDTH) for name in BIG})
+    return out
 
 
 def main():
-    if not os.path.exists(CHROME):
-        sys.exit("lineicons: needs Google Chrome at %s, to render the "
-                 "vectors the way the mockups are rendered" % CHROME)
-
     os.makedirs(OUT, exist_ok=True)
-    names = sorted(ICONS)
-    written = 0
 
-    # Through `scratch`, as every tool here makes its temporary files: it is
-    # the one place that removes them when the tool is done.
-    tmp = scratch.directory("lineicons")
+    for name, text in files().items():
+        with open(os.path.join(OUT, name), "w") as f:
+            f.write(text)
 
-    runs = [(size, names, None) for size in SIZES]
-    runs += [(size, sorted(BIG), BIG_WIDTH) for size in BIG_SIZES]
-
-    for size, names, line in runs:
-        page = os.path.join(tmp, "sheet%d.html" % size)
-        shot = os.path.join(tmp, "sheet%d.png" % size)
-
-        with open(page, "w") as f:
-            f.write(sheet(size, names, line))
-
-        subprocess.run([CHROME, "--headless=new", "--disable-gpu",
-                        "--hide-scrollbars",
-                        "--force-device-scale-factor=1",
-                        "--default-background-color=00000000",
-                        "--window-size=%d,%d" % (len(names) * step(size), size),
-                        "--screenshot=" + shot, "file://" + page],
-                       stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=True)
-
-        _, _, rows = rgba_rows(shot)
-
-        for i, name in enumerate(names):
-            write_mask(os.path.join(OUT, "%s-%d.png" % (name, size)),
-                       size, rows, i * step(size))
-            written += 1
-
-    print("lineicons: %d icons at %s pixels into %s"
-          % (len(ICONS), ", ".join(map(str, SIZES + BIG_SIZES)),
-             os.path.relpath(OUT, ROOT)))
-    return 0 if written else 1
+    print("lineicons: %d icons into %s" % (len(ICONS), os.path.relpath(OUT, ROOT)))
+    return 0
 
 
 if __name__ == "__main__":

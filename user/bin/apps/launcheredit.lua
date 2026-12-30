@@ -83,9 +83,7 @@ end
 -- Every picture the image carries, which is what there is to choose from.
 --
 -- `sys.asset()` with no argument lists the table the build compiled in, and
--- the icons are the `.png` in it. The test pattern is the one that is not an
--- icon - it is there so the PNG decoder has something to decode before there
--- is a filesystem - so it is the one name taken out.
+-- the icons are the drawings under `icons/`.
 --
 -- Read once. The table is fixed at build time and cannot change while this
 -- window is open.
@@ -94,11 +92,10 @@ local ICONS = {}
 
 do
   for _, asset in ipairs(sys.asset() or {}) do
-    -- A name with no folder: the 16s and 64s are the same icons again
-    -- (`16x16/`, `64x64/`), and a list of each three times is not a choice.
-    local base = tostring(asset):match("^([^/]+)%.png$")
+    -- Each icon has a second drawing for small sizes, `NAME-16`.
+    local base = tostring(asset):match("^icons/([^/]+)%.svg$")
 
-    if base and base ~= "test-pattern" then ICONS[#ICONS + 1] = base end
+    if base and not base:find("%-16$") then ICONS[#ICONS + 1] = base end
   end
 
   table.sort(ICONS)

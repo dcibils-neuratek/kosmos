@@ -5,7 +5,7 @@
 -- kosmos: name Preview
 -- kosmos: section Work
 -- kosmos: about Any file, shown
--- kosmos: opens png jpg jpeg gif webp pdf mp3 wav mp4 m4v mov md txt docx zip
+-- kosmos: opens png jpg jpeg gif webp svg pdf mp3 wav mp4 m4v mov md txt docx zip
 -- kosmos: image media optional
 -- Preview: any file, shown in a window (`docs/preview.md`).
 --

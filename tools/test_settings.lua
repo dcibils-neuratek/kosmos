@@ -161,17 +161,23 @@ check(wrote and wrote.scale == nil,
 --
 do
   local source = io.open("user/bin/programs/wm.lua"):read("a")
-  local steps = {}
+  local least = tonumber(source:match("LEAST = (%d+)"))
+  local most = tonumber(source:match("MOST = (%d+)"))
 
-  for n in (source:match("STEPS = (%b{})") or ""):gmatch("%d+") do
-    steps[tonumber(n)] = true
-  end
+  check(least and most, "the window manager names no smallest and largest scale")
 
   for _, it in ipairs(settings.ITEMS) do
     if it.key == "scale" then
-      for _, c in ipairs(it.choices) do
-        check(steps[c[1]], ("%s offers %d%%, which the window manager "
-                            .. "refuses"):format(it.category, c[1]))
+      local offered = {}
+
+      for _, c in ipairs(it.choices or {}) do offered[#offered + 1] = c[1] end
+      if it.least then offered[#offered + 1], offered[#offered + 2] = it.least, it.most end
+
+      check(#offered > 0, "a row for the scale offers none")
+
+      for _, n in ipairs(offered) do
+        check(n >= least and n <= most and n == math.floor(n),
+              ("%s offers %d%%, which the window manager refuses"):format(it.category, n))
       end
     end
   end
@@ -234,7 +240,7 @@ check(wrote ~= nil and wrote.fonts == nil,
 local scales = {}
 
 for _, it in ipairs(settings.ITEMS) do
-  if it.file == settings.APPEARANCE and it.key == "scale" then
+  if it.file == settings.APPEARANCE and it.key == "scale" and it.label == "Scale" then
     scales[#scales + 1] = it
   end
 end

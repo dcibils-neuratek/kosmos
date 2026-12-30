@@ -66,6 +66,13 @@ end
 
 return height
 """
+DRAWING = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">'
+           b'<path d="M0 0L32 32H0z" fill="#%02x%02x%02x"/></svg>' % Q.RED)
+SIZED = b"""local pictures = use("/Kosmos/Libraries/pictures.lua")
+local w, h = pictures.from(pictures.drawn("/Home/Drawing.svg", 90, 60)):size()
+print("sized", w .. " " .. h .. " " .. table.concat({ pictures.from(pictures.drawn("/Home/Drawing.svg", 40, 40)):size() }, " "))
+"""
+COPIED = b"""use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ files = "/Home/Drawing.svg" }"""
 FILES = ["a-red.png", "b-notes.txt", "c-pages.pdf", "d-tone.wav", "e-film.mp4", "f-handbook.md", "g-tides.lua",
          "h-letter.docx", "i-shore.zip"]
 
@@ -109,7 +116,7 @@ def main():
     R.extra_args(image, ["-audiodev", "wav,id=snd0,path=%s" % heard,
                          "-device", "ich9-intel-hda", "-device", "hda-output,audiodev=snd0"])
     telnet = scratch.port()
-    guest = S.boot(image, telnet, scratch.port())
+    guest = S.boot(image, telnet, scratch.port(), extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
     fails, passed = [], 0
 
     def check(ok, what):
@@ -207,6 +214,38 @@ def main():
         key("ctrl-0")
         n = until(Q.reds, lambda v: v <= size * 1.1)
         check(n <= size * 1.1, "Ctrl 0 did not fit it again: %d" % n)
+
+        # A drawing of the same red, half of it clear.
+        session.put(DRAWING, "/Home/Drawing.svg")
+        mark = launch("preview", "/Home/Drawing.svg")
+        m = line(r"preview: showing Drawing.svg - picture, ([^;]*);", mark, 30)
+        check(m, "the drawing did not open")
+        n = until(Q.reds, lambda v: v > 20000)
+        shot("drawing")
+        check(n > 20000, "the drawing was not drawn: %d red pixels" % n)
+        dark = until(lambda px, w, h: Q.count(px, w, h, (0, 0, 0), 2), lambda v: v < 20000)
+        check(dark < 20000, "its clear half is black: %d pixels" % dark)
+        key("ctrl-shift-equal")
+        bigger = until(Q.reds, lambda v: v > n * 1.1)
+        check(bigger > n * 1.1, "Ctrl + did not enlarge the drawing: %d then %d" % (n, bigger))
+        shot("drawing-larger")
+        session.put(SIZED, "/Temporary/sized.lua")
+        said = session.run("/Temporary/sized.lua")
+        check("sized 90 60 40 40" in " ".join(said.decode(errors="replace").split()), "a drawing was not drawn at the size asked for: %r" % said[-200:])
+        key("ctrl-w")
+
+        # The same drawing pasted into Write, which keeps it as a PNG.
+        mark = launch("writer", "")
+        check(line(r"wm: Untitled - Kosmos Write drawn|writer: Untitled, ", mark, 30), "Write did not open")
+        time.sleep(1.5)
+        session.put(COPIED, "/Temporary/copied.lua")
+        session.run("/Temporary/copied.lua")
+        key("ctrl-v")
+        check(line(r"writer: picture pictures/1.png, 2048x2048 px", mark, 20),
+              "the drawing pasted into Write did not go in: %s" % guest.seen[mark:][-400:])
+        time.sleep(1)
+        shot("drawing-in-write")
+        session.run("kill writer")
 
         # Return on the first file shown, before any arrow; Photo closed again.
         mark = key("ret")
@@ -397,7 +436,7 @@ def main():
 
     print("PASS: %d checks on Preview's window (a picture, a PDF, a song, a film, Markdown, code, a Word "
           "document and an archive shown, "
-          "zoomed, stepped through, and opened from Tracker's panel at its page)" % passed)
+          "zoomed, stepped through, a drawing among them and in Write, and opened from Tracker's panel at its page)" % passed)
     return 0
 
 

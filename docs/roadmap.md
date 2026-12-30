@@ -868,19 +868,19 @@ details that open in place.
   Graphics Kit, with commands in `paint.lua` any program can use, and the kit's rounded boxes, circles and shadows
   are looked at one by one for a second rasteriser doing the same work. A faster path that draws the same pixels may
   stay, held to the shape drawer by a test.
-- **SV2, its users**: Preview and Quick Look, drawn again at each zoom; Tracker's thumbnails; a picture placed in
-  Write and opened in Paint, at the size it is placed.
+- **SV2, its users - BUILT in 0.12.522** (`testing.md` 18.1430): Preview and Quick Look, drawn again at each zoom;
+  opened in Paint; a picture placed in Write, kept there as a PNG 2048 pixels long, which its PDF, Word and web page
+  carry. Tracker shows no thumbnails yet.
 
-- **SV3, live icons** (Diego, the same day: "yes, live icons in release 1 too"): an application's icon and a toolbar's
-  drawn from its SVG at the exact pixels asked for, once, and kept by name, size and colour; drawn away from the
-  window that asks, which shows the nearest size it has until then. The simple drawing up to 20 pixels, the detailed
-  one above. The pictures at 16, 32 and 64 leave the image. An application of a person's own may still bring a PNG.
-  Measured on the M700 first: a folder of a hundred icons opened with none kept.
-- **SV4, any scale** ("scaling the desktop to things like 113% would look sharp still"): the window manager takes
-  whole percents from 100 to 200 rather than eight steps, and Preferences offers the steps and a field. Text, windows
-  and spacing are already drawn at the scale's own pixels, so what is left is lines and edges: a one-pixel line stays
-  whole, and rows of equal things are laid out so that rounding never leaves a gap. Every application looked at, at
-  113% and 137%.
+- **SV3, live icons** (Diego, the same day: "yes, live icons in release 1 too") - **BUILT in 0.12.522**
+  (`testing.md` 18.1430): a program's icon and a toolbar's drawn from their SVG at the exact pixels asked for, once,
+  by `pictures.lua` (`icon:SIZE:NAME`, `line:SIZE:NAME`), the last 256 kept in each process. The simple drawing up to
+  20 pixels, the detailed one above. No icon in the image is a bitmap. On the M700 all 79 icons take 10 ms at 64
+  pixels, so none is drawn away from the window that asks. An application of a person's own may still bring a PNG.
+- **SV4, any scale** ("scaling the desktop to things like 113% would look sharp still") - **BUILT in 0.12.522**: any
+  whole percent from 100 to 200, by Exact size in Preferences' Displays. A line has one thickness wherever it lands,
+  and shapes that were made of rows of lines - chevrons, arrows, the bar's shading - are drawn as shapes. Tracker,
+  Preferences, Write, Mail, System Monitor, the IDE and Network looked at, at 113% and 137%.
 
 - **SV5, no bitmap left in the desktop's own drawing** (Diego, the same day: "every part of the desktop ui should be
   vector and not bitmap"). Already drawn at the screen's own pixels: windows, corners, buttons, shadows and the text.

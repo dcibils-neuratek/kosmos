@@ -601,6 +601,9 @@ local APPLY = {
 -- file that lies about the machine. When the manager says no, the setting
 -- is not stored and the reason reaches the log.
 --
+-- A percentage stepped to and not applied yet: `{ item, value, at }`.
+local scale_step = nil
+
 local function live(it, value)
   local apply = APPLY[it.live or it.key]
 
@@ -1905,6 +1908,20 @@ local function control_for(it, x, y, changed)
                        end }
   end
 
+  -- A whole percentage, a step at a time. The desktop follows on the
+  -- window's next tick after the last step, since each change draws every
+  -- window again.
+  if it.kind == "percent_step" then
+    local choices = {}
+
+    for pct = it.least, it.most do choices[#choices + 1] = { pct, pct .. "%" } end
+
+    return ui.stepper{ x = x, y = y, choices = choices, value = settings.get(it),
+                       on_change = function(_, pct)
+                         scale_step = { item = it, value = pct, at = sys.ticks() }
+                       end }
+  end
+
   --
   -- **A city, from the tz database's list**: a field to search it and the
   -- matching cities under it. Choosing one keeps its zone.
@@ -3166,6 +3183,17 @@ end
 local lock_read_at = 0
 
 function ticker:tick()
+  local stepped = scale_step
+
+  if stepped and sys.ticks() - stepped.at > HZ * 2 // 5 then
+    scale_step = nil
+    if live(stepped.item, stepped.value) then
+      settings.set(stepped.item, stepped.value)
+      print(("preferences: scale %d applied"):format(stepped.value))
+    end
+    rebuild()
+  end
+
   if lit_until and sys.ticks() > lit_until then
     lit_until = nil
     page.dirty = true

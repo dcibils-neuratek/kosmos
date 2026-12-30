@@ -55519,3 +55519,25 @@ Kit's change: `host`, `arm-sandbox`, and the 16 suites that read Word files, fee
 short and damaged. In Kosmos, "svg: drawn at two sizes" among the guest's tests. On the T14 Tracker's icon is read in
 62 us and drawn in 52 us at 16 pixels, 149 at 64 and 1,096 at 256, a new surface each time. Text, filters, masks and
 patterns are left out, and named by `skipped()`; of the tree's 2,023 files, only `kosmos-nebula.svg` looks wrong for it.
+
+## 18.1430 Drawings opened everywhere, live icons, and any scale (0.12.522, 30 December 2026)
+
+**SVG files** open in Preview and Quick Look, drawn again at each zoom, in Paint, and in Write as a PNG 2,048 pixels
+long. `run_preview` has seven checks more, one of them a drawing pasted into Write, and `run_paint` opens one.
+
+**Icons are drawn from their SVG** at the size shown. All 79 of Kosmos's icons, each with a new surface, in us an icon:
+
+| pixels | 16 | 32 | 48 | 64 | 128 |
+| ------ | -- | -- | -- | -- | --- |
+| T14 | 21 | 57 | 79 | 101 | 272 |
+| M700 | 27 | 84 | 99 | 129 | 411 |
+
+Reading an icon's file the first time adds 27 to 74 us. A line icon at 17 pixels takes 15 us on the T14 and 26 on the
+M700. `test_lineicons` holds the 209 line icon files to what `lineicons.py` writes, and `test_declared_icons` each
+program's icon to its two drawings.
+
+**Any scale from 100 to 200 per cent.** `test_paintscale` runs the drawing commands at all 101 scales, 314,312 checks:
+a line has one thickness, neighbours meet, and a cut icon stays inside itself. `run_drawself` compares a window
+rescaled with one opened at 137 per cent, every pixel the same, and holds the three lights to where the header leaves
+them. Without the window manager's change that last check fails: the lights of windows already open stayed at the old
+scale's pixels, at 125 per cent as at any other.

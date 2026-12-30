@@ -26,7 +26,7 @@ return function(env)
   local S = nil                 -- what is being chosen, while it shows
   local last = nil              -- the region taken last, offered again
   local covered                -- below: whether a window above overlaps one
-  local camera = env.picture_from and env.picture_from("line/camera-15.png") or nil
+  local camera = env.picture_from and env.picture_from("line:15:camera") or nil
 
   -- The crosshair, as `screenshot.html` draws it: white arms with a dark
   -- line down each, a gap in the middle, its hot spot at 11,11. 64 by 64,

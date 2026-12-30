@@ -293,12 +293,9 @@ def restart(address, seconds):
 
     session = Session(address, timeout=60.0)
     asked = time.monotonic()
+    # The connection stays open until the machine is back: closed at once, it
+    # could end the session before its shell had read the command.
     session.sock.sendall(b"restart\r\n")
-
-    try:
-        session.sock.close()
-    except OSError:
-        pass
 
     try:
         while time.monotonic() - asked < seconds:

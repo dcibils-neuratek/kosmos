@@ -85,7 +85,7 @@ local ROW_H, THUMB_W, THUMB_H = 44, 40, 28
 
 -- What the Picture Kit reads, by a file's extension (`picture.kinds`).
 local PICTURES = { png = true, jpg = true, jpeg = true, webp = true, avif = true,
-                   tif = true, tiff = true, gif = true, bmp = true }
+                   tif = true, tiff = true, gif = true, bmp = true, svg = true }
 
 local function is_picture(n) return PICTURES[(n:lower():match("%.(%w+)$")) or ""] == true end
 
@@ -282,9 +282,26 @@ local function lay(pic, called, source, above)
   return l
 end
 
+-- An SVG file drawn with its longer side at 2048, as the Picture Kit gives a
+-- picture: the pixels, and their width, height and depth.
+local function drawing(p)
+  local s, why = use("/Kosmos/Libraries/pictures.lua").sized(p, 2048)
+
+  if not s then return nil, why end
+
+  local w, h = s:size()
+
+  return s, { width = w, height = h, depth = 8 }
+end
+
+local function is_drawing(p) return p:lower():match("%.svg$") ~= nil end
+
 -- A picture file as a layer of `doc`.
 local function place_picture(p, above)
-  local pic, facts = picture.read(p, { depth = doc.depth })
+  local pic, facts
+
+  if is_drawing(p) then pic, facts = drawing(p)
+  else pic, facts = picture.read(p, { depth = doc.depth }) end
 
   if not pic then return nil, facts end
 
@@ -295,7 +312,17 @@ local function place_picture(p, above)
 end
 
 local function open_picture(p)
-  local facts, why = picture.probe(p)
+  local facts, why
+
+  if is_drawing(p) then
+    local s
+
+    s, facts = drawing(p)
+    if not s then return nil, facts end
+    s:free()
+  else
+    facts, why = picture.probe(p)
+  end
 
   if not facts then return nil, why end
 

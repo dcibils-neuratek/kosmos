@@ -1,11 +1,12 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""Every icon a program names in its header has a picture at 16, 32 and 64.
+"""Every icon a program names in its header has its two drawings.
 
     python3 tools/test_declared_icons.py           # the checks
     python3 tools/test_declared_icons.py --absent  # the control: must fail
 
 A program says `-- kosmos: icon <name>` and the kit draws
-`assets/icons/<name>.png`. A name with no picture is drawn as nothing,
+`assets/icons/drawn/<name>.svg`, and `<name>-16.svg` when small. A name
+with no drawing is drawn as nothing,
 which no suite notices. The control declares a name nobody drew.
 """
 
@@ -41,18 +42,18 @@ def main():
         names["no-such-picture"] = "the control"
     bad = 0
     for icon, path in sorted(names.items()):
-        for folder in ("16x16", "", "64x64"):
-            png = os.path.join(ICONS, folder, icon + ".png")
-            if not os.path.isfile(png):
+        for ending in (".svg", "-16.svg"):
+            drawing = os.path.join(ICONS, "drawn", icon + ending)
+            if not os.path.isfile(drawing):
                 print("FAIL: %s names icon %r and %s is not there"
-                      % (path, icon, os.path.relpath(png, ROOT)))
+                      % (path, icon, os.path.relpath(drawing, ROOT)))
                 bad += 1
     if len(names) < 40:
         print("FAIL: only %d declared icons found; the search is wrong" % len(names))
         bad += 1
     if bad:
         sys.exit(1)
-    print("declared icons: %d names, each at 16, 32 and 64" % len(names))
+    print("declared icons: %d names, each with its two drawings" % len(names))
 
 
 if __name__ == "__main__":

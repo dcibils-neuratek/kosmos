@@ -6,7 +6,7 @@ Diego, 9 October 2026, on the Kosmos Board: "Every window draws itself" -
 the UI kit draws a window's frame into the window's own pictures, in the
 application's process, and commits them; the window manager carries out
 no drawing for anybody. Until D2e this suite held a window drawing itself
-to the same window sending its drawing, pixel for pixel, at 100 and at 150
+to the same window sending its drawing, pixel for pixel, at 100 and at 137
 per cent (`testing.md` 18.501, 18.502); the commands are gone now, so it
 holds the two ways a window comes to a scale to each other instead.
 
@@ -16,7 +16,7 @@ One desktop:
     processor time of the program and of the window manager;
   - its menu draws itself, and shows its second row marked;
   - Calculator opens, drawing itself;
-  - the desktop goes to 150 per cent with the window open, and a second
+  - the desktop goes to 137 per cent with the window open, and a second
     window opens there: the one rescaled - a region made again at the new
     scale's pixels - and the one opened at it are the same, pixel for pixel,
     below their headers.
@@ -125,6 +125,18 @@ def compare(rgb, width, places, k):
     return (differ, total), box
 
 
+def close_light(rgb, width, place, k):
+    """Whether a window's close light is where its header leaves it, 22 in
+    from its right edge and half way down: a pixel unlike the header's own."""
+    x, y, w, _ = place
+    row = (y + int(22 * k)) * width
+
+    def at(v):
+        return rgb[(row + v) * 3:(row + v) * 3 + 3]
+
+    return at(x + w - int(22 * k)) != at(x + w - int(6 * k))
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     telnet, web = scratch.port(), scratch.port()
@@ -203,10 +215,10 @@ def main():
         session.run("/Temporary/calc.lua")
         said["calc"] = found(r"wm: window Calculator at ", mark, 30)
 
-        # **At 150 per cent**: the first window told its new size makes a
+        # **At 137 per cent**: the first window told its new size makes a
         # region at the new scale's pixels; a second opens at it.
         mark = len(guest.seen)
-        said["scaled"] = session.run("/Temporary/scale.lua 150").decode(errors="replace")
+        said["scaled"] = session.run("/Temporary/scale.lua 137").decode(errors="replace")
         found(r"wm: rescaled D2 to ", mark)
         session.run("/Temporary/launch.lua second")
         said["second"] = found(r"D2 second: draws itself (\w+)", mark)
@@ -216,15 +228,18 @@ def main():
         shot = guest.screendump()
         w_, _, rgb = R.parse_ppm(shot)
         os.makedirs(os.path.join(os.path.dirname(HERE), "build", "drawself"), exist_ok=True)
-        with open(os.path.join(os.path.dirname(HERE), "build", "drawself", "screen150.ppm"), "wb") as f:
+        with open(os.path.join(os.path.dirname(HERE), "build", "drawself", "screen137.ppm"), "wb") as f:
             f.write(shot)
 
         if size and first and second:
-            w, h = (int(v) * 3 // 2 for v in size[0])
-            places = [(int(first[-1][0]) * 3 // 2, int(first[-1][1]) * 3 // 2, w, h),
-                      (int(second[-1][0]) * 3 // 2, int(second[-1][1]) * 3 // 2, w, h)]
+            def px(v):
+                return (int(v) * 137 + 50) // 100
+
+            w, h = (px(v) for v in size[0])
+            places = [(px(x), px(y), w, h) for x, y in (first[-1], second[-1])]
             said["places"] = places
-            said["differ"], said["where"] = compare(rgb, w_, places, 1.5)
+            said["differ"], said["where"] = compare(rgb, w_, places, 1.37)
+            said["lights"] = [close_light(rgb, w_, p, 1.37) for p in places]
 
         session.run("/Temporary/scale.lua 100")
     except Exception as e:                  # noqa: BLE001 - said below
@@ -249,20 +264,24 @@ def main():
     if not said.get("calc"):
         fails.append("Calculator did not open")
     if said.get("second") != ["true"]:
-        fails.append("a window opened at 150 per cent did not draw itself: %r" % said.get("second"))
+        fails.append("a window opened at 137 per cent did not draw itself: %r" % said.get("second"))
 
     differ = said.get("differ")
 
     if not differ or differ[1] == 0:
         fails.append("the two windows were not found to compare: %r" % said.get("places"))
     elif differ[0] != 0:
-        fails.append("at 150 per cent the window rescaled differs from the one opened there in "
+        fails.append("at 137 per cent the window rescaled differs from the one opened there in "
                      "%d of %d pixels, within %r" % (differ + (said.get("where"),)))
+
+    if said.get("lights") != [True, True]:
+        fails.append("at 137 per cent a window's three lights are not where its header leaves them: %r"
+                     % said.get("lights"))
 
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 7
+    checks = 8
 
     if fails:
         print("FAIL: %d of %d checks on windows that draw themselves:" % (len(fails), checks))
@@ -271,7 +290,7 @@ def main():
         return 1
 
     print("PASS: %d checks on windows that draw themselves (a window and its menu, the second "
-          "row marked; %s; Calculator; at 150 per cent the window rescaled and one opened there "
+          "row marked; %s; Calculator; at 137 per cent the window rescaled and one opened there "
           "the same in all %d pixels)." % (checks, said["cost"][-1], differ[1]))
     return 0
 

@@ -374,6 +374,14 @@ def main():
         mark = press_close()
         answer(mark, "drop")
         wait(CLOSED, mark, "a new picture closed by Don't Save", 15)
+
+        # ---- an SVG file, drawn as a picture to paint on -------------------
+        session.put(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20" width="40" height="20">'
+                    b'<path d="M0 0h20v20h-20z" fill="#0ac83c"/></svg>', DIR + "/drawing.svg")
+        mark = launch(DIR + "/drawing.svg")
+        wait("paint: opened %s/drawing\\.svg, 2048 \u00d7 1024, 8-bit, 1 layers" % re.escape(DIR), mark,
+             "the drawing opened")
+        close()
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the boot stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:

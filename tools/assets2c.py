@@ -69,7 +69,7 @@ def licence_for(path):
     # copies of the same sentence - one per file, named after the file -
     # would mean renaming what they released, which is the one thing the
     # rule about vendored data forbids. (Kosmos's own icons, in
-    # `assets/icons/`, say whose they are inside each PNG instead.)
+    # `assets/icons/`, say whose they are inside each file instead.)
     #
     # So: exactly one LICENSE* in the directory covers everything in it.
     # Two, and it is ambiguous and this says nothing rather than guessing.

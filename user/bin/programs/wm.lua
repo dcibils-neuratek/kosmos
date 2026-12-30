@@ -195,8 +195,7 @@ OUT.RUN        = OUT.BOX_W * 2 + OUT.BOX    -- the three, end to end
 
 --
 -- **The scale** (`ui.md` 16.18, `roadmap.md` 5z): how many of the
--- screen's pixels a point is, as a percentage - 100, or one of the steps
--- above it that Appearance offers. Diego, 22 September: "a factor
+-- screen's pixels a point is, as a whole percentage from 100 to 200. Diego, 22 September: "a factor
 -- multiplier of all the things in the UI".
 --
 -- Applications give every size in points and do not change. This process
@@ -207,8 +206,7 @@ OUT.RUN        = OUT.BOX_W * 2 + OUT.BOX    -- the three, end to end
 -- The chrome - the title bar, its boxes, the border and the grip - is this
 -- process's own, so its sizes are rewritten here, in pixels at the scale.
 --
-local scale = { pct = 100, STEPS = { 100, 110, 120, 125, 135, 150, 175, 200 },
-                MIN_W = 120, MIN_H = 60 }
+local scale = { pct = 100, LEAST = 100, MOST = 200, MIN_W = 120, MIN_H = 60 }
 
 -- Points to pixels, to the nearest.
 function scale.px(v, pct)
@@ -223,11 +221,7 @@ function scale.pt(v, pct)
 end
 
 function scale.valid(pct)
-  for _, step in ipairs(scale.STEPS) do
-    if step == pct then return true end
-  end
-
-  return false
+  return math.type(pct) == "integer" and pct >= scale.LEAST and pct <= scale.MOST
 end
 
 --
@@ -8121,6 +8115,12 @@ function scale.rescale(pct)
       win.pct = pct
       damage_window(win)
 
+      -- Its three lights stay where its header put them, in points.
+      if win.lights_at then
+        win.lights_at = { x = scale.px(scale.pt(win.lights_at.x, old), pct),
+                          y = scale.px(scale.pt(win.lights_at.y, old), pct) }
+      end
+
       if win.strip == "left" or win.strip == "right" then
         -- Upright: both its sides kept in points, and placed again at its
         -- edge, under the strip once the strip has been counted below.
@@ -8189,8 +8189,7 @@ handlers.scale = function(req)
   local pct = math.tointeger(tonumber(req.pct) or 0)
 
   if not pct or not scale.valid(pct) then
-    return { ok = false, error = "a scale is 100, 110, 120, 125, 135, 150, 175 "
-                                 .. "or 200 per cent" }
+    return { ok = false, error = "a scale is a whole number from 100 to 200" }
   end
 
   if pct ~= scale.pct then scale.rescale(pct) end

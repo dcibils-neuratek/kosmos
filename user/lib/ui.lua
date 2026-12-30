@@ -216,7 +216,13 @@ function gc:pop(saved)
     saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
 end
 
-function gc:fill(x, y, w, h, color)
+--
+-- A rectangle one point thick is a line. At a scale it keeps one thickness
+-- wherever it lands, and `far_x` and `far_y` say that its far edge is the one
+-- that stays put: a line along the right or the bottom of what it belongs
+-- to (`paint.scale`).
+--
+function gc:fill(x, y, w, h, color, far_x, far_y)
   color = shade(color)
   local ax, ay = self.ox + x, self.oy + y
 
@@ -231,7 +237,9 @@ function gc:fill(x, y, w, h, color)
   if x1 <= x0 or y1 <= y0 then return end
 
   self.ops[#self.ops + 1] = { op = "fill", x = x0, y = y0,
-                              w = x1 - x0, h = y1 - y0, color = color }
+                              w = x1 - x0, h = y1 - y0, color = color,
+                              far_x = w == 1 and (far_x or x1 == self.cx + self.cw) or nil,
+                              far_y = h == 1 and (far_y or y1 == self.cy + self.ch) or nil }
 end
 
 -- A colour over what is already drawn, by its own alpha: `0x80000000` is
@@ -471,21 +479,10 @@ end
 -- top of the list rather than its bottom half.
 --
 --
--- **At a size, since 22 September.** `size` was how much of a 32-pixel
--- icon to show, so anything else was a crop - Music's speaker at 14 would
--- have been its top-left corner - and a 32-pixel Deskbar could only have
--- held its icons edge to edge (`roadmap.md` 5v). The icons come at 16,
--- 32 and 64 (`assets/icons/README.md`), so those three are drawn as
--- exported, pixel for pixel, and any other size is the 64 averaged down to
--- it (`stretch`'s `smooth`), which keeps an outline a nearest-neighbour
--- shrink would drop rows of.
---
--- **A shrunk icon is drawn whole or not at all**: `stretch` clips only
--- where it lands on the window, not to a view inside it, so one cut by its
--- view's edge would draw past it. Nothing that shrinks an icon scrolls.
---
-local ICON_EXPORTS = { [16] = "16x16/", [32] = "", [64] = "64x64/" }
-
+-- **At any size**: an icon is a drawing, drawn at the size asked for
+-- (`pictures.lua`), and simply at 20 pixels and under. A path is a picture
+-- of 64 by 64 on the disk - an Android application's - shrunk to the size,
+-- and drawn whole or not at all, since `stretch` clips only to the window.
 --
 -- `fade`, when given, is how much of the picture shows, 0 to 255 over its
 -- own alpha - the Deskbar's button breathing while its program starts.
@@ -494,23 +491,17 @@ function gc:icon(x, y, name, size, fade)
   size = size or 32
 
   local ax, ay = self.ox + x, self.oy + y
-  local export = ICON_EXPORTS[size]
 
   self:note("icon", name, ax, ay, size, size)
 
-  -- A path is a picture of 64 by 64 on the disk - an Android application's
-  -- - drawn at any size.
-  if name:sub(1, 1) == "/" then export = nil end
-
-  if not export then
+  if name:sub(1, 1) == "/" then
     if ax < self.cx or ay < self.cy or ax + size > self.cx + self.cw
        or ay + size > self.cy + self.ch or size <= 0 then
       return
     end
 
     self.ops[#self.ops + 1] = {
-      op = "image", asset = name:sub(1, 1) == "/" and name or "64x64/" .. name,
-      alpha = true, smooth = true,
+      op = "image", asset = name, alpha = true, smooth = true,
       sx = 0, sy = 0, w = 64, h = 64,
       x = ax, y = ay, dw = size, dh = size, fade = fade,
     }
@@ -526,7 +517,7 @@ function gc:icon(x, y, name, size, fade)
   if x1 <= x0 or y1 <= y0 then return end
 
   self.ops[#self.ops + 1] = {
-    op = "image", asset = export .. name, alpha = true,
+    op = "image", asset = use("/Kosmos/Libraries/pictures.lua").icon(name, size), alpha = true,
     sx = x0 - ax, sy = y0 - ay,
     w = x1 - x0, h = y1 - y0,
     x = x0, y = y0, fade = fade,
@@ -658,7 +649,7 @@ function gc:line_icon(x, y, name, color, size)
   end
 
   self.ops[#self.ops + 1] = {
-    op = "tint", asset = ("line/%s-%d.png"):format(name, size),
+    op = "tint", asset = use("/Kosmos/Libraries/pictures.lua").line(name, size),
     x = ax, y = ay, w = size, h = size, color = shade(color),
   }
 end
@@ -880,9 +871,9 @@ end
 function gc:frame(x, y, w, h, color)
   color = shade(color)
   self:fill(x, y, w, 1, color)
-  self:fill(x, y + h - 1, w, 1, color)
+  self:fill(x, y + h - 1, w, 1, color, nil, true)
   self:fill(x, y, 1, h, color)
-  self:fill(x + w - 1, y, 1, h, color)
+  self:fill(x + w - 1, y, 1, h, color, true)
 end
 
 --------------------------------------------------------------------------
@@ -1465,26 +1456,17 @@ function ui.tree(spec)
       if on then g:fill(2, y, room, ROW, bg) end
 
       --
-      -- The marker, and only on something that can be opened. Built from
-      -- fills like the menu's: pointing right when shut and down when open,
-      -- which is the one convention every tree in every system shares.
+      -- The marker, and only on something that can be opened: pointing right
+      -- when shut and down when open, which is the one convention every tree
+      -- in every system shares.
       --
       if r.node.children or r.node.kids then
         local ax, ay = x, y + (ROW - 5) // 2
 
-        for k = 0, 4 do
-          if r.node.open then
-            -- Down: widest at the top.
-            local run = 5 - k
-
-            if run > 0 and k < 3 then
-              g:fill(ax + k, ay + k, run, 1, fg)
-            end
-          else
-            local run = 3 - math.abs(k - 2)
-
-            if run > 0 then g:fill(ax + 1, ay + k, run, 1, fg) end
-          end
+        if r.node.open then
+          g:triangle(ax, ay, ax + 5, ay, ax + 2.5, ay + 3, fg)
+        else
+          g:triangle(ax + 1, ay, ax + 4, ay + 2.5, ax + 1, ay + 5, fg)
         end
       end
 
@@ -1984,17 +1966,11 @@ end
 -- is: shown, so a person can see it will be there, and not pressable.
 --
 --
--- The drawings' chevron: a "v" seven across and three down with arms two
--- pixels wide, which at this size is what a 1.8-unit stroke on a 16-unit
--- path comes to once it is anti-aliased. `cx` is its middle and `cy` its
--- top. A dropdown's, and a button's that opens a menu.
+-- The drawings' chevron: a "v" seven across and three down. `cx` is its
+-- middle and `cy` its top. A dropdown's, and a button's that opens a menu.
 --
 local function chevron(g, cx, cy)
-  g:fill(cx - 3, cy,     2, 1, theme.text_dim)
-  g:fill(cx + 2, cy,     2, 1, theme.text_dim)
-  g:fill(cx - 2, cy + 1, 2, 1, theme.text_dim)
-  g:fill(cx + 1, cy + 1, 2, 1, theme.text_dim)
-  g:fill(cx - 1, cy + 2, 3, 1, theme.text_dim)
+  g:polyline({ cx - 2.5, cy, cx + 0.5, cy + 3, cx + 3.5, cy }, 1.5, theme.text_dim)
 end
 
 -- How wide and how tall a button with these words is.
@@ -4564,11 +4540,9 @@ function ui.tabs(spec)
         cross = tx + 4
         local cy = (self.h - 1) // 2
 
-        -- A small cross, two diagonals of fills: faint, as the drawing's.
-        for d = -3, 3 do
-          g:fill(cross + 4 + d, cy + d, 1, 1, ink)
-          g:fill(cross + 4 + d, cy - d, 1, 1, ink)
-        end
+        -- A small cross, faint, as the drawing's.
+        g:polyline({ cross + 1, cy - 3, cross + 8, cy + 4 }, 1, ink)
+        g:polyline({ cross + 1, cy + 4, cross + 8, cy - 3 }, 1, ink)
       end
 
       if not self.flat then g:fill(x + w - 1, 0, 1, self.h - 1, rule) end
@@ -6635,25 +6609,18 @@ function ui.device_picture(g, x, y, size, kind, label, maker)
   end
 
   if kind == "laptop" then
-    -- The lid, its screen and a hill on it; then the base, a row at a
-    -- time, narrower towards the front, with its notch and TrackPoint.
+    -- The lid, its screen and a hill on it; then the base,
+    -- narrower towards the front, with its notch and TrackPoint.
     g:fill_round(x + at(7), y + at(5), at(30), at(21), 0xff2b2f36, at(2))
     g:fill_round(x + at(9), y + at(7), at(26), at(17), 0xff2a55c9, 1)
 
-    -- A hill on the screen, widening a row at a time.
-    local rows = math.max(1, at(9))
-
-    for i = 0, rows - 1 do
-      local half = (i + 1) * at(10) // rows
-      g:fill(x + at(20) - half, y + at(15) + i, 2 * half, 1, 0xff5679cc)
-    end
+    -- A hill on the screen.
+    g:triangle(x + at(20), y + at(15), x + at(30), y + at(24), x + at(10), y + at(24), 0xff5679cc)
 
     local deep = math.max(2, at(4))
+    local top, right = y + at(26), x + s - at(2)
 
-    for i = 0, deep - 1 do
-      local inset = at(2) * i // deep
-      g:fill(x + at(2) + inset, y + at(26) + i, s - at(4) - 2 * inset, 1, 0xff3a3f48)
-    end
+    g:polygon({ x + at(2), top, right, top, right - at(2), top + deep, x + at(4), top + deep }, 0xff3a3f48)
 
     g:fill_round(x + at(19), y + at(26), at(6), math.max(1, at(1)), 0xff22262c, 1)
     g:fill_round(x + at(32), y + at(27), math.max(2, at(1)), math.max(2, at(1)), 0xffd8323c, at(1))
@@ -6736,11 +6703,11 @@ function ui.device_picture(g, x, y, size, kind, label, maker)
   elseif kind == "speaker" then
     g:fill(x + at(9), y + at(15), at(8), at(14), 0xffe9ecf1)
 
-    -- The cone, a row at a time: wider as it goes right.
-    for i = 0, at(12) - 1 do
-      local half = at(4) + (i * at(9)) // math.max(1, at(12))
-      g:fill(x + at(15) + i, y + s // 2 - half, 1, 2 * half, 0xffe9ecf1)
-    end
+    -- The cone, wider as it goes right.
+    local mid = y + s // 2
+
+    g:polygon({ x + at(15), mid - at(4), x + at(27), mid - at(13),
+                x + at(27), mid + at(13), x + at(15), mid + at(4) }, 0xffe9ecf1)
 
     g:frame_round(x + at(22), y + at(12), at(14), at(20), 0xff9aa3b2, at(10))
     g:fill(x + at(22), y + at(11), at(7), at(22), PICTURE_TILE)
@@ -11141,12 +11108,10 @@ end
 --
 do
   local painter = nil
-  local pictures = {}
-  local DECODE = { png = "png", jpg = "jpeg", jpeg = "jpeg" }
 
-  -- A file on the disk, a photograph Photo shows: `pictures.lua`'s, read
-  -- into pages and decoded there, the last four kept (`pictures.kept`).
-  local files_kept = nil
+  -- Every picture a window draws: icons, the image's pictures, and the last
+  -- four files (`pictures.kept`).
+  local kept = nil
 
   --
   -- **A surface this process lent the painter, by a name** (Quick Look's
@@ -11218,37 +11183,19 @@ do
     return made
   end
 
-  -- A picture carried in the image, decoded once: a line icon, an icon -
-  -- or, named by a path, a file; or a thumbnail of either.
+  -- A picture by name, decoded once: an icon, a picture in the image, a
+  -- file, or a thumbnail of either.
   local function picture(name)
+    name = tostring(name)
+
     if lent[name] then return lent[name] end
 
-    local tw, th, of = tostring(name):match("^thumb:(%d+)x(%d+):(.+)$")
+    local tw, th, of = name:match("^thumb:(%d+)x(%d+):(.+)$")
 
     if tw then return thumbnail(name, tonumber(tw), tonumber(th), of) end
 
-    if tostring(name):sub(1, 1) == "/" then
-      files_kept = files_kept or use("/Kosmos/Libraries/pictures.lua").kept(4)
-      return files_kept:get(name)
-    end
-
-    local got = pictures[name]
-
-    if got ~= nil then return got or nil end
-
-    got = false
-
-    local kind = DECODE[tostring(name):lower():match("%.(%a+)$") or ""]
-    local bytes = kind and sys.asset(name)
-
-    if bytes then
-      local ok, made = pcall(gfx[kind], bytes)
-
-      if ok and made then got = made end
-    end
-
-    pictures[name] = got
-    return got or nil
+    kept = kept or use("/Kosmos/Libraries/pictures.lua").kept(4)
+    return kept:get(name)
   end
 
   -- The same, for a widget that wants a picture made before it is drawn -
@@ -11257,7 +11204,7 @@ do
 
   -- Drops what is held for a file and its thumbnails, after the file changed.
   function ui.forget_picture(path)
-    if files_kept then files_kept:forget(path) end
+    if kept then kept:forget(path) end
 
     for name, s in pairs(thumbs) do
       if name:sub(-#path - 1) == ":" .. path then
@@ -11297,7 +11244,7 @@ do
       end, true)
     end
 
-    for _, o in ipairs(ops) do paint.scale(o, pct, picture) end
+    for _, o in ipairs(ops) do paint.scale(o, pct) end
 
     paint.run(surface, ops, scaled[pct])
   end
@@ -11318,7 +11265,7 @@ end
 --
 -- **A role's font at a size of its own.**
 --
--- `gfx.face` keeps a pool of sixty-four beyond the six roles and answers
+-- `gfx.face` keeps a pool of 256 beyond the six roles and answers
 -- `nil, "no room for another face"` rather than throwing one out - so a size
 -- that cannot be served falls back to the role itself, which draws at the
 -- desktop's size rather than in the bitmap font. Remembered per role and
@@ -14001,22 +13948,14 @@ function window:paint_menu(m)
         end
 
         --
-        -- The submenu marker, built out of fills because there is no line and
-        -- no triangle a window can draw. Five stacked rows, widest in the
-        -- middle: at this size that reads as an arrow and costs five
-        -- rectangles, where a real triangle would cost a new op in the
-        -- compositor and a new verb in this file.
+        -- The submenu marker, pointing right.
         --
         if it.submenu then
           local ax = m.w - MENU_ARROW - 4
           local ay = y + (m.row - 5) // 2
           local ink = hot and theme.text_on or theme.text
 
-          for k = 0, 4 do
-            local run = 3 - math.abs(k - 2)
-
-            if run > 0 then g:fill(ax, ay + k, run, 1, ink) end
-          end
+          g:triangle(ax, ay, ax + 3, ay + 2.5, ax, ay + 5, ink)
         end
       end
     end

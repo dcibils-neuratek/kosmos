@@ -2410,7 +2410,23 @@ end
 -- Caption, the caret in the caption, as Pages does.
 -- `bytes` are the file's, when they are in hand already.
 --
+-- A document holds PNG and JPEG: any other picture goes in as a PNG.
+--
 local function insert_picture(file, bytes)
+  local why
+
+  if not bytes and not file:lower():match("%.png$") and not file:lower():match("%.jpe?g$") then
+    bytes, why = use("/Kosmos/Libraries/pictures.lua").as_png(file)
+
+    if not bytes then
+      said = file:match("([^/]+)$") .. " cannot go in: " .. tostring(why)
+      frame()
+      return
+    end
+
+    file = file:gsub("%.%w+$", "") .. ".png"
+  end
+
   bytes = bytes or fs.read(file)
 
   if type(bytes) ~= "string" then
@@ -3336,12 +3352,12 @@ end
 
 local choose_picture
 
--- **Picture**: the system's Open panel at Photos, a PNG or a JPEG chosen.
+-- **Picture**: the system's Open panel at Photos, any picture chosen.
 function choose_picture()
   local start = fs.getattr("/Home/Photos") and "/Home/Photos" or "/Home"
   local picked = use("/Kosmos/Libraries/panel.lua").open{
     start = start, title = "Choose a picture",
-    filter = function(n) return n:lower():match("%.png$") or n:lower():match("%.jpe?g$") end,
+    filter = function(n) return use("/Kosmos/Libraries/pictures.lua").decoder(n) ~= nil end,
     on_choose = function(chosen) insert_picture(chosen) end,
   }
 
@@ -3702,7 +3718,7 @@ function sink:paste_picture()
   local put = false
 
   for path in tostring(wmproto.paste_into("files") or ""):gmatch("[^\n]+") do
-    if path:lower():match("%.png$") or path:lower():match("%.jpe?g$") then
+    if use("/Kosmos/Libraries/pictures.lua").decoder(path) then
       insert_picture(path)
       put = true
     end

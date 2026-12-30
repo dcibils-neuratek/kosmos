@@ -1424,9 +1424,9 @@ by the character, because half a glyph is worse than a missing one.
 5z). Diego, on the ThinkPad, where a 14-inch 1920 by 1080 panel makes
 everything read small: "add a setting like Windows does", "a factor
 multiplier of all the things in the UI", "instead of choosing independent
-font sizes", "Something like that slider of iOS". Seven steps - 100, 110,
-120, 135, 150, 175 and 200 per cent - on a slider in Appearance, with the
-percentage beside it, kept in `/Home/.appearance` as `scale`.
+font sizes", "Something like that slider of iOS". Any whole percentage from
+100 to 200 since 0.12.522, by Scale and Exact size in Preferences' Displays,
+kept in `/Home/Preferences/appearance` as `scale`.
 
 **Applications do not change.** Every size and position an application
 gives - a window's width, a widget's place, the fixed layout's 24-pixel
@@ -1444,8 +1444,8 @@ untouched. What crosses the edge is converted:
   `image`: every coordinate multiplied, a rectangle by its two edges so
   neighbours still meet at a fractional step; a text command in its role's
   face loaded at the size times the scale (`sized`), so words are drawn at
-  that size rather than magnified; an icon from the largest of Haiku's
-  exports and averaged down (`stretch`'s `smooth`).
+  that size rather than magnified; an icon drawn from its SVG at the size
+  in pixels; and a line one point thick has one thickness wherever it lands.
 - **Events**, all through `post`: a pointer's position divided back, a
   new size divided back.
 - **A window that draws its own pixels** keeps a surface of the size it

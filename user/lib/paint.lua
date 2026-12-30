@@ -20,6 +20,8 @@
 -- process has its own of both. `paint.run(surface, ops, table)` draws a list.
 --
 
+local icon_at = use("/Kosmos/Libraries/pictures.lua").icon_at
+
 local paint = {}
 
 --
@@ -248,11 +250,10 @@ end
 -- A rectangle by its two edges, so neighbours still meet at a step that is
 -- not whole; text at its place, since its face is already loaded at the
 -- scale (`apply_fonts`, `sized`); a triangle's corners, which `gfx` takes
--- as doubles; and a picture drawn at its scaled size, averaged - an icon
--- from its 64-pixel export when there is one, which is every icon the
--- set has, so it is shrunk rather than blown up.
+-- as doubles; an icon drawn again at the scaled size; and any other picture
+-- averaged to it.
 --
-function paint.scale(o, pct, picture_named)
+function paint.scale(o, pct)
   local kind = o.op
 
   if kind == "fill" or kind == "wash" or kind == "fill_round" or kind == "frame_round" then
@@ -262,6 +263,21 @@ function paint.scale(o, pct, picture_named)
 
     o.x, o.y = x0, y0
     o.w, o.h = px(x + w, pct) - x0, px(y + h, pct) - y0
+
+    -- A line has one thickness wherever it lands.
+    if kind == "fill" and w == 1 then
+      local thick = px(1, pct)
+
+      if o.far_x then o.x = x0 + o.w - thick end
+      o.w = thick
+    end
+
+    if kind == "fill" and h == 1 then
+      local thick = px(1, pct)
+
+      if o.far_y then o.y = y0 + o.h - thick end
+      o.h = thick
+    end
 
     -- The radius is a length like any other, so a control at 150 per cent
     -- is rounded a half more rather than keeping the pixels of a smaller
@@ -300,24 +316,11 @@ function paint.scale(o, pct, picture_named)
     o.xy = xy
     o.width = (tonumber(o.width) or 1) * pct / 100
   elseif kind == "tint" then
-    --
-    -- **A line icon at another size is another picture**, not this one
-    -- resampled: `tools/lineicons.py` renders each from its vectors at 15,
-    -- 19, 23 and 30, which is what 15 points comes to at 100, 125, 150 and
-    -- 200 per cent. A one-pixel line averaged into a larger box is a grey
-    -- smear; drawn again at the size, it is a line. A size with no picture
-    -- keeps the 15 at the scaled place, which is small rather than wrong.
-    --
-    local x, y = tonumber(o.x) or 0, tonumber(o.y) or 0
     local want = px(tonumber(o.w) or 0, pct)
-    local base = tostring(o.asset or ""):match("^(.-)%-%d+%.png$")
 
-    o.x, o.y = px(x, pct), px(y, pct)
-
-    if base and picture_named(("%s-%d.png"):format(base, want)) then
-      o.asset = ("%s-%d.png"):format(base, want)
-      o.w, o.h = want, want
-    end
+    o.x, o.y = px(tonumber(o.x) or 0, pct), px(tonumber(o.y) or 0, pct)
+    o.asset = icon_at(tostring(o.asset or ""), want) or o.asset
+    o.w, o.h = want, want
   elseif kind == "image" then
     local x, y = tonumber(o.x) or 0, tonumber(o.y) or 0
     local dw, dh = tonumber(o.dw) or 0, tonumber(o.dh) or 0
@@ -328,26 +331,25 @@ function paint.scale(o, pct, picture_named)
     end
 
     local x0, y0 = px(x, pct), px(y, pct)
+    local size = tostring(o.asset or ""):match("^icon:(%d+):")
+
+    -- An icon, or the part of one that shows, has a pixel for each of the
+    -- screen's: the part starts as far in as its corner is from the icon's.
+    if size then
+      local want = px(tonumber(size), pct)
+      local sx, sy = tonumber(o.sx) or 0, tonumber(o.sy) or 0
+
+      o.asset = icon_at(o.asset, want)
+      o.x, o.y = x0, y0
+      o.sx, o.sy = x0 - px(x - sx, pct), y0 - px(y - sy, pct)
+      o.w = math.min(px(x + dw, pct) - x0, want - o.sx)
+      o.h = math.min(px(y + dh, pct) - y0, want - o.sy)
+      return
+    end
 
     o.x, o.y = x0, y0
     o.dw, o.dh = px(x + dw, pct) - x0, px(y + dh, pct) - y0
     o.smooth = true
-
-    -- An icon's 64: `16x16/<name>` or a bare 32 name, when the 64 exists.
-    local asset = tostring(o.asset or "")
-    local name, from = asset:match("^16x16/(.+)$"), 16
-
-    if not name and not asset:find("/", 1, true) then
-      name, from = asset, 32
-    end
-
-    if name and picture_named("64x64/" .. name) then
-      local k = 64 // from
-
-      o.asset = "64x64/" .. name
-      o.sx, o.sy = (tonumber(o.sx) or 0) * k, (tonumber(o.sy) or 0) * k
-      o.w, o.h = (tonumber(o.w) or 0) * k, (tonumber(o.h) or 0) * k
-    end
   end
 end
 

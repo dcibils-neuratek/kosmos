@@ -24,8 +24,8 @@
 -- is is the application's, because an application that draws its own
 -- pixels already routes its own events.
 --
--- The line icons are the kit's pictures (`tools/lineicons.py`), decoded
--- once and painted through their coverage in a look's colour - the same
+-- The line icons are the kit's drawings (`tools/lineicons.py`), drawn once
+-- a size and painted through their coverage in a look's colour - the same
 -- `tint` the window manager uses for a widget's icon.
 
 local pixelkit = {}
@@ -38,27 +38,22 @@ function pixelkit.new(ui)
   local ICON, BOX, BUTTON_H, R = 15, 26, 31, 7
   local pictures = {}
 
-  -- A line icon's coverage at one of its sizes (15, 19, 23, 30), decoded
-  -- the first time it is asked for.
+  -- A line icon's coverage at a size, drawn the first time it is asked for.
   local function picture(name, size)
     local key = name .. "-" .. size
     local p = pictures[key]
 
     if p == nil then
-      local bytes = sys.asset("line/" .. key .. ".png")
-      local ok, made = false, nil
+      local lib = use("/Kosmos/Libraries/pictures.lua")
 
-      if bytes then ok, made = pcall(gfx.png, bytes) end
-
-      p = (ok and made) or false
+      p = lib.from(lib.line(name, size)) or false
       pictures[key] = p
     end
 
     return p or nil
   end
 
-  -- A line icon at `x, y`, 15 across - or `size`, one of 19, 23, 30 - in
-  -- `colour`.
+  -- A line icon at `x, y`, `size` across - 15 when not given - in `colour`.
   function pk.icon(s, name, x, y, colour, size)
     size = size or ICON
 

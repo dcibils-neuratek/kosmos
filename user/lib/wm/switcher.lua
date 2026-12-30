@@ -93,14 +93,15 @@ return function(ctx)
     return out
   end
 
-  -- An icon's 64-pixel picture, decoded once.
-  local function icon(name)
-    if icons[name] == nil then
-      icons[name] = picture_from("64x64/" .. name .. ".png")
-                    or picture_from("64x64/app.png") or false
+  -- An icon `size` pixels across, drawn once.
+  local function icon(name, size)
+    local key = size .. ":" .. name
+
+    if icons[key] == nil then
+      icons[key] = picture_from("icon:" .. key) or picture_from("icon:" .. size .. ":app") or false
     end
 
-    return icons[name] or nil
+    return icons[key] or nil
   end
 
   -- The measures, at the screen's scale; smaller cells when many apps.
@@ -172,12 +173,12 @@ return function(ctx)
         picture:text(x + (cell - nw) // 2, pad + cell + px(6), n, theme.overlay_text, theme.overlay)
       end
 
-      local pic = icon(a.icon)
+      local pic = icon(a.icon, ic)
 
       -- Stretched smooth and blended by its own alpha (255): without the
       -- alpha, `stretch` copies, and an icon's clear corners came out black.
       if pic then
-        picture:stretch(pic, 0, 0, 64, 64, x + (cell - ic) // 2, pad + (cell - ic) // 2,
+        picture:stretch(pic, 0, 0, ic, ic, x + (cell - ic) // 2, pad + (cell - ic) // 2,
                         ic, ic, 255, true)
       end
 

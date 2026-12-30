@@ -1435,7 +1435,7 @@ static unsigned utf8_next(const char *str, size_t len, size_t *at)
  * take either a role name or a face: they were already taking an index,
  * and a role is just one of the first `ROLE_COUNT`.
  */
-#define FACES_SIZED 64
+#define FACES_SIZED 256
 #define FACES_MAX   (ROLE_COUNT + FACES_SIZED)
 
 static struct outline_font role_faces[ROLE_COUNT];

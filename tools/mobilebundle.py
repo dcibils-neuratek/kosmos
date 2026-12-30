@@ -33,7 +33,7 @@ OUT = ROOT / "build" / "mobile" / "kosmos-phone.html"
 LETTER = ROOT / "assets" / "brand" / "kosmos-k-white.svg"
 LIMIT = 5 * 1024 * 1024
 WALLPAPER = 2560    # the longest side, in pixels
-KINDS = {".png": "image/png", ".jpg": "image/jpeg", ".ttf": "font/ttf"}
+KINDS = {".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".ttf": "font/ttf"}
 GROUND = (21, 26, 48)
 
 # Name, side in pixels, how much of the side the K takes, and its purpose.

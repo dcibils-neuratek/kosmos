@@ -10,25 +10,23 @@ accent. They replace the 51 Haiku icons Kosmos carried from September
 how the style was chosen.
 
 **`tools/icons.py` is the source.** Each icon is drawn there twice: in
-detail on a 48-unit grid, which makes the 32 and the 64, and simply on a
-24-unit grid, which makes the 16, because at sixteen pixels detail is
+detail on a 48-unit grid, for sizes above 20 pixels, and simply on a
+24-unit grid, for 20 and under, because at sixteen pixels detail is
 noise. The tool writes:
 
 | where | what |
 | ----- | ---- |
-| `drawn/<name>.svg`, `drawn/<name>-16.svg` | the two drawings, as SVG anyone can open |
-| `<name>.png` | 32 by 32, from the detailed drawing |
-| `16x16/<name>.png` | 16 by 16, from the simple one |
-| `64x64/<name>.png` | 64 by 64, from the detailed one |
+| `drawn/<name>.svg`, `drawn/<name>-16.svg` | the two drawings, which the image carries |
+| `<name>.png`, `16x16/`, `64x64/` | pictures of them, for the pages in `docs/` |
 
-The PNGs are rendered by headless Chrome, at exactly their size, when the
-tool is run by hand - `python3 tools/icons.py`, or `python3 tools/icons.py
-mail folder` for some - and committed, so the build reads them as it read
-Haiku's and needs no browser. A renderer of Kosmos's own could draw the
-SVGs at any size instead (`roadmap.md`, *Kosmos's own icon set*).
+**The desktop draws the SVGs**, at whatever size an icon is shown
+(`user/lib/pictures.lua`): the simple drawing at 20 pixels and under, the
+detailed one above. The PNGs are not in the image. Headless Chrome renders
+them when the tool is run by hand - `python3 tools/icons.py`, or `python3
+tools/icons.py mail folder` for some.
 
 **Every PNG says whose it is**: a `tEXt` chunk after its header carries the
-line every Kosmos file opens with, and `tools/assets2c.py` reads it, so the
+line every Kosmos file opens with, as each SVG does, so the
 icons are covered by `LICENSE` at the root and no licence file sits beside
 them. Nothing in an SVG is text, so a renderer without fonts draws them all.
 

@@ -25,6 +25,7 @@ local BUILT_IN = {
   { name = "JPEG", kind = "picture", reads = { "jpg", "jpeg" } },
   { name = "GIF", kind = "picture", reads = { "gif" } },
   { name = "WebP", kind = "picture", reads = { "webp" } },
+  { name = "SVG", kind = "picture", reads = { "svg" } },
   { name = "PDF", kind = "pdf", reads = { "pdf" } },
   { name = "MP3", kind = "song", reads = { "mp3" } },
   { name = "WAV", kind = "song", reads = { "wav" } },

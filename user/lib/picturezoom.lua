@@ -88,7 +88,8 @@ function Zoom:release() self.from = nil end
 
 -- The part of `asset` in view, and where it was drawn (`photos.visible`), or
 -- nil. `other` draws another picture instead, `{ iw, ih, scale, cx, cy }`;
--- `fade`, 1 to 255, draws it that solid.
+-- `fade`, 1 to 255, draws it that solid. With `clear` set, what is under the
+-- picture shows through its clear parts.
 function Zoom:draw(g, asset, fade, other)
   local p = other or self
   local v = photos.visible(p.cx, p.cy, p.scale, p.iw, p.ih, self.box())
@@ -104,6 +105,7 @@ function Zoom:draw(g, asset, fade, other)
   end
 
   if fade then op.alpha, op.fade = true, fade end
+  if self.clear then op.alpha = true end
 
   g.ops[#g.ops + 1] = op
   return v

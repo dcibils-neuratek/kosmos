@@ -54,8 +54,10 @@ end
 -- `settings.lua`. `read` reads a settings file, so a setting that is not
 -- offered now is left out. A setting shown on two pages is listed once, on
 -- the later one.
+-- An exact size sits beside the row it belongs to, and is not listed itself.
 --
-local NOT_A_SETTING = { rows = true, machine = true, buttons = true, foot = true }
+local NOT_A_SETTING = { rows = true, machine = true, buttons = true, foot = true,
+                        percent_step = true }
 
 function places.of_settings(settings, read)
   local out, last = {}, {}

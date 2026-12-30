@@ -3887,32 +3887,12 @@ export KOSMOS_BUILD KOSMOS_DATE
 # and libraries these cannot travel as Lua source: a PNG contains every byte
 # value there is, including the ones that would end a Lua long string early.
 #
-# assets/icons/ rides in the same table, and they are the file manager's
-# icons - Kosmos's own, drawn in `tools/icons.py` and rendered to PNG there,
-# by hand, so the build needs no browser (they were Haiku's until 1 December
-# 2026). PNGs rather than shapes drawn from `g:fill`, which is what was
-# there first: eleven hand-drawn rectangles per icon that looked exactly as
-# hand-drawn as they were, and could not say what a script was.
-#
-# There is nothing to convert. The system already decodes PNG (`gfx.png`, in
-# C because it is a pixel loop) and already composites alpha (`surface:blend`,
-# source-over), so the rendered bytes go in and 32x32 RGBA comes out.
-# The alternative - a host script turning them into C arrays, the way
-# `bdf2c.py` handles the bitmap font - would have been a build step written
-# to avoid using a decoder this system needs anyway.
-ICON_FILES := $(sort $(wildcard assets/icons/*.png))
-
-# The same icons at 16 and at 64, as `tools/icons.py` renders them, in the
-# image as `16x16/<name>` and `64x64/<name>` (`assets/icons/README.md`).
-# `gc:icon` draws each size it has as it is, and any other size from the 64
-# averaged down - the Deskbar's 24 today, and every icon at a scale later.
-ICON16_FILES := $(sort $(wildcard assets/icons/16x16/*.png))
-ICON64_FILES := $(sort $(wildcard assets/icons/64x64/*.png))
-
-# The line icons the mockups draw, at every size the scale asks for, in the
-# image as `line/<name>-<px>` (`tools/lineicons.py`). Coverage only: the kit
-# paints a look's colour through them (`gfx.c`'s `tint`).
-LINE_FILES := $(sort $(wildcard assets/icons/line/*.png))
+# The icons are drawings, carried as SVG and drawn at the size they are
+# shown at (`user/lib/pictures.lua`): Kosmos's own (`tools/icons.py`) as
+# `icons/<name>.svg` and `icons/<name>-16.svg`, and the line icons
+# (`tools/lineicons.py`) as `line/<name>.svg`.
+ICON_FILES := $(sort $(wildcard assets/icons/drawn/*.svg))
+LINE_FILES := $(sort $(wildcard assets/icons/line/*.svg))
 
 # Not a picture, and in the same table anyway.
 #
@@ -4011,7 +3991,7 @@ INTEL_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/*.sfi \
 # `firmware/intel/iwlwifi/<file>`: the AX201's Wi-Fi (`docs/wifi.md` W8).
 IWLWIFI_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/iwlwifi/*.ucode))
 
-ASSET_FILES := $(ICON_FILES) $(ICON16_FILES) $(ICON64_FILES) $(LINE_FILES) \
+ASSET_FILES := $(ICON_FILES) $(LINE_FILES) \
                $(ART_FILES) $(HYPH_FILES) $(FIRMWARE_FILES) \
                $(INTEL_FIRMWARE_FILES) $(IWLWIFI_FIRMWARE_FILES)
 $(shell mkdir -p $(GEN); [ "$$(cat $(ASSET_LIST) 2>/dev/null)" = '$(ASSET_FILES)' ] \
@@ -4132,10 +4112,9 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	python3 tools/assets2c.py assets_table $@ \
 	        assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        assets/images/test-screen.jpg assets/images/test-texture.jpg \
-	        $(ICON_FILES) $(ART_FILES) LICENSE \
+	        $(ART_FILES) LICENSE \
 	        docs/cheatsheet.html \
-	        --prefix=16x16/ $(ICON16_FILES) \
-	        --prefix=64x64/ $(ICON64_FILES) \
+	        --prefix=icons/ $(ICON_FILES) \
 	        --prefix=line/ $(LINE_FILES) \
 	        --prefix=scenes/ $(SCENE_FILES) \
 	        --prefix=templates/write/ $(WRITE_TEMPLATE_FILES) \
@@ -8027,8 +8006,10 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_licences.lua LICENSE $(wildcard runtime/upstream/*/) lua/upstream/ \
 	        assets/hyphenation/ assets/dictionaries/ assets/firmware/rtlwifi/ assets/firmware/intel/ \
 	        assets/firmware/intel/iwlwifi/
-	@# And the line icons: every one the list names rendered at every size,
-	@# white with its coverage, nothing stray, and every name the Lua uses
+	@# Drawing commands at every scale: one thickness, no gaps, whole icons.
+	$(HOSTDIR)/lua tools/test_paintscale.lua
+	@# And the line icons: every one the list names written as the tool writes it,
+	@# nothing stray, and every name the Lua uses
 	@# among them - `tools/lineicons.py` is run by hand, so nothing else
 	@# would notice an icon named and never drawn.
 	python3 tools/test_lineicons.py

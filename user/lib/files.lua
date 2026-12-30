@@ -716,6 +716,7 @@ local ICONS = {
   jpeg = "image",
   gif  = "image",
   webp = "image",
+  svg  = "image",
   bmp  = "image",
   pdf  = "pdf",
   html = "html",

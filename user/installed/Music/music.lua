@@ -1231,11 +1231,9 @@ local function sort_arrow(g, c, col, y)
   local x = col.right and (c.x + c.w - 6 - w - 13) or (c.x + w + 6)
   local mid = y + ROW // 2
 
-  for i = 0, 3 do
-    local line = descending and (3 - i) or i
+  local base, tip = descending and mid - 2 or mid + 2, descending and mid + 2 or mid - 2
 
-    g:fill(x + 3 - line, mid - 2 + i, 2 * line + 1, 1, theme.text)
-  end
+  g:triangle(x, base, x + 7, base, x + 3.5, tip, theme.text)
 end
 
 -- The songs chosen in the list shown: `selected` is the row the keyboard is

@@ -1640,7 +1640,9 @@ function bar:draw(g)
   for row = 0, self.h - 1 do
     local k = (38 * (self.h - 1 - row)) // (self.h - 1)
 
-    g:fill(0, row, self.w, 1, lit(theme.strip or theme.tab, k))
+    -- Two rows at a time, the second drawn over by the next: at a scale
+    -- each covers what rounding would leave between them.
+    g:fill(0, row, self.w, 2, lit(theme.strip or theme.tab, k))
   end
 
   local ty = (self.h - gfx.font.h) // 2
