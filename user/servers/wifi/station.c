@@ -388,13 +388,18 @@ static void send_assoc(struct station *s, struct station_out *out,
 
     s->tries++;
     if (f != 0) {
-        sent(out, STATION_ACT_SEND_MGMT, slot,
-             ieee80211_build_assoc_req(f, STATION_FRAME_MAX, s->bss.bssid,
-                                       s->config.addr, capability,
-                                       LISTEN_INTERVAL, s->bss.ssid,
-                                       s->bss.ssid_length, rates,
-                                       rate_count, s->own_rsn,
-                                       s->own_rsn_length, next_sequence(s)));
+        unsigned n = ieee80211_build_assoc_req(f, STATION_FRAME_MAX, s->bss.bssid,
+                                               s->config.addr, capability,
+                                               LISTEN_INTERVAL, s->bss.ssid,
+                                               s->bss.ssid_length, rates,
+                                               rate_count, s->own_rsn,
+                                               s->own_rsn_length, next_sequence(s));
+
+        /* 802.11n, where both sides have it. */
+        if (n != 0 && s->config.ht.streams != 0 && s->bss.ht && s->bss.wmm) {
+            n += ieee80211_put_ht(f + n, STATION_FRAME_MAX - n, &s->config.ht);
+        }
+        sent(out, STATION_ACT_SEND_MGMT, slot, n);
     }
     timer(s, out, now + s->config.assoc_timeout);
 }

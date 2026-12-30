@@ -573,7 +573,7 @@ def main():
         check(not CXX or caller_heard[0] == b"pong\n",
               "the harness's call to the guest's listener was never answered")
 
-        said, _ = run("plain", "apptest", 60)
+        said, _ = run("plain", "run:", 60)
         check(said is not None and "not running in apptest.elf" in said,
               "plain.lua, in the system's image, found the apptest kit: %r" % said)
 

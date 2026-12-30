@@ -55444,3 +55444,36 @@ names the stick's own `/Home` in it and reads it back (`test_stickupdate.py`).
 **Checked**: the whole gate, 291 suites, in 1,343 s. Two failed beside the others and passed when run by themselves:
 `arm-sandbox-linuxsetup`, which chooses a word in Linux two seconds after typing it, and `x86-wallpapers`, whose
 thumbnails took three times as long as they do alone.
+
+## 18.1428 A laptop to carry (0.12.520, 30 December 2026)
+
+**Wi-Fi in 802.11n**, measured on the T14 with an 84 MB package from this Mac, through two routers. The access point
+sends at 144 Mb/s in bundles of up to 64 frames.
+
+| | Mb/s |
+|---|---|
+| Before, a frame at a time at 54 Mb/s | 9.0 |
+| One plain request, whose window is 64 KB | 19.3 |
+| The downloader Packages uses, writing to the stick | 24.0 |
+
+Replies from the router take 3 to 5 ms at rest, 20 ms beside the plain request, and 300 to 600 ms beside the
+downloader, whose larger window fills the router's queue. An 80 KB file fetched sixty times, the test used before,
+measures the start of a connection and little of the radio.
+
+**A slow stick beside a USB Ethernet adapter** (`usb_slow_stick`, in `x86-usb-1`): `/Home` on a stick QEMU slows to
+500 KB a second, a program writing 8 MB to it, and the router asked for meanwhile. The version before answered in
+1,088, 255, 254 and 255 ms. This one answers in 0.3, 0.8, 0.8 and 0.8 ms.
+
+**The battery's warnings**, at 10% and 5% (`test_meters.lua`).
+
+**Tried and left out: deeper sleep for an idle processor.** C6 and C8 by `MWAIT`, chosen by how long the last sleep
+was. On the T14 at rest, two starts each way: 3.0 and 3.1 W with `hlt`, 4.2 W with the deeper sleeps. Each core is
+woken by its timer 250 times a second, and going deep that often is thought to cost more than it saves. An answer
+between two cores did take 5 us in place of 17.
+
+**Checked**: the whole gate, 285 suites, in 1,480 s. Five sound suites failed beside the others and passed when the gate
+ran them again alone. Three more failed. `x86-vpn` counted acknowledgements, of which there are now half as many, and
+its limit follows. `x86-tcc` took a line another program had said in the middle of the typed command for its answer.
+`x86-usb-2`'s mouse waited 214 ms while a keyboard was plugged in; it passes alone, and the same check failed under load
+at 0.12.512 and 0.12.519.
+

@@ -639,20 +639,18 @@ struct ether {
     bool          speed_said;
 
     /*
-     * **Where frames go**, a run of its own the controller can reach, the
-     * same three calls a stick's transfer buffer is made with: the frame
-     * being sent at the front and the one being received behind it.
-     *
-     * **One read outstanding**, as a mouse's report is. Frames that arrive
-     * back to back while this end is busy are NAKed and sent again by the
-     * adapter, which is what a bulk endpoint is for; several reads in flight
-     * is what makes a link fast rather than what makes it work, and it
-     * belongs with the ring that carries frames to the stack (7d).
+     * Where frames go, a run of its own the controller can reach: the ones
+     * being sent, then the ones being received. Several of each are with the
+     * controller at a time, and nothing waits for one to go.
      */
     long          frames_cap;
     uintptr_t     frames;               /* mapped here, or 0 for none */
     uint64_t      frames_bus;
-    bool          receiving;            /* a read is out on the bulk IN */
+    bool          receiving;            /* reads are out on the bulk IN */
+    unsigned      in_next;              /* the buffer the next frame lands in */
+    uint32_t      out_sent, out_done;   /* frames queued, and gone; the buffer is modulo */
+    bool          in_recover, out_recover;  /* an endpoint stopped on an error */
+    unsigned      recoveries;
     unsigned long dropped;              /* arrived with the stack's ring full */
     unsigned      said_frames;          /* of those, written down */
 
@@ -1285,6 +1283,17 @@ static bool is_frame(const struct controller *c, const uint32_t *event)
 static void take_report(struct controller *c, const uint32_t *event);
 static void take_note(struct controller *c, const uint32_t *event);
 static void take_frame(struct controller *c, const uint32_t *event);
+static bool is_sent(const struct controller *c, const uint32_t *event);
+static void take_sent(struct controller *c, const uint32_t *event);
+static void serve_frames(struct say_line *line);
+static void serve_usb(void);
+static bool wifi_attached(void);
+static void eth_drain_out(struct controller *c, unsigned slot, struct ether *e, unsigned packet);
+
+/* True while a stick's block is read or written for a caller. The network
+ * stack's frames and the list of devices are then answered inside the wait:
+ * a slow stick takes seconds over one write. */
+static bool serving_blocks;
 
 /* A camera's TDs coming back (`usb.md` §11), and the doorbells they owe. */
 static bool is_video(const struct controller *c, const uint32_t *event);
@@ -1341,6 +1350,9 @@ static bool wait_serving(struct controller *c, unsigned long ms,
     unsigned count = 0, i;
     bool polled = false;
     long woke = SYS_NO_INTERRUPT;
+    /* The radio's frames wait for their transfer, so they are not served here. */
+    const bool serve = serving_blocks && !wifi_attached();
+    const long ends[2] = { frames_endpoint, usb_endpoint };
 
     for (i = 0; i < controllers_found; i++) {
         struct controller *o = &controllers[i];
@@ -1384,6 +1396,7 @@ static bool wait_serving(struct controller *c, unsigned long ms,
                  */
                 if (o == c && out != NULL && !is_report(o, event)
                     && !is_note(o, event) && !is_frame(o, event)
+                    && !is_sent(o, event)
                     && !is_video(o, event) && !is_midi(o, event)
                     && !is_bt(o, event) && !is_bt_acl(o, event)
                     && !is_audio(o, event)
@@ -1397,6 +1410,7 @@ static bool wait_serving(struct controller *c, unsigned long ms,
                 take_report(o, event);
                 take_note(o, event);
                 take_frame(o, event);
+                take_sent(o, event);
                 take_video(o, event);
                 take_midi(o, event);
                 take_bt(o, event);
@@ -1406,6 +1420,13 @@ static bool wait_serving(struct controller *c, unsigned long ms,
 
             camera_bells(o);
             speaker_bells(o);
+        }
+
+        if (serve) {
+            struct say_line line;
+
+            serve_frames(&line);
+            serve_usb();
         }
 
         passed = kosmos_ticks() - start;
@@ -1421,7 +1442,7 @@ static bool wait_serving(struct controller *c, unsigned long ms,
             ticks = 1;
         }
 
-        woke = count > 0 ? kosmos_irq_wait_any(lines, count, ticks, NULL, 0)
+        woke = count > 0 ? kosmos_irq_wait_any(lines, count, ticks, ends, serve ? 2u : 0u)
                          : SYS_NO_INTERRUPT;
 
         /* Nothing to wait on, or a wait refused: slept instead, never spun. */
@@ -4254,14 +4275,15 @@ static void use_stick(struct controller *c, struct device *d,
  * (`stick_buffer`), and refused for the same reason when the controller
  * addresses 32 bits and the run is above 4 GB.
  *
- * One page, which holds a frame each way with room to spare: an ECM adapter
- * says how large a frame it carries and the largest anything will say is
- * 1514, so 2048 each way is the round number above it.
+ * A frame is at most 1514 bytes, so a buffer is 2048.
  */
-#define ETHER_PAGES         1u
 #define ETHER_SLOT          2048u
-#define ETHER_OUT_AT        0u
-#define ETHER_IN_AT         ETHER_SLOT
+#define ETHER_OUTS          16u
+#define ETHER_INS           16u
+#define ETHER_PAGES         ((ETHER_OUTS + ETHER_INS) * ETHER_SLOT / 4096u)
+#define ETHER_OUT_AT(i)     (((i) % ETHER_OUTS) * ETHER_SLOT)
+#define ETHER_IN_AT(i)      ((ETHER_OUTS + (i) % ETHER_INS) * ETHER_SLOT)
+#define ETHER_RECOVERIES    20u         /* errors put right before it is given up */
 
 static bool ether_buffer(const struct controller *c, struct ether *e)
 {
@@ -4284,67 +4306,174 @@ static bool ether_buffer(const struct controller *c, struct ether *e)
 }
 
 /*
- * One read out on the adapter's bulk IN, for the next frame that arrives.
- *
- * A frame is one transfer, ended by a packet shorter than the endpoint's -
- * which is what `TRB_ISP` is for, and why a short completion is success
- * here rather than a fault (ECM 1.2 3.3.1).
+ * Puts buffer `i` out to be read into. A frame is one transfer, ended by a
+ * packet shorter than the endpoint's, so a short completion is success
+ * (ECM 1.2 3.3.1).
  */
-static void ask_for_frame(struct controller *c, unsigned slot)
+static void ask_for_frame(struct controller *c, unsigned slot, unsigned i)
 {
     struct ether *e = &c->ether[slot];
+    uint64_t bus = e->frames_bus + ETHER_IN_AT(i);
+
+    (void)ring_push(&e->in, (uint32_t)bus, (uint32_t)(bus >> 32),
+                    ETHER_SLOT, TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
+    mmio_write32(c->doorbells + 4u * slot, e->in_dci);
+}
+
+/* Every buffer out, which is how frames start to arrive. */
+static void ask_for_frames(struct controller *c, unsigned slot)
+{
+    struct ether *e = &c->ether[slot];
+    unsigned i;
 
     if (e->frames == 0) {
         return;
     }
 
     e->receiving = true;
-    (void)ring_push(&e->in, (uint32_t)(e->frames_bus + ETHER_IN_AT),
-                    (uint32_t)((e->frames_bus + ETHER_IN_AT) >> 32),
-                    ETHER_SLOT, TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
-    mmio_write32(c->doorbells + 4u * slot, e->in_dci);
+    e->in_next = 0;
+
+    for (i = 0; i < ETHER_INS; i++) {
+        ask_for_frame(c, slot, i);
+    }
 }
 
 /*
- * **A frame out**, and the zero-length packet that has to follow one whose
- * length is an exact multiple of the endpoint's packet (ECM 1.2 3.3.1).
+ * Queues a frame to go out, and does not wait for it. False when every
+ * buffer is still on its way or the endpoint has stopped.
  *
- * Without it the adapter is still waiting for the rest of a frame that has
- * already ended, and the next frame sent joins the end of this one. It costs
- * a second transfer on exactly the lengths that need it - 64, 128, 512,
- * 1024 - and nothing on any other.
- *
- * Synchronous, because there is one frame in the buffer: the caller has the
- * frame in hand and a bulk OUT that is refused is a frame that was not sent,
- * which is something the caller has to know. `wait_serving` goes on reading
- * every other device on the machine while this waits.
+ * A frame whose length is a whole number of packets is followed by an empty
+ * one, or the adapter goes on waiting for the rest of it (ECM 1.2 3.3.1).
  */
 static bool ether_send(struct controller *c, unsigned slot,
                        const uint8_t *frame, unsigned length,
                        unsigned packet)
 {
     struct ether *e = &c->ether[slot];
-    unsigned moved = 0;
+    unsigned at = ETHER_OUT_AT(e->out_sent);
+    uint64_t bus = e->frames_bus + at;
 
-    if (e->frames == 0 || length == 0 || length > ETHER_SLOT) {
+    if (e->frames == 0 || length == 0 || length > ETHER_SLOT || e->out_recover
+        || e->out_sent - e->out_done >= ETHER_OUTS) {
         return false;
     }
 
-    memcpy((uint8_t *)(e->frames + ETHER_OUT_AT), frame, length);
-
-    if (!bulk(c, slot, e->out_dci, &e->out, e->frames_bus + ETHER_OUT_AT,
-              length, &moved, ANSWER_MS) || moved != length) {
-        return false;
-    }
+    memcpy((uint8_t *)(e->frames + at), frame, length);
+    (void)ring_push(&e->out, (uint32_t)bus, (uint32_t)(bus >> 32), length,
+                    TRB_TYPE(TRB_NORMAL) | TRB_IOC);
 
     if (packet != 0 && length % packet == 0) {
-        if (!bulk(c, slot, e->out_dci, &e->out, e->frames_bus + ETHER_OUT_AT,
-                  0, &moved, ANSWER_MS)) {
-            return false;
-        }
+        (void)ring_push(&e->out, (uint32_t)bus, (uint32_t)(bus >> 32), 0,
+                        TRB_TYPE(TRB_NORMAL));
     }
 
+    e->out_sent++;
+    mmio_write32(c->doorbells + 4u * slot, e->out_dci);
     return true;
+}
+
+static bool is_sent(const struct controller *c, const uint32_t *event)
+{
+    unsigned slot = TRB_SLOT_OF(event[3]);
+
+    return TRB_TYPE_OF(event[3]) == TRB_TRANSFER && slot != 0
+           && slot <= DEVICES_MAX && c->ether[slot].frames != 0
+           && TRB_ENDPOINT_OF(event[3]) == c->ether[slot].out_dci;
+}
+
+/* An error on one of an adapter's bulk endpoints, said, for
+ * `recover_frames` to put right. */
+static void frames_stopped(struct controller *c, struct ether *e, bool out,
+                           uint32_t code)
+{
+    struct say_line line;
+
+    *(out ? &e->out_recover : &e->in_recover) = true;
+    about(&line, c);
+    say_text(&line, " port ");
+    say_dec(&line, e->port);
+    say_text(&line, out ? ": a frame failed to go: " : ": a frame failed to arrive: ");
+    say_text(&line, completion_name(code));
+    say_text(&line, " (");
+    say_dec(&line, code);
+    say_text(&line, ")");
+    say_send(console, &line);
+}
+
+/* A frame gone: its buffer is free, and the stack's next ones follow. */
+static void take_sent(struct controller *c, const uint32_t *event)
+{
+    struct ether *e;
+    uint32_t code;
+
+    if (!is_sent(c, event)) {
+        return;
+    }
+
+    e = &c->ether[TRB_SLOT_OF(event[3])];
+    code = TRB_CODE_OF(event[2]);
+
+    if (e->out_recover) {
+        return;
+    }
+
+    if (code != CC_SUCCESS) {
+        frames_stopped(c, e, true, code);
+        return;
+    }
+
+    if (e->out_sent != e->out_done) {
+        e->out_done++;
+    }
+
+    if (frames_ring != NULL && frames_on == c
+        && frames_slot == TRB_SLOT_OF(event[3]) && !frames_wifi) {
+        eth_drain_out(c, frames_slot, e, e->out_packet);
+    }
+}
+
+/* Starts an adapter's stopped endpoints again, from the main loop, since it
+ * sends commands to the controller. What was on its way is lost, as on any
+ * wire. */
+static void recover_frames(struct controller *c, struct say_line *line)
+{
+    unsigned slot;
+
+    for (slot = 1; slot <= DEVICES_MAX; slot++) {
+        struct ether *e = &c->ether[slot];
+        const char *failed = NULL;
+
+        if (e->frames == 0 || !(e->in_recover || e->out_recover)
+            || e->recoveries >= ETHER_RECOVERIES) {
+            continue;
+        }
+
+        e->recoveries++;
+
+        if (e->out_recover) {
+            failed = reset_pipe(c, &e->dev, &e->out, e->out_dci,
+                                (uint8_t)(e->out_dci / 2u), "Ethernet bulk OUT");
+            e->out_done = e->out_sent;
+            e->out_recover = failed != NULL;
+        }
+
+        if (failed == NULL && e->in_recover) {
+            failed = reset_pipe(c, &e->dev, &e->in, e->in_dci,
+                                (uint8_t)(0x80u | e->in_dci / 2u),
+                                "Ethernet bulk IN");
+            e->in_recover = failed != NULL;
+
+            if (failed == NULL) {
+                ask_for_frames(c, slot);
+            }
+        }
+
+        if (failed != NULL) {
+            e->recoveries = ETHER_RECOVERIES;
+            say_failure(c, e->port, failed,
+                        "; no frame goes through it until it is plugged in again", line);
+        }
+    }
 }
 
 /*
@@ -4382,22 +4511,12 @@ static void take_frame(struct controller *c, const uint32_t *event)
 
     if (code != CC_SUCCESS && code != CC_SHORT_PACKET) {
         e->receiving = false;
-
-        about(&line, c);
-        say_text(&line, " port ");
-        say_dec(&line, e->port);
-        say_text(&line, ": a frame failed to arrive: ");
-        say_text(&line, completion_name(code));
-        say_text(&line, " (");
-        say_dec(&line, code);
-        say_text(&line, "); nothing is read from it until it is plugged in "
-                        "again");
-        say_send(console, &line);
+        frames_stopped(c, e, false, code);
         return;
     }
 
     got = left < ETHER_SLOT ? ETHER_SLOT - left : 0u;
-    frame = (const uint8_t *)(e->frames + ETHER_IN_AT);
+    frame = (const uint8_t *)(e->frames + ETHER_IN_AT(e->in_next));
 
     /* A zero-length packet is the end of the one before it, not a frame. */
     if (got >= 14u) {
@@ -4477,7 +4596,8 @@ static void take_frame(struct controller *c, const uint32_t *event)
         }
     }
 
-    ask_for_frame(c, slot);
+    ask_for_frame(c, slot, e->in_next);
+    e->in_next = (e->in_next + 1u) % ETHER_INS;
 }
 
 /*
@@ -5116,7 +5236,7 @@ static void use_ethernet(struct controller *c, struct device *d,
         return;
     }
 
-    ask_for_frame(c, d->slot);
+    ask_for_frames(c, d->slot);
     ether_probe(c, d->slot, ecm->bulk_out_packet, line);
 }
 
@@ -8704,6 +8824,11 @@ struct wifi_usb {
 
 static struct wifi_usb wifi;
 
+static bool wifi_attached(void)
+{
+    return wifi.ready;
+}
+
 /*
  * **The station's side** (`wifiring.h`, `docs/wifi.md` W7): `wifid` attaches
  * its ring through `radio_endpoint` once, pulses it when there is something
@@ -11997,6 +12122,7 @@ static void service(struct controller *c, struct say_line *line)
         take_report(c, trb);
         take_note(c, trb);
         take_frame(c, trb);
+        take_sent(c, trb);
         take_video(c, trb);
         take_midi(c, trb);
         take_bt(c, trb);
@@ -12530,8 +12656,10 @@ static void drain(long endpoint, bool may_write, struct say_line *line)
  */
 static void serve_blocks(struct say_line *line)
 {
+    serving_blocks = true;
     drain(writes_endpoint, true, line);
     drain(blocks_endpoint, false, line);
+    serving_blocks = false;
 }
 
 /*
@@ -12672,25 +12800,19 @@ static void eth_drain_out(struct controller *c, unsigned slot,
     uint32_t read = frames_ring->out_read;
     uint32_t write = eth_ring_acquire(&frames_ring->out_write);
 
-    while (eth_ring_ready(write, read) > 0) {
+    /* As many as there are buffers for; `take_sent` goes on with the rest. */
+    while (eth_ring_ready(write, read) > 0
+           && e->out_sent - e->out_done < ETHER_OUTS && !e->out_recover) {
         uint32_t length = frames_ring->out_length[read % ETH_RING_SLOTS];
 
         if (length >= 14u && length <= ETH_RING_SLOT) {
             (void)ether_send(c, slot, eth_ring_out(frames_ring, read),
                              length, packet);
-
-            /* A send waits on the bus, and the adapter may be pulled out
-             * meanwhile, which lets the stack's ring go. */
-            if (frames_ring == NULL) {
-                return;
-            }
         }
 
         read++;
         eth_ring_publish(&frames_ring->out_read, read);
     }
-
-    (void)e;
 }
 
 /*
@@ -14258,6 +14380,7 @@ static void watch(struct controller *list, unsigned count,
                 service(&list[i], line);
                 recover_reports(&list[i], line);
                 recover_bt_acl(&list[i], line);
+                recover_frames(&list[i], line);
             }
         }
 

@@ -199,7 +199,11 @@ struct ieee80211_bss {
     uint8_t  dtim_period;                  /* 0 when there was no TIM */
     uint8_t  rates[IEEE80211_RATES_MAX];   /* 500 kb/s units; 0x80 = basic */
     uint8_t  rate_count;
-    bool     ht;
+    bool     ht;                           /* 802.11n */
+    bool     wmm;                          /* ...which wants this as well */
+    uint8_t  ht_ampdu;                     /* its A-MPDU parameters */
+    uint8_t  ht_mcs[2];                    /* rates with one stream, and with two */
+    uint8_t  ht_protection;                /* 0 to 3, from HT Operation */
     bool     wpa1;                         /* the old vendor WPA element */
     struct ieee80211_rsn rsn;
     uint8_t  rsn_element[IEEE80211_ELEMENT_MAX];
@@ -318,5 +322,20 @@ unsigned ieee80211_from_ethernet(uint8_t *out, unsigned room,
 int ieee80211_to_ethernet(uint8_t *out, unsigned room,
                           const uint8_t *frame, unsigned length,
                           unsigned *out_length);
+
+/* What a radio can do of 802.11n, as its HT Capabilities element says it
+ * (9.4.2.55). No streams is a radio without it. */
+struct ieee80211_ht {
+    uint16_t capabilities;
+    uint8_t  ampdu;
+    uint8_t  streams;
+};
+
+/* That element and WMM's, which end an association request for 802.11n. */
+#define IEEE80211_HT_ELEMENTS 37u
+unsigned ieee80211_put_ht(uint8_t *out, unsigned room, const struct ieee80211_ht *ht);
+
+/* True for an association request that asks for 802.11n. */
+bool ieee80211_asks_ht(const uint8_t *frame, unsigned length);
 
 #endif /* KOSMOS_SERVERS_WIFI_IEEE80211_H */

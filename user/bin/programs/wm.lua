@@ -8766,7 +8766,7 @@ end
 -- One table, for the reason `osd` is one.
 --
 local machine_keys = {
-  POWER = 116, BRIGHTNESSDOWN = 224, BRIGHTNESSUP = 225,
+  POWER = 116, BRIGHTNESSDOWN = 224, BRIGHTNESSUP = 225, LID = 250,
   STEP = 16,
 }
 
@@ -8805,7 +8805,30 @@ function machine_keys.brightness(up)
   end
 end
 
+-- The lid shut turns the screen's light off, and locks where locking after a
+-- while is on. The lid opened, or any key, lights it again.
+function machine_keys.lid(shut)
+  local b = machine_keys.have_backlight and machine_keys.backlight
+
+  if not b or shut == (machine_keys.dark or false) then return end
+
+  local ok, why = b.dark(shut)
+
+  machine_keys.dark = ok and shut or false
+  print(("wm: the lid %s, the light %s"):format(shut and "shut" or "open",
+        ok and (shut and "off" or "on") or "unchanged - " .. tostring(why)))
+
+  if shut then OUT.lock.away() end
+end
+
 function machine_keys.take(code, down)
+  if code == machine_keys.LID then
+    machine_keys.lid(down)
+    return true
+  end
+
+  if down and machine_keys.dark then machine_keys.lid(false) end
+
   if code == machine_keys.POWER then
     if down then
       -- Shut down, the menu - which has Restart and Shut Down in it, so it

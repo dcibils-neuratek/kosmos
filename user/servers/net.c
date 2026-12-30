@@ -374,6 +374,7 @@ struct conn {
     bool     held;                  /* the SYN waits for an address, or a neighbour's */
     uint64_t tried_at;              /* when a held SYN was last tried */
     uint32_t advertised;            /* the window the far end was last told, in bytes */
+    bool     owed;                  /* a segment taken and not acknowledged yet */
 
     /* What arrived ahead of `rcv_nxt`, already in the ring past `in_write`
      * (`tcp_reasm.h`), and how often a piece was kept that way. */
@@ -443,6 +444,7 @@ struct conn {
 static struct {
     bool     has_card;
     uint8_t  mac[6];
+    bool     owing;                 /* a connection has `owed` set */
 
     /* `opt/kosmos/net_drop=N`: every Nth data segment not sent, as if the
      * wire had lost it - for a suite to see the stack send it again
@@ -3095,6 +3097,7 @@ static bool tcp_send(struct conn *c, uint32_t flags, uint32_t seq,
     }
 
     memset(segment, 0, TCP_HEADER + 40);
+    c->owed = false;                /* every segment carries the acknowledgement */
 
     put_be16(segment + TCP_SPORT, c->local_port);
     put_be16(segment + TCP_DPORT, c->remote_port);
@@ -4308,7 +4311,7 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
      * TCP's byte at a number is that byte, so overlap needs no policy, and
      * a piece before `rcv_nxt` is trimmed to what is new.
      *
-     * Every piece is acknowledged at once. In order, that says how far the
+     * Every piece is acknowledged once what has arrived is read. In order, that says how far the
      * bytes now run, which may be well past it; out of order, it is the
      * same acknowledgement again, and three of those make the far end send
      * the missing one now rather than at its timer (RFC 5681 4.2).
@@ -4385,7 +4388,14 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
             }
         }
 
-        (void)tcp_send(c, TCP_ACK_FLAG, c->snd_nxt, NULL, 0);
+        /* In order, one acknowledgement answers two segments, as RFC 9293
+         * 3.8.6.3 allows: the second, or the last that has arrived
+         * (`owed_send`). Out of order each is said at once. */
+        if (!c->owed && len > 0 && past == 0 && c->ahead.count == 0) {
+            c->owed = net.owing = true;
+        } else {
+            (void)tcp_send(c, TCP_ACK_FLAG, c->snd_nxt, NULL, 0);
+        }
     }
 
     /*
@@ -4666,7 +4676,7 @@ static void loop_drain(void)
     }
 }
 
-static void drain(void)
+static void drain_frames(void)
 {
     loop_drain();
 
@@ -4720,6 +4730,31 @@ static void drain(void)
             ip_receive(net.frame + ETH_HEADER, (unsigned)got - ETH_HEADER, VIA_ETH);
         }
     }
+}
+
+/* The acknowledgements still owed once everything that arrived is read. */
+static void owed_send(void)
+{
+    unsigned i;
+
+    if (!net.owing) {
+        return;
+    }
+    net.owing = false;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+
+        if (c->owed) {
+            (void)tcp_send(c, TCP_ACK_FLAG, c->snd_nxt, NULL, 0);
+        }
+    }
+}
+
+static void drain(void)
+{
+    drain_frames();
+    owed_send();
 }
 
 /*------------------------------------------------------------------------

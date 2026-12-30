@@ -642,10 +642,10 @@ answer, and brings 9 Mb/s with replies in 4 ms.
 What holds it at 9 Mb/s is one frame at a time. The access point sends each at 54 Mb/s, the fastest rate the station
 offers, and the network stack answers every one with a frame of its own. In order:
 
-- **W11a. 802.11n, receiving.** The station offers HT20 and says so to the firmware; the driver answers the access
+- **W11a. 802.11n, receiving - built in 0.12.520**, 9 to 24 Mb/s on the T14 (`testing.md` 18.1428). The station offers HT20 and says so to the firmware; the driver answers the access
   point's request to send in bundles (ADDBA), allots the receive queue's reordering in the firmware, and hands frames
   up in order. This is where most of the speed is.
-- **W11b. One acknowledgement for two segments** in the network stack, as RFC 1122 allows, which every radio gains
+- **W11b. One acknowledgement for two segments - built in 0.12.520**, in the network stack, as RFC 1122 allows, which every radio gains
   from.
 - **W11c. Both antennas**, 40 and 80 MHz, and 802.11ac's rates.
 - **W11d. Sending in bundles**, for uploads and sharing.

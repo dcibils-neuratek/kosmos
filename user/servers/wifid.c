@@ -1609,6 +1609,11 @@ static void station_setup(const uint8_t addr[6], bool simulated,
      * wrong password ends in its deauthentication and is called that. */
     config.handshake_timeout = 5000u;
     config.tries = 3u;
+    if (!simulated && w.wring != NULL) {
+        config.ht.capabilities = w.wring->ht_capabilities;
+        config.ht.ampdu = w.wring->ht_ampdu;
+        config.ht.streams = w.wring->ht_streams;
+    }
     station_init(&station, &config, &crypto);
 }
 

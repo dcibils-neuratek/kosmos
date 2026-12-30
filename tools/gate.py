@@ -1638,7 +1638,7 @@ SUITES = [
           alone=True, x86=True),
     Suite("x86-usb-1", ["python3", "tools/run_x86.py", X86, "--parts",
                         "usb,usb_blocks,usb_diskbench,usb_home,"
-                        "usb_second_stick,usb_home_late,usb_ethernet,usb_replug,"
+                        "usb_second_stick,usb_home_late,usb_ethernet,usb_replug,usb_slow_stick,"
                         "usb_stack"],
           x86=True),
     Suite("x86-usb-2", ["python3", "tools/run_x86.py", X86, "--parts",

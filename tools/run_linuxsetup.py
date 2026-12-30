@@ -137,11 +137,19 @@ def clipboard(guest, until, check, since, picture):
 
     # Linux to Kosmos: the word on foot's first row.
     keys("clear; echo fromlinux\n")
-    time.sleep(2)
-    click(px + 30, py + 12, 2)
     mark = len(guest.seen)
-    guest.sendkey("ctrl-shift-c")
-    check(until(r"linux: clipboard: took 9 bytes", mark, 15) is not None,
+
+    # The word is chosen again while a slow Linux has not drawn it yet.
+    for _ in range(4):
+        time.sleep(2)
+        click(px + 30, py + 12, 2)
+        guest.sendkey("ctrl-shift-c")
+        took = until(r"linux: clipboard: took 9 bytes", mark, 6)
+
+        if took:
+            break
+
+    check(took is not None,
           "the word copied in Linux did not come out: %r" % guest.seen[mark:][-400:])
     click(*field)
     guest.sendkey("ctrl-a")

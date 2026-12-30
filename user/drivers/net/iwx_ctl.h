@@ -59,6 +59,7 @@
 #define IWX_CAPA_CDB_SUPPORT           40u
 #define IWX_CAPA_ULTRA_HB_CHANNELS     48u
 #define IWX_API_SMART_FIFO_OFFLOAD     68u
+#define IWX_CAPA_BAID_ML_SUPPORT       63u
 
 /* What the firmware and the device table say, read once. */
 struct iwx_ctl_facts {
@@ -85,6 +86,8 @@ struct iwx_ctl_facts {
     unsigned tlc_version;       /* TLC_MNG_CONFIG_CMD's: 4 is written */
     bool     sf_offload;        /* the firmware runs the smart FIFO itself */
     unsigned key_version;       /* SEC_KEY_CMD's: 1 is written */
+    bool     baid;              /* RX_BAID_ALLOCATION_CONFIG_CMD is taken */
+    unsigned baid_version;      /* ...and its removal is 1's or 2's */
 };
 
 /* What NVM_GET_INFO said (`iwx_nvm_get`). */
@@ -110,6 +113,10 @@ struct iwx_join_bss {
     uint8_t  dtim_count, dtim_period;
     uint8_t  rates[IWX_BSS_RATES_MAX];   /* 500 kb/s units; 0x80 marks a basic rate */
     uint8_t  rate_count;
+    bool     ht;                /* this station asked for 802.11n */
+    uint8_t  ht_ampdu;          /* the network's A-MPDU parameters */
+    uint8_t  ht_mcs[2];         /* its rates with one stream and with two */
+    uint8_t  ht_protection;     /* who else is on the channel (9.4.2.56) */
 };
 
 enum iwx_ctl_stage {
@@ -144,6 +151,8 @@ enum iwx_ctl_stage {
     IWX_CTL_ASSOC_TLC,
     IWX_CTL_ASSOCIATED,         /* the firmware knows it is associated */
     IWX_CTL_KEY,                /* a key being installed, back to ASSOCIATED */
+    IWX_CTL_BUNDLES,            /* an agreement on bundles, back to ASSOCIATED */
+    IWX_CTL_LEAVE_BUNDLES,      /* every agreement ended */
     IWX_CTL_LEAVE_KEYS,         /* `iwx_deauth`'s first step: every key removed */
     IWX_CTL_LEAVE_SF,           /* `iwx_run_stop`, then on as from JOINED */
     IWX_CTL_LEAVE_BEACON_FILTER,
@@ -181,6 +190,14 @@ struct iwx_ctl {
         uint8_t index;
         uint8_t key[16];
     } key;                      /* the key being installed, wiped once in */
+    struct {
+        uint8_t  tid;
+        uint16_t first, window;
+        bool     end;           /* ended rather than made */
+        uint32_t id;            /* the firmware's number, IWX_BAID_REFUSED if none */
+    } ba;                       /* the agreement being made or ended */
+    uint8_t  ba_tids;           /* a bit for each made */
+    uint8_t  ba_ids[8];
     uint64_t queue_tfds;        /* the management queue's TFDs and byte counts */
     uint64_t queue_counts;
     bool     protecting;        /* the session has not ended */
@@ -232,6 +249,15 @@ bool iwx_ctl_associate(struct iwx_ctl *c, const struct iwx_join_bss *latest, uin
  * other stage or for another id. */
 bool iwx_ctl_key(struct iwx_ctl *c, bool pairwise, uint8_t index, const uint8_t key[16]);
 
+/* Bundles of up to `window` frames agreed on `tid`, from ASSOCIATED and back
+ * to it: `ba.id` is then the firmware's number for them, or
+ * IWX_BAID_REFUSED. False at any other stage. */
+#define IWX_BAID_REFUSED 0xffffffffu
+bool iwx_ctl_bundles(struct iwx_ctl *c, uint8_t tid, uint16_t first, uint16_t window);
+
+/* The agreement on `tid` ended, the same way. */
+bool iwx_ctl_no_bundles(struct iwx_ctl *c, uint8_t tid);
+
 /* The firmware told to forget the network, from JOINED or ASSOCIATED,
  * its keys first, ending at READY. */
 bool iwx_ctl_leave(struct iwx_ctl *c);
@@ -240,6 +266,9 @@ bool iwx_ctl_leave(struct iwx_ctl *c);
  * (`iwx_fw_valid_tx_ant` and `_rx_ant`). */
 uint32_t iwx_tx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n);
 uint32_t iwx_rx_chains(const struct iwx_ctl_facts *f, const struct iwx_nvm *n);
+
+/* How many streams it can receive at once: 1, or 2 with two antennas. */
+unsigned iwx_rx_streams(const struct iwx_ctl_facts *f, const struct iwx_nvm *n);
 
 /* The stage's name, for the log. */
 const char *iwx_ctl_stage_name(enum iwx_ctl_stage s);

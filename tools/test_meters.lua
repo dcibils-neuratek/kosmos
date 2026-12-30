@@ -524,6 +524,22 @@ do
         "lanes: a counter that went back is nought, and a core that gave none keeps its lane")
 end
 
+-- The battery's two warnings.
+do
+  local said, told = nil, {}
+
+  for _, step in ipairs{ { 60 }, { 11 }, { 10 }, { 9 }, { 5 }, { 3 }, { 3, "charging" }, { 4 }, { 100, "holding" }, { 8 } } do
+    local low
+
+    low, said = meters.battery_low({ percent = step[1], state = step[2] or "discharging" }, said)
+    told[#told + 1] = low or 0
+  end
+
+  check(table.concat(told, " ") == "0 0 10 0 5 0 0 5 0 10",
+        "battery: 10 and 5 once each, and again after the charger: " .. table.concat(told, " "))
+  check(meters.battery_low(nil, 10) == nil, "battery: none to warn of")
+end
+
 print(("test_meters: %d checks, %d failed%s"):format(checks, fails,
       control and (" (control " .. control .. ")") or ""))
 os.exit(fails == 0 and 0 or 1)

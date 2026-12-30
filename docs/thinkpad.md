@@ -1168,7 +1168,8 @@ and Diego agreed on 19 September to switch.
 lid report to the system rather than the firmware. The power button is now a
 key, `KEY_POWER`, and the window manager shuts down on it; holding it four
 seconds still forces the machine off, because that is the chipset's. The lid
-does nothing, as it did. The fans and the temperature stay the controller's.
+did nothing until 0.12.520; now shutting it turns the screen's light off. The
+controller says so with query 2Bh, and 2Ah as it opens. The fans and the temperature stay the controller's.
 
 **How it is done** (`hal/pc/ec.c`), from the FADT the T14 gave:
 

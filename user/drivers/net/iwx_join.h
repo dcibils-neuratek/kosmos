@@ -29,6 +29,8 @@
 #define IWX_MCAST_FILTER_CMD           0xd0u
 #define IWX_REPLY_SF_CFG_CMD           0xd1u
 #define IWX_TLC_MNG_CONFIG_CMD         0x0fu   /* data path group */
+#define IWX_RX_BAID_CMD                0x16u   /* data path group */
+#define IWX_BAIDS                      32u     /* IWX_MAX_BAID */
 #define IWX_SEC_KEY_CMD                0x18u   /* data path group */
 #define IWX_KEY_FLAG_CCMP              0x02u   /* IWX_SEC_KEY_FLAG_* */
 #define IWX_KEY_FLAG_MCAST             0x40u
@@ -89,5 +91,10 @@ void iwx_join_key(bool add, bool pairwise, uint8_t index, const uint8_t *key,
 
 /* The firmware's two acknowledgement rate masks for the network's basic rates. */
 void iwx_ack_rates(const struct iwx_join_bss *bss, uint32_t *cck, uint32_t *ofdm);
+
+/* struct iwx_rx_baid_cfg_cmd, 16 bytes: an agreement on bundles added for a
+ * TID, or removed - by its number for version 1, or by its TID at -1. */
+void iwx_join_bundles(uint8_t tid, uint16_t first, uint16_t window, struct iwx_cmd *out);
+void iwx_join_no_bundles(uint8_t tid, int id, struct iwx_cmd *out);
 
 #endif

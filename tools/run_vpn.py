@@ -342,7 +342,9 @@ def main():
         multicast = wire.count("multicast")
         if other:
             fails.append("with the VPN on, these reached the wire around it: " + ", ".join(other))
-        if wire.count("wireguard") < 700:
+        # The machine's own datagrams: an acknowledgement for every two of
+        # the megabyte's 760 segments, and the page.
+        if wire.count("wireguard") < 380:
             fails.append("only %d WireGuard datagrams for a megabyte and a page"
                          % wire.count("wireguard"))
 

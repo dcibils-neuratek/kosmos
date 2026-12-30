@@ -102,6 +102,8 @@ void iwx_ctl_facts(const struct iwx_firmware *f, const struct iwx_device *d,
     out->rate_v2 = iwx_firmware_notif_version(f, IWX_LONG_GROUP, IWX_TX_CMD) > 6;
     out->tlc_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
     out->sf_offload = iwx_firmware_api(f, IWX_API_SMART_FIFO_OFFLOAD);
+    out->baid = iwx_firmware_capa(f, IWX_CAPA_BAID_ML_SUPPORT);
+    out->baid_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_RX_BAID_CMD);
     out->key_version = iwx_firmware_cmd_version(f, IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD);
 }
 
@@ -135,7 +137,8 @@ const char *iwx_ctl_stage_name(enum iwx_ctl_stage s)
         "scan", "scanning", "PHY context", "RLC", "MAC context", "binding",
         "station", "management queue", "session protection", "joined",
         "station updated", "MAC context associated", "smart FIFO", "multicast filter",
-        "power", "MAC power", "rate scaling", "associated", "key", "keys removed",
+        "power", "MAC power", "rate scaling", "associated", "key", "bundles", "bundles ended",
+        "keys removed",
         "smart FIFO off", "beacon filter off", "MAC context disassociated", "session ended",
         "station drained", "queue flushed", "station undrained", "queue removed", "station removed",
         "binding removed", "MAC context removed", "PHY context removed", "failed",
@@ -165,7 +168,7 @@ static uint8_t *command(struct iwx_cmd *out, uint8_t group, uint8_t code, uint16
 static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
 {
     const struct iwx_ctl_facts *f = &c->facts;
-    uint8_t *p;
+    uint8_t *p, tid;
     uint32_t flags;
 
     switch (c->stage) {
@@ -261,6 +264,19 @@ static bool stage_command(struct iwx_ctl *c, struct iwx_cmd *out)
     case IWX_CTL_KEY:
         iwx_join_key(true, c->key.pairwise, c->key.index, c->key.key, out);
         return true;
+    case IWX_CTL_BUNDLES:
+        if (c->ba.end) {
+            iwx_join_no_bundles(c->ba.tid, f->baid_version == 1 ? (int)c->ba_ids[c->ba.tid] : -1,
+                                out);
+        } else {
+            iwx_join_bundles(c->ba.tid, c->ba.first, c->ba.window, out);
+        }
+        return true;
+    case IWX_CTL_LEAVE_BUNDLES:
+        if (c->ba_tids == 0) return false;
+        tid = (uint8_t)__builtin_ctz(c->ba_tids);
+        iwx_join_no_bundles(tid, f->baid_version == 1 ? (int)c->ba_ids[tid] : -1, out);
+        return true;
     case IWX_CTL_LEAVE_KEYS:            /* the pairwise key, then the group keys by id */
         if (c->pairwise_key) {
             iwx_join_key(false, true, 0, NULL, out);
@@ -332,6 +348,20 @@ bool iwx_ctl_next(struct iwx_ctl *c, uint8_t idx, struct iwx_cmd *out)
 /* An answer to the stage's command: its payload checked, the sequence on. */
 static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
 {
+    if (c->stage == IWX_CTL_BUNDLES) {
+        bool made = !c->ba.end && !(p->group & IWX_CMD_FAILED) && p->payload_length == 4 &&
+                    le32(p->payload) < IWX_BAIDS;
+
+        if (c->ba.end) c->ba_tids &= (uint8_t)~(1u << c->ba.tid);
+        c->ba.id = made ? le32(p->payload) : IWX_BAID_REFUSED;
+        if (made) {
+            c->ba_tids |= (uint8_t)(1u << c->ba.tid);
+            c->ba_ids[c->ba.tid] = (uint8_t)c->ba.id;
+        }
+        c->stage = IWX_CTL_ASSOCIATED;
+        c->sent = c->answered = false;
+        return;
+    }
     if (p->group & IWX_CMD_FAILED) {
         fail(c, "the firmware refused a command");
         return;
@@ -391,6 +421,13 @@ static void answered(struct iwx_ctl *c, const struct iwx_rx_packet_view *p)
         c->stage = IWX_CTL_ASSOCIATED;
         c->sent = c->answered = false;
         return;
+    }
+    if (c->stage == IWX_CTL_LEAVE_BUNDLES) {
+        c->ba_tids &= (uint8_t)(c->ba_tids - 1u);
+        if (c->ba_tids) {
+            c->sent = c->answered = false;
+            return;
+        }
     }
     if (c->stage == IWX_CTL_LEAVE_KEYS) {
         if (c->pairwise_key) c->pairwise_key = false;
@@ -499,10 +536,29 @@ bool iwx_ctl_key(struct iwx_ctl *c, bool pairwise, uint8_t index, const uint8_t 
     return true;
 }
 
+bool iwx_ctl_bundles(struct iwx_ctl *c, uint8_t tid, uint16_t first, uint16_t window)
+{
+    if (c->stage != IWX_CTL_ASSOCIATED || tid >= sizeof(c->ba_ids)) return false;
+    c->ba.tid = tid;
+    c->ba.first = first;
+    c->ba.window = window;
+    c->ba.end = false;
+    c->stage = IWX_CTL_BUNDLES;
+    c->sent = c->answered = false;
+    return true;
+}
+
+bool iwx_ctl_no_bundles(struct iwx_ctl *c, uint8_t tid)
+{
+    if (!iwx_ctl_bundles(c, tid, 0, 0)) return false;
+    c->ba.end = true;
+    return true;
+}
+
 bool iwx_ctl_leave(struct iwx_ctl *c)
 {
     if (c->stage == IWX_CTL_ASSOCIATED) {
-        c->stage = IWX_CTL_LEAVE_KEYS;
+        c->stage = IWX_CTL_LEAVE_BUNDLES;
     } else if (c->stage == IWX_CTL_JOINED) {
         c->stage = IWX_CTL_LEAVE_PROTECT;
     } else {

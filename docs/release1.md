@@ -61,8 +61,8 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-21 | **System Monitor redesigned** (`sysmonitor-redesign.md`, R1 to R9, agreed 29 December). R1 to R6 and R8 BUILT (0.12.518, 0.12.519); R7 and R9 to be | L |
 | R1-22 | **SVG files opened** in Preview, Quick Look, Tracker, Write and Paint, by one reader; then icons drawn live from SVG, and any scale from 100 to 200% and no bitmap in the desktop's own drawing (`roadmap.md`, SV1 to SV5, agreed 29 December) | L |
 | R1-23 | **Every network adapter in one place** - cable, USB, Wi-Fi and VPN, each with its own name, state, address, speed and which one is in use (asked for 29 December, after the T14's Ethernet page showed the Wi-Fi card's name over the USB adapter's address). The cable is used first and Wi-Fi when it goes, which works; the window has to say so: one **In use** mark, the order they are taken in and a way to change it, and each adapter's own address (the Wi-Fi page showed the cable's). Drawn 29 December (`netadapters.html`), for Diego to agree | M |
-| R1-24 | **A slow USB stick holds up nothing else** - on the T14, 29 December, with `/Home` on the stick and packages being written, the network answered after up to 2.4 s (0.46 ms when idle) and System Monitor stopped responding for seconds. The USB driver waits for the stick inside a write, and meanwhile sends no Ethernet frame and answers no request; the network stack waits on the driver. To be: frames sent without waiting, requests answered during a write, and System Monitor drawing what it last heard | M |
-| R1-25 | **The T14 as smooth as the M700** (Diego, 29 December: "we need to focus on making the laptop super smooth to use", "like the speed, the display, screen speed using the GPU drawing") - its Iris Xe graphics chip doing the copying and composing as the M700's does, each step measured on both machines before and after; Wi-Fi at a usable speed; what a slow stick holds up (R1-24). **Done in 0.12.519** (`testing.md` 18.1427): the processor's own speed, which puts its drawing ahead of the M700's; Wi-Fi on 5 GHz at 9 Mb/s with replies in 4 ms; the launcher in 65 ms; six seconds of the start. To be: 802.11n (`wifi.md` W11), the Gen12 engines | L |
+| R1-24 | **A slow USB stick holds up nothing else** - on the T14, 29 December, with `/Home` on the stick and packages being written, the network answered after up to 2.4 s (0.46 ms when idle) and System Monitor stopped responding for seconds. The USB driver waits for the stick inside a write, and meanwhile sends no Ethernet frame and answers no request; the network stack waits on the driver. **Built in 0.12.520**: Ethernet frames sent without waiting, and requests answered during a write (`testing.md` 18.1428: 1,088 ms before, under 1 ms now, in QEMU). To be: System Monitor and Tracker drawing what they last heard; Bluetooth commands and a Wi-Fi dongle's frames, which still wait | M |
+| R1-25 | **The T14 as smooth as the M700** (Diego, 29 December: "we need to focus on making the laptop super smooth to use", "like the speed, the display, screen speed using the GPU drawing") - its Iris Xe graphics chip doing the copying and composing as the M700's does, each step measured on both machines before and after; Wi-Fi at a usable speed; what a slow stick holds up (R1-24). **Done in 0.12.519** (`testing.md` 18.1427): the processor's own speed, which puts its drawing ahead of the M700's; Wi-Fi on 5 GHz at 9 Mb/s with replies in 4 ms; the launcher in 65 ms; six seconds of the start. **In 0.12.520**: 802.11n, 9 Mb/s to 24; the lid; the battery's warnings. To be: the Gen12 copy engine, then channels of 40 and 80 MHz (`wifi.md` W11c, W11d) | L |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.
@@ -581,10 +581,10 @@ be corrected when R5 lands.
   Release 1. Contents can wait.
 - **Servers**: kept. Every server is off in a release, and its page says
   what turning one on exposes.
-- **The first start on a laptop**: what closing the lid does today is
-  unverified. With no AML interpreter (`hal/pc/acpi.c`: "No AML") there is
-  no S3 and no lid event. At least the screen should not stay lit with the
-  lid shut, and the known-limits page should say so.
+- **The first start on a laptop**: there is no sleep. Since 0.12.520 a ThinkPad's
+  lid turns the screen's light off as it shuts, read from its embedded
+  controller, and locks if locking after a while is on. Not yet tried by
+  shutting a real lid.
 
 ---
 

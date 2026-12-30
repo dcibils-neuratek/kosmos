@@ -221,6 +221,24 @@ static bool bring_up(long console)
     return true;
 }
 
+/* The on-time the light had when it was turned off, or 0 while it is on. */
+static uint32_t dark_from;
+
+static void go_dark(bool dark)
+{
+    struct backlight_controller c;
+
+    read_controller(lit, &c);
+
+    if (dark && dark_from == 0 && c.on_time != 0) {
+        dark_from = c.on_time;
+        mmio_write32(lit + PWM_ON_TIME, 0);
+    } else if (!dark && dark_from != 0) {
+        mmio_write32(lit + PWM_ON_TIME, dark_from);
+        dark_from = 0;
+    }
+}
+
 static void answer(const struct message *in, uint64_t sender)
 {
     struct message out;
@@ -235,7 +253,8 @@ static void answer(const struct message *in, uint64_t sender)
     out.length = (uint32_t)sizeof(*rep);
 
     if (in->length < sizeof(*req)
-        || (req->op != BACKLIGHT_OP_GET && req->op != BACKLIGHT_OP_SET)) {
+        || (req->op != BACKLIGHT_OP_GET && req->op != BACKLIGHT_OP_SET
+            && req->op != BACKLIGHT_OP_DARK)) {
         rep->error = BACKLIGHT_ERR_BAD_OP;
         (void)kosmos_reply(sender, &out);
         return;
@@ -245,6 +264,12 @@ static void answer(const struct message *in, uint64_t sender)
         rep->error = BACKLIGHT_ERR_NO_DEVICE;
         (void)kosmos_reply(sender, &out);
         return;
+    }
+
+    if (req->op == BACKLIGHT_OP_DARK) {
+        go_dark(req->level != 0);
+    } else if (req->op == BACKLIGHT_OP_SET) {
+        go_dark(false);
     }
 
     read_controller(lit, &c);
@@ -265,6 +290,11 @@ static void answer(const struct message *in, uint64_t sender)
         if (c.on_time != on_time) {
             rep->error = BACKLIGHT_ERR_UNCHANGED;
         }
+    }
+
+    /* While it is dark, the level it comes back to. */
+    if (dark_from != 0) {
+        c.on_time = dark_from;
     }
 
     rep->level = backlight_level(&c);

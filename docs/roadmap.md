@@ -2368,6 +2368,11 @@ default, balanced, since 0.12.519**, measured on the T14 (`testing.md`
 18.1427); `speed=firmware` leaves it alone. The Power setting in
 Preferences next - a privileged call to change it running.
 
+**An idle core left asleep** (30 December 2026, not started): deeper sleeps were tried on the T14 and drew
+more, 4.2 W against 3.0, with every core woken 250 times a second (`testing.md` 18.1428). The timer has to
+stop on a core with nothing to run first, which is the one-shot timer of `architecture.md` 5; then the deeper
+sleeps are worth measuring again.
+
 **Monitor, refreshed** - Diego, 11 October 2026: "cpu monitor app needs a
 refresh", "Put the cpu name and model in the app not in the title as it
 can't be shown entirely", "each core bar is unnecessary", "Just leave the

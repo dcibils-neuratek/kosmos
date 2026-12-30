@@ -243,10 +243,10 @@ Each is small, has its own check, and leaves the window working.
    cut words.
 4. **R4, the Overview and its sentence**, with `verdict.lua` tested on the Mac
    for each line of its table.
-5. **R5, Memory, and Heat and power.**
-6. **R6, Disks and Network**, with their totals.
+5. **R5, Memory, and Heat and power.** BUILT (0.12.519)
+6. **R6, Disks and Network**, with their totals. BUILT (0.12.519)
 7. **R7, Graphics.** Looked at on the M700, since QEMU has no such GPU.
-8. **R8, Programs**: the row that opens, search, the four columns.
+8. **R8, Programs**: the row that opens, search, the four columns. BUILT (0.12.519)
 9. **R9, what is no longer used goes**: the tiles, the package graphs, the
    GPU's side column. Every row of the inventory still told. The cost of a
    sample compared with today's, and each page put beside this drawing.

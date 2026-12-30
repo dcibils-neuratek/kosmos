@@ -31,6 +31,14 @@
 
 #define STA_FAT_EN_MSK          (3u << 26)
 #define STA_MIMO_EN_MSK         (3u << 28)
+#define STA_AGG_SIZE_SHIFT      19u
+#define STA_AGG_GAP_SHIFT       23u
+#define MAC_QOS_TGN             (1u << 1)
+#define MAC_HT_PROTECTION       (1u << 23)
+#define MAC_FAT_PROTECTION      (1u << 24)
+#define TLC_MODE_HT             1u
+#define BAID_REMOVE             2u
+#define HT_MAX_MPDU             3839u
 #define STA_DRAIN_FLOW          (1u << 12)
 #define CTXT_INVALID            0xffffffffu
 
@@ -83,11 +91,19 @@ static uint32_t lmac(const struct iwx_ctl_facts *f, uint8_t channel)
     return is_5ghz(channel) && f->cdb ? LMAC_5G : 0u;
 }
 
-/* One chain idle and one active, as `iwx_auth` asks. */
+unsigned iwx_rx_streams(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
+{
+    return !n->mimo_off && __builtin_popcount(iwx_rx_chains(f, n)) > 1 ? 2u : 1u;
+}
+
+/* Both chains listen where the chip has two, since 802.11n may send one
+ * stream to each. */
 static uint32_t rx_chain_info(const struct iwx_ctl_facts *f, const struct iwx_nvm *n)
 {
-    return iwx_rx_chains(f, n) << RX_CHAIN_VALID_POS | 1u << RX_CHAIN_CNT_POS |
-           1u << RX_CHAIN_MIMO_CNT_POS;
+    unsigned streams = f->baid ? iwx_rx_streams(f, n) : 1u;
+
+    return iwx_rx_chains(f, n) << RX_CHAIN_VALID_POS | streams << RX_CHAIN_CNT_POS |
+           streams << RX_CHAIN_MIMO_CNT_POS;
 }
 
 /* struct iwx_phy_context_cmd_uhb (32 bytes), or iwx_phy_context_cmd (28)
@@ -186,6 +202,13 @@ void iwx_join_mac(const uint8_t mac[6], const struct iwx_join_bss *bss, uint16_t
     put32(p + 36, ofdm);
     if (short_ok || (bss->capability & CAP_SHORT_PREAMBLE)) put32(p + 44, MAC_SHORT_PREAMBLE);
     if (short_ok || (bss->capability & CAP_SHORT_SLOT)) put32(p + 48, MAC_SHORT_SLOT);
+    if (bss->ht) {
+        put32(p + 56, MAC_QOS_TGN);
+        /* Others on the channel may not hear 802.11n: it is announced to them. */
+        if (bss->ht_protection == 1u || bss->ht_protection == 3u) {
+            put32(p + 40, MAC_HT_PROTECTION | MAC_FAT_PROTECTION);
+        }
+    }
     put32(p + 52, FILTER_ACCEPT_GRP |
                   (aid == 0 || bss->dtim_period == 0 ? FILTER_IN_BEACON : 0u));
     for (i = 0; i < 4; i++) {
@@ -225,13 +248,23 @@ void iwx_join_binding(const struct iwx_ctl_facts *f, uint8_t channel, uint32_t a
     put32(p + 24, lmac(f, channel));
 }
 
-/* struct iwx_add_sta_cmd, 48 bytes, for a network without HT. */
+/* struct iwx_add_sta_cmd, 48 bytes; with 802.11n, the bundles the access
+ * point takes. */
 void iwx_join_station(const struct iwx_join_bss *bss, bool update, struct iwx_cmd *out)
 {
     uint8_t *p = command(out, IWX_LONG_GROUP, IWX_ADD_STA, 48);
 
     p[0] = update ? 1 : 0;
     if (!update) memcpy(p + 8, bss->bssid, 6);
+    if (update && bss->ht) {
+        unsigned gap = bss->ht_ampdu >> 2 & 7u;
+
+        put32(p + 20, (uint32_t)(bss->ht_ampdu & 3u) << STA_AGG_SIZE_SHIFT |
+                      (gap >= 4u ? (uint32_t)gap << STA_AGG_GAP_SHIFT : 0u));
+        put32(p + 24, STA_FAT_EN_MSK | STA_MIMO_EN_MSK | 0xfu << STA_AGG_SIZE_SHIFT |
+                      7u << STA_AGG_GAP_SHIFT);
+        return;
+    }
     put32(p + 24, STA_FAT_EN_MSK | STA_MIMO_EN_MSK);           /* station_flags_msk */
 }
 
@@ -330,6 +363,11 @@ bool iwx_join_tlc(const struct iwx_join_bss *bss, struct iwx_cmd *out)
     p[6] = TLC_CHAIN_A;
     put16(p + 10, rates);
     put16(p + 24, IEEE80211_MAX_LEN);
+    if (bss->ht) {
+        p[5] = TLC_MODE_HT;
+        put16(p + 12, bss->ht_mcs[0]);                          /* one stream, 20 to 80 MHz */
+        put16(p + 24, HT_MAX_MPDU);
+    }
     return true;
 }
 
@@ -346,4 +384,24 @@ void iwx_join_key(bool add, bool pairwise, uint8_t index, const uint8_t *key,
     put32(p + 8, index);
     put32(p + 12, IWX_KEY_FLAG_CCMP | (pairwise ? 0u : IWX_KEY_FLAG_MCAST));
     if (add) memcpy(p + 16, key, 16);
+}
+
+/* struct iwx_rx_baid_cfg_cmd: the action, then what it needs. */
+void iwx_join_bundles(uint8_t tid, uint16_t first, uint16_t window, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_DATA_PATH_GROUP, IWX_RX_BAID_CMD, 16);
+
+    put32(p + 4, 1u);                                           /* station 0 */
+    p[8] = tid;
+    put16(p + 12, first);
+    put16(p + 14, window);
+}
+
+void iwx_join_no_bundles(uint8_t tid, int id, struct iwx_cmd *out)
+{
+    uint8_t *p = command(out, IWX_DATA_PATH_GROUP, IWX_RX_BAID_CMD, 16);
+
+    put32(p, BAID_REMOVE);
+    put32(p + 4, id >= 0 ? (uint32_t)id : 1u);
+    if (id < 0) put32(p + 8, tid);
 }

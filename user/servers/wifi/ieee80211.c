@@ -27,6 +27,7 @@ static const uint8_t SNAP_BRIDGE[6]  = { 0xAA, 0xAA, 0x03, 0x00, 0x00, 0xF8 };
 
 /* The old WPA element: vendor 00-50-F2, type 1. */
 static const uint8_t WPA1_OUI[4] = { 0x00, 0x50, 0xF2, 0x01 };
+static const uint8_t WMM_OUI[4] = { 0x00, 0x50, 0xF2, 0x02 };
 
 int ieee80211_parse_header(const uint8_t *frame, unsigned length,
                            struct ieee80211_hdr *out)
@@ -349,7 +350,14 @@ static int elements(const uint8_t *p, unsigned length,
             break;
 
         case IEEE80211_EID_HT_CAP:
-            b->ht = true;
+            /* 26 bytes: what it can do, the A-MPDU parameters, then a bit
+             * for each rate (9.4.2.55). */
+            if (n >= 26u) {
+                b->ht = true;
+                b->ht_ampdu = e[2];
+                b->ht_mcs[0] = e[3];
+                b->ht_mcs[1] = e[4];
+            }
             break;
 
         case IEEE80211_EID_HT_OP:
@@ -360,6 +368,7 @@ static int elements(const uint8_t *p, unsigned length,
             if (!ht_op) {
                 ht_op = true;
                 ht_channel = e[0];
+                b->ht_protection = n > 2u ? e[2] & 3u : 0u;
             }
             break;
 
@@ -379,6 +388,9 @@ static int elements(const uint8_t *p, unsigned length,
         case IEEE80211_EID_VENDOR:
             if (n >= 4u && memcmp(e, WPA1_OUI, 4) == 0) {
                 b->wpa1 = true;
+            }
+            if (n >= 5u && memcmp(e, WMM_OUI, 4) == 0) {
+                b->wmm = true;
             }
             break;
 
@@ -806,4 +818,39 @@ int ieee80211_to_ethernet(uint8_t *out, unsigned room,
     *out_length = 14u + payload;
 
     return IEEE80211_OK;
+}
+
+unsigned ieee80211_put_ht(uint8_t *out, unsigned room, const struct ieee80211_ht *ht)
+{
+    static const uint8_t wmm[9] = { IEEE80211_EID_VENDOR, 7, 0x00, 0x50, 0xF2, 2, 0, 1, 0 };
+
+    if (room < IEEE80211_HT_ELEMENTS) {
+        return 0;
+    }
+    memset(out, 0, IEEE80211_HT_ELEMENTS);
+    out[0] = IEEE80211_EID_HT_CAP;
+    out[1] = 26u;
+    put_le16(out + 2, ht->capabilities);
+    out[4] = ht->ampdu;
+    out[5] = 0xFFu;
+    out[6] = ht->streams > 1u ? 0xFFu : 0u;
+    memcpy(out + 28, wmm, sizeof(wmm));
+
+    return IEEE80211_HT_ELEMENTS;
+}
+
+bool ieee80211_asks_ht(const uint8_t *frame, unsigned length)
+{
+    unsigned at = IEEE80211_MGMT_HDR + 4u;
+
+    if (length < at || frame[0] != (IEEE80211_ASSOC_REQ << 4)) {
+        return false;
+    }
+    while (length - at >= 2u && frame[at + 1] <= length - at - 2u) {
+        if (frame[at] == IEEE80211_EID_HT_CAP) {
+            return true;
+        }
+        at += 2u + frame[at + 1];
+    }
+    return false;
 }

@@ -88,6 +88,10 @@
 #define KEY_BRIGHTNESSDOWN 224
 #define KEY_BRIGHTNESSUP   225
 
+/* A laptop's lid, held down while it is shut. Evdev has a switch for it
+ * rather than a key, so the number is one evdev leaves free. */
+#define KEY_LID            250
+
 /*
  * The keys processes pressed (`hal_key_push`), for a board's
  * `hal_key_event` and `hal_input_pending` to merge with its own.

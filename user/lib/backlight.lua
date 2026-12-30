@@ -13,7 +13,7 @@
 
 local backlight = {}
 
-local OP_GET, OP_SET = 1, 2
+local OP_GET, OP_SET, OP_DARK = 1, 2, 3
 
 local REQUEST = "<I4I4"
 local REPLY   = "<I4I4"
@@ -54,6 +54,12 @@ end
 function backlight.set(level)
   level = math.max(0, math.min(backlight.FULL, math.floor(level)))
   return request(OP_SET, level)
+end
+
+-- The light off, for a shut lid, or back as it was. Setting a level also
+-- lights it.
+function backlight.dark(on)
+  return request(OP_DARK, on and 1 or 0)
 end
 
 return backlight

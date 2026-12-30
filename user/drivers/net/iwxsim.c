@@ -288,6 +288,19 @@ static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p
         s->tlc_rates = le16(p + 10);
         return 0;
     }
+    if (group == IWX_DATA_PATH_GROUP && code == IWX_RX_BAID_CMD) {
+        uint8_t tid = length == 16 ? p[8] : 8u;
+
+        if (length != 16 || !s->assoc_id || le32(p + 4) != 1u || tid > 7u) return -1;
+        if (le32(p) == 0) {
+            if (s->bundles & 1u << tid) return 32;      /* no number has it */
+            s->bundles |= (uint8_t)(1u << tid);
+            return 5 + tid;
+        }
+        if (le32(p) != 2u || !(s->bundles & 1u << tid)) return -1;
+        s->bundles &= (uint8_t)~(1u << tid);
+        return 0;
+    }
     if (group == IWX_DATA_PATH_GROUP && code == IWX_SEC_KEY_CMD) {
         static const uint8_t no_rsc[8];
         uint32_t id = length == 80 ? le32(p + 8) : 4u, flags = length == 80 ? le32(p + 12) : 0;
@@ -362,7 +375,8 @@ static long join(struct iwxsim *s, uint8_t group, uint8_t code, const uint8_t *p
 
 static bool status_answered(uint8_t group, uint8_t code)
 {
-    return group == IWX_LONG_GROUP && (code == IWX_BINDING_CONTEXT_CMD || code == IWX_ADD_STA);
+    return (group == IWX_LONG_GROUP && (code == IWX_BINDING_CONTEXT_CMD || code == IWX_ADD_STA)) ||
+           (group == IWX_DATA_PATH_GROUP && code == IWX_RX_BAID_CMD);
 }
 
 bool iwxsim_command(struct iwxsim *s, const uint8_t *b, size_t length)

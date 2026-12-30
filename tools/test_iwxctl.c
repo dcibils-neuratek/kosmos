@@ -398,7 +398,14 @@ static void test_mpdu(void)
     p[29] = 1;
     check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 540, "OFDM at 54 Mb/s");
     p[29] = 2;
-    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 0, "an HT rate is not named");
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 650, "802.11n at 65 Mb/s");
+    p[28] = 0x17;
+    p[29] = 0x0a;
+    p[30] = 0x10;
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 3000,
+          "and at 300, two streams in 40 MHz with the short guard");
+    p[29] = 3;
+    check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rate == 0, "an 802.11ac rate is not named");
     p[33] = 0;
     check(iwx_mpdu_read(p, sizeof(p), &m) == IWX_OK && m.rssi == -60, "a chain that heard nothing is ignored");
     p[12] = 1;
@@ -533,6 +540,78 @@ static void test_join(void)
 static uint32_t at32(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* 802.11n: what the firmware is told of the network, and an agreement on
+ * bundles made, ended, and ended by a leave. */
+static void test_ht(void)
+{
+    static struct iwxsim s;
+    static const uint8_t mac[6] = { 0x02, 0x4b, 0x4f, 0x53, 0x4d, 0x53 };
+    struct iwx_ctl c;
+    struct iwx_ctl_facts f = ax201(false);
+    struct iwx_join_bss b = open_bss();
+    struct iwx_cmd cmd;
+    struct iwx_nvm n;
+    const uint8_t *p = cmd.payload;
+    char order[256];
+
+    f.baid = true;
+    f.baid_version = 2;
+    b.ht = true;
+    b.ht_ampdu = 0x1b;
+    b.ht_mcs[0] = b.ht_mcs[1] = 0xff;
+    b.ht_protection = 3;
+
+    memset(&n, 0, sizeof(n));
+    n.rx_chains = 3;
+    iwx_join_rlc(&f, &n, &cmd);
+    check(at32(p + 4) == (3u << 1 | 2u << 10 | 2u << 12), "two chains listen");
+    n.mimo_off = true;
+    iwx_join_rlc(&f, &n, &cmd);
+    check(at32(p + 4) == (3u << 1 | 1u << 10 | 1u << 12), "or one, where two streams are off");
+    iwx_join_mac(mac, &b, 1, IWX_CTXT_MODIFY, &cmd);
+    check(at32(p + 40) == 0x01800000u && at32(p + 56) == 2, "the MAC context: 802.11n, protected");
+    iwx_join_station(&b, false, &cmd);
+    check(at32(p + 20) == 0 && at32(p + 24) == 0x3c000000u, "a new station says nothing of it");
+    iwx_join_station(&b, true, &cmd);
+    check(at32(p + 20) == (3u << 19 | 6u << 23) && at32(p + 24) == 0x3ff80000u,
+          "the update says bundles of 64 KB, 8 us apart");
+    check(iwx_join_tlc(&b, &cmd) && p[5] == 1 && p[6] == 1 && le16at(p + 12) == 0xff &&
+          le16at(p + 14) == 0 && le16at(p + 18) == 0 && le16at(p + 24) == 3839,
+          "rate scaling: 802.11n's eight rates on chain A");
+    iwx_join_no_bundles(3, 9, &cmd);
+    check(cmd.length == 16 && at32(p) == 2 && at32(p + 4) == 9 && at32(p + 8) == 0,
+          "version 1 ends an agreement by its number");
+
+    iwx_ctl_start(&c, &f);
+    iwxsim_init(&s, false);
+    run(&c, &s, order, sizeof(order));
+    b.ht = false;
+    iwx_ctl_join(&c, mac, &b, 0x10000, 0x20000);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_JOINED);
+    check(!iwx_ctl_bundles(&c, 0, 0, 64), "no agreement before the association");
+    c.bss.ht = true;
+    iwx_ctl_associate(&c, &b, 1);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(iwx_ctl_bundles(&c, 0, 100, 64), "bundles agreed for TID 0");
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(c.stage == IWX_CTL_ASSOCIATED && s.bundles == 1 && c.ba.id == 5 && c.ba_tids == 1 &&
+          strcmp(order, "5.16") == 0, "the firmware's number for them is 5");
+    iwx_ctl_bundles(&c, 0, 100, 64);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(c.stage == IWX_CTL_ASSOCIATED && c.ba.id == IWX_BAID_REFUSED,
+          "an agreement the firmware refuses is no failure");
+    iwx_ctl_bundles(&c, 6, 7, 64);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(s.bundles == 0x41 && c.ba.id == 11 && c.ba_tids == 0x41, "and a second for TID 6");
+    iwx_ctl_no_bundles(&c, 0);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_ASSOCIATED);
+    check(s.bundles == 0x40 && c.ba_tids == 0x40, "the first ended");
+    iwx_ctl_leave(&c);
+    walk(&c, &s, order, sizeof(order), IWX_CTL_READY);
+    check(c.stage == IWX_CTL_READY && s.why == NULL && s.bundles == 0 && c.ba_tids == 0 &&
+          strncmp(order, "5.16 1.d1", 9) == 0, "and the other as the network is left");
 }
 
 /* `iwx_run`'s commands after the join, and `iwx_run_stop`'s before the leave. */
@@ -1110,6 +1189,7 @@ int main(void)
     test_join();
     test_join_bytes();
     test_associate();
+    test_ht();
     test_tx();
     test_keys();
     test_rx_open();

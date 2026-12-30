@@ -597,4 +597,17 @@ function LANES:restart()
   self.total, self.switches = nil, nil
 end
 
+-- What to warn of as a battery runs down: 10 or 5, once each as it is
+-- reached, or nil. `said` is what this answered last, and the second answer
+-- is what to pass next time: the charger forgets it.
+function meters.battery_low(bat, said)
+  if not bat or bat.state ~= "discharging" then return nil, nil end
+
+  local at = bat.percent <= 5 and 5 or bat.percent <= 10 and 10 or nil
+
+  if not at or (said and said <= at) then return nil, said end
+
+  return at, at
+end
+
 return meters

@@ -271,6 +271,18 @@ function M.new(who)
     heard.network = network_now() and "wired" or "offline"
     heard.vpn, heard.vpn_status = vpn_now()
     heard.battery = battery_now()
+
+    local low
+
+    low, self.battery_said = meters.battery_low(heard.battery, self.battery_said)
+
+    if low then
+      notify.post{ title = ("Battery at %d%%"):format(heard.battery.percent),
+                   body = low == 5 and "Plug in the charger now, or shut down."
+                          or "Plug in the charger soon.",
+                   urgent = true }
+    end
+
     heard.usb = usb_now()
     heard.bluetooth = bluetooth_now()
     heard.busy = load_now()

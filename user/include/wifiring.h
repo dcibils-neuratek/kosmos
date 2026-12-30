@@ -115,6 +115,12 @@ struct wifi_ring {
     volatile uint16_t product;
     volatile uint16_t bands;        /* WIFI_BAND_*: what the radio can tune to */
 
+    /* What it can do of 802.11n, as its HT Capabilities say it; no streams
+     * is a radio without it. */
+    volatile uint16_t ht_capabilities;
+    volatile uint8_t  ht_ampdu;
+    volatile uint8_t  ht_streams;
+
     /* The requests the driver has finished, and those that failed - a key
      * the chip would not take, a join or a tune that stopped. */
     volatile uint32_t done;

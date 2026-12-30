@@ -156,6 +156,7 @@ struct station_config {
     uint64_t auth_timeout;     /* for each try */
     uint64_t assoc_timeout;
     uint64_t handshake_timeout;
+    struct ieee80211_ht ht;    /* what the radio can do of 802.11n */
     unsigned tries;            /* authentication and association, each */
 };
 

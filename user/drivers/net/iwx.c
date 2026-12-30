@@ -76,6 +76,7 @@
 #include "bytes.h"
 #include "../firmware.h"
 #include "iwx_decode.h"
+#include "iwx_ba.h"
 #include "iwx_ctl.h"
 #include "iwx_scan.h"
 #include "iwx_tx.h"
@@ -225,6 +226,13 @@
 #define AT_TX_HEADS         (17u * PAGE)
 #define AT_TX_BODIES        (21u * PAGE)
 #define TX_PAGES            (21u + IWX_TX_SLOTS * IWX_TX_BODY_MAX / PAGE)
+
+/* 802.11n's capabilities (802.11 9.4.2.55). */
+#define HT_NO_SAVING        (3u << 2)   /* every antenna listens all the time */
+#define HT_SHORT_GUARD_20   (1u << 5)
+#define HT_RX_STBC          (1u << 8)   /* of one stream */
+#define HT_BUNDLE_64K       3u
+#define HT_GAP_4US          (5u << 2)
 
 struct region {
     uintptr_t mem;
@@ -800,14 +808,14 @@ static void station_keyed(void);
  * or taking a key. */
 static bool knows_network(void)
 {
-    return radio.ctl.stage >= IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_KEY;
+    return radio.ctl.stage >= IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_BUNDLES;
 }
 
 /* True while the firmware is being told of the association or given a key:
  * the station's requests wait in the ring, in their order. */
 static bool firmware_busy(void)
 {
-    return radio.ctl.stage > IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_KEY &&
+    return radio.ctl.stage > IWX_CTL_JOINED && radio.ctl.stage <= IWX_CTL_BUNDLES &&
            radio.ctl.stage != IWX_CTL_ASSOCIATED;
 }
 
@@ -1020,6 +1028,175 @@ static void route(const struct iwx_mpdu *m)
     station_up(f, n, m);
 }
 
+/*
+ * 802.11n's bundles. The access point asks for an agreement per TID, the
+ * firmware is told, and the answer goes once it has. The frames of an
+ * agreement are given out in order (`iwx_ba.h`).
+ */
+#define AGREEMENTS  2u
+#define FRAME_PAGES (AGREEMENTS * IWX_BA_WINDOW * IWX_BA_FRAME_MAX / PAGE)
+
+static struct {
+    struct iwx_ba ba[AGREEMENTS];
+    uint8_t (*bytes)[IWX_BA_FRAME_MAX];     /* AGREEMENTS windows of frames */
+    struct iwx_ba_request asked[IWX_BA_TIDS];
+    uint8_t  wanted, ended;                 /* a bit for each TID to act on */
+    bool     making;                        /* the firmware is being told of `now` */
+    struct iwx_ba_request now;
+    uint16_t sequence;
+} bundles;
+
+static struct iwx_ba *agreement(unsigned tid, bool on)
+{
+    unsigned i;
+
+    for (i = 0; i < AGREEMENTS; i++) {
+        if (bundles.ba[i].on == on && (!on || bundles.ba[i].tid == tid)) return &bundles.ba[i];
+    }
+    return NULL;
+}
+
+/* Every agreement forgotten, as the network is left. */
+static void bundles_forget(void)
+{
+    unsigned i;
+
+    for (i = 0; i < AGREEMENTS; i++) bundles.ba[i].on = false;
+    bundles.wanted = bundles.ended = 0;
+    bundles.making = false;
+}
+
+static void bundles_answer(const struct iwx_ba_request *r, bool agreed)
+{
+    uint8_t frame[IWX_BA_ANSWER_BYTES];
+    struct say_line line;
+
+    iwx_ba_answer(r, agreed, radio.mac, radio.ctl.bss.bssid, bundles.sequence++, frame);
+    (void)tx_send(frame, sizeof(frame));
+    say_begin(&line);
+    say_text(&line, agreed ? "iwx: bundles of " : "iwx: no bundles of ");
+    say_dec(&line, r->window);
+    say_text(&line, " frames agreed for priority ");
+    say_dec(&line, r->tid);
+    say_send(console, &line);
+}
+
+/* What the access point asked for or ended, once the firmware is free. */
+static void bundles_work(void)
+{
+    struct iwx_ba *b;
+    uint8_t waiting, tid;
+
+    if (radio.ctl.stage != IWX_CTL_ASSOCIATED || station.keying) return;
+
+    if (bundles.making) {
+        bundles.making = false;
+        b = agreement(0, false);
+        if (radio.ctl.ba.id != IWX_BAID_REFUSED && b != NULL) {
+            iwx_ba_start(b, (uint8_t)radio.ctl.ba.id, &bundles.now,
+                         bundles.bytes + (b - bundles.ba) * IWX_BA_WINDOW);
+            bundles_answer(&bundles.now, true);
+        } else {
+            bundles_answer(&bundles.now, false);
+        }
+    }
+
+    waiting = bundles.wanted | bundles.ended;
+    if (waiting == 0 || station.leave_pending) return;
+    tid = (uint8_t)__builtin_ctz(waiting);
+
+    /* A new request for a TID replaces its agreement. */
+    b = agreement(tid, true);
+    if (b != NULL) {
+        iwx_ba_release(b, (uint16_t)((b->head + IWX_BA_WINDOW) & 0xfffu), route);
+        b->on = false;
+        bundles.ended &= (uint8_t)~(1u << tid);
+        (void)iwx_ctl_no_bundles(&radio.ctl, tid);
+        return;
+    }
+    bundles.ended &= (uint8_t)~(1u << tid);
+    if (!(bundles.wanted & 1u << tid)) return;
+    bundles.wanted &= (uint8_t)~(1u << tid);
+    bundles.now = bundles.asked[tid];
+    if (bundles.bytes == NULL) {
+        long region = kosmos_mem_create(FRAME_PAGES);
+        long at = region < 0 ? region : kosmos_mem_map(region);
+
+        if (at > 0) bundles.bytes = (uint8_t (*)[IWX_BA_FRAME_MAX])(uintptr_t)at;
+    }
+    if (bundles.bytes == NULL || agreement(0, false) == NULL) {
+        bundles_answer(&bundles.now, false);
+        return;
+    }
+    bundles.making = iwx_ctl_bundles(&radio.ctl, tid, bundles.now.first, bundles.now.window);
+}
+
+/* An agreement asked for or ended by the network's access point. */
+static bool bundles_asked(const struct iwx_mpdu *m)
+{
+    struct iwx_ba_request r;
+    uint8_t tid;
+
+    if (m->length < 24u || !radio.ctl.bss.ht || memcmp(m->frame + 4, radio.mac, 6) != 0 ||
+        memcmp(m->frame + 10, radio.ctl.bss.bssid, 6) != 0) {
+        return false;
+    }
+    if (iwx_ba_request_read(m->frame, m->length, &r)) {
+        bundles.asked[r.tid] = r;
+        bundles.wanted |= (uint8_t)(1u << r.tid);
+        return true;
+    }
+    if (iwx_ba_ended(m->frame, m->length, &tid)) {
+        bundles.ended |= (uint8_t)(1u << tid);
+        return true;
+    }
+    return false;
+}
+
+static struct iwx_ba *agreement_numbered(unsigned id)
+{
+    unsigned i;
+
+    for (i = 0; i < AGREEMENTS; i++) {
+        if (bundles.ba[i].on && bundles.ba[i].id == id) return &bundles.ba[i];
+    }
+    return NULL;
+}
+
+/* A frame from the network the firmware knows, in its order. */
+static void arrived(const struct iwx_mpdu *m)
+{
+    struct iwx_ba *b = agreement_numbered(m->reorder >> 24 & 0x7fu);
+
+    if (bundles_asked(m)) return;
+    if (b != NULL && (m->frame[0] & 0xfcu) == 0x88u && !(m->frame[4] & 1u)) {
+        iwx_ba_frame(b, m, route);
+    } else {
+        route(m);
+    }
+}
+
+/* FRAME_RELEASE and BAR_FRAME_RELEASE: nothing before a number will come. */
+static bool released(const struct iwx_rx_packet_view *v)
+{
+    const uint8_t *p = v->payload;
+    struct iwx_ba *b;
+    uint16_t next;
+
+    if (v->group != 0 || v->payload_length < 4u) return false;
+    if (v->code == IWX_FRAME_RELEASE) {
+        b = agreement_numbered(p[0]);
+        next = (uint16_t)(p[2] | p[3] << 8);
+    } else if (v->code == IWX_BAR_FRAME_RELEASE && v->payload_length >= 8u) {
+        b = agreement_numbered(p[7] & 0x3fu);
+        next = (uint16_t)(p[4] | p[5] << 8);
+    } else {
+        return false;
+    }
+    if (b != NULL) iwx_ba_release(b, next & 0xfffu, route);
+    return true;
+}
+
 /* A frame the chip heard. A beacon's network is kept for a join. During
  * the station's scan, or once the firmware knows a network, the frame goes
  * up the ring, and the network's answer to the association starts telling
@@ -1044,7 +1221,7 @@ static void heard(const struct iwx_rx_packet_view *v)
         first = iwx_heard_add(&radio.heard, &known);
     }
     if (radio.ctl.scan_channel != 0 || knows_network()) {
-        route(&m);
+        arrived(&m);
         if (radio.ctl.stage == IWX_CTL_JOINED &&
             ieee80211_parse_assoc_resp(m.frame, m.length, &answer) == IEEE80211_OK &&
             answer.status == 0 && answer.aid != 0 &&
@@ -1114,6 +1291,8 @@ static void rx_packets(const uint8_t *buffer, size_t room)
                 say_alive();
                 iwx_ctl_start(&radio.ctl, &facts);
             }
+        } else if (released(&v)) {
+            continue;
         } else if (!iwx_ctl_packet(&radio.ctl, &v) && !every_beacon(&v)) {
             say_packet(&v);
         }
@@ -1350,6 +1529,11 @@ static void station_announce(void)
     r->product = radio.pci_id;
     r->bands = (radio.ctl.nvm.band_24 ? WIFI_BAND_24 : 0u)
                | (radio.ctl.nvm.band_52 ? WIFI_BAND_5 : 0u);
+    if (facts.baid && radio.ctl.nvm.ht) {
+        r->ht_capabilities = HT_NO_SAVING | HT_SHORT_GUARD_20 | HT_RX_STBC;
+        r->ht_ampdu = HT_BUNDLE_64K | HT_GAP_4US;
+        r->ht_streams = (uint8_t)iwx_rx_streams(&facts, &radio.ctl.nvm);
+    }
     r->channel = 0;
     r->generation = 1;
     wifi_ring_publish(&r->radio, WIFI_RADIO_READY);
@@ -1357,6 +1541,16 @@ static void station_announce(void)
     if (station.pulse >= 0) {
         (void)kosmos_pulse(station.pulse, WIFI_PULSE_RADIO, 1);
     }
+}
+
+/* A frame from the station: an association request says whether 802.11n is
+ * asked for, which the firmware is told of once associated. */
+static bool station_frame(const uint8_t *frame, uint32_t length)
+{
+    if (radio.ctl.stage == IWX_CTL_JOINED && ieee80211_asks_ht(frame, length)) {
+        radio.ctl.bss.ht = true;
+    }
+    return tx_send(frame, length);
 }
 
 /* An authentication frame's BSSID, its third address. */
@@ -1451,7 +1645,7 @@ static void station_take(void)
         case WIFI_DOWN_FRAME:
             if (knows_network()) {
                 station_finish(r, slot->kind,
-                               tx_send(wifi_ring_down(r, read), slot->length) ? 0 : -1);
+                               station_frame(wifi_ring_down(r, read), slot->length) ? 0 : -1);
                 break;
             }
             if (slot->length <= sizeof(station.held) &&
@@ -1485,6 +1679,7 @@ static void station_take(void)
             station.leave_pending = true;
             r->rate = 0;
             memset(&station.keys, 0, sizeof(station.keys));
+            bundles_forget();
             wire_link(false);
             station_finish(r, slot->kind, 0);
             break;
@@ -1668,6 +1863,7 @@ static void station_serve(void)
         station_keyed();
         station_take();
     }
+    bundles_work();
 
     while (station.door >= 0 && kosmos_receive(station.door, &msg, &sender, 1, 0) == 0) {
         if (msg.tag != KOSMOS_PULSE_TAG) {

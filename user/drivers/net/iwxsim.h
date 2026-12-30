@@ -74,6 +74,9 @@ struct iwxsim {
     bool     pass_all;                  /* the multicast filter lets every group frame in */
     uint16_t keep_alive;                /* MAC_PM's, in seconds */
     uint16_t tlc_rates;                 /* rate scaling's non-HT rates */
+    uint8_t  bundles;                   /* RX_BAID_ALLOCATION's, a bit per TID */
+    uint32_t sta_flags;                 /* ADD_STA's, and its mask */
+    uint8_t  tlc_mode;
     bool     pairwise_key;              /* SEC_KEY_CMD's keys, put into the air */
     uint8_t  group_keys;                /* a bit per key id */
     unsigned sealed;                    /* frames sent protected */

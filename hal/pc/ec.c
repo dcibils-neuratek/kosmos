@@ -28,9 +28,10 @@
  * button and the lid report to the system instead of the firmware. The
  * power button becomes `KEY_POWER`, which the window manager answers by
  * shutting down; holding it for four seconds still forces the machine off,
- * because that is the chipset's, not the firmware's. The lid does nothing,
- * as it did. The fans and the temperature stay the embedded controller's,
- * as they were, and the processor still throttles itself.
+ * because that is the chipset's, not the firmware's. The lid is `KEY_LID`,
+ * which the window manager answers by turning the screen's light off. The
+ * fans and the temperature stay the embedded controller's, as they were, and
+ * the processor still throttles itself.
  *
  * **Every other query is answered too**, and said once: a controller whose
  * events nobody collects keeps them queued. Which number means brighter is
@@ -134,12 +135,13 @@ static void battery_option(void);
 static struct { uint8_t code; uint8_t down; } keys[ECQ];
 static unsigned key_head, key_tail;
 
-static void queue_key(unsigned code)
+/* Queues a press if `first` is 0 and a release if `last` is 1. */
+static void queue_parts(unsigned code, unsigned first, unsigned last)
 {
     unsigned long flags = spin_lock(&ec_lock);
     unsigned d;
 
-    for (d = 0; d < 2; d++) {           /* a press and its release */
+    for (d = first; d <= last; d++) {
         unsigned next = (key_head + 1) % ECQ;
 
         if (next == key_tail) {
@@ -152,6 +154,12 @@ static void queue_key(unsigned code)
     }
 
     spin_unlock(&ec_lock, flags);
+}
+
+/* A press and its release. */
+static void queue_key(unsigned code)
+{
+    queue_parts(code, 0, 1);
 }
 
 bool ec_key_event(unsigned *code, bool *down)
@@ -553,6 +561,15 @@ bool hal_battery_read(struct hal_battery *out)
 static void event(int q)
 {
     unsigned code = 0;
+
+    /* The lid, `_Q2A` as it opens and `_Q2B` as it shuts in the T14's DSDT. */
+    if (thinkpad && (q == 0x2a || q == 0x2b)) {
+        unsigned release = q == 0x2a ? 1u : 0u;
+
+        queue_parts(KEY_LID, release, release);
+        kputs(release ? "ec: the lid opened\n" : "ec: the lid shut\n");
+        return;
+    }
 
     if (thinkpad && q == 0x14) {
         code = KEY_BRIGHTNESSUP;

@@ -6972,6 +6972,51 @@ def usb_replug(image, check):
         machine.close()
 
 
+def usb_slow_stick(image, check):
+    """A stick that takes seconds over a write holds up nothing else.
+
+    `/Home` is on a stick QEMU slows to 500 KB a second once the machine is
+    up. A program writes megabytes to it while the router is asked for over a
+    USB Ethernet adapter on the same driver.
+    """
+    stick = scratch.path("x86-slow-stick.img")
+    stick_with_home(stick, 48)
+    extra = ("-device", "qemu-xhci,id=usb0", "-device", "qemu-xhci,id=usb1",
+             "-drive", "file=%s,format=raw,if=none,id=stick" % stick,
+             "-device", "usb-storage,bus=usb1.0,drive=stick",
+             "-fw_cfg", "name=opt/kosmos/home,string=usb",
+             "-netdev", "user,id=usbnet",
+             "-device", "usb-net,bus=usb0.0,netdev=usbnet,mac=52:54:00:4b:4d:53")
+    machine = PluggedMachine(image, extra)
+
+    try:
+        if not machine.wait_for(0, r"the network stack has it; frames go through a ring of", 90) or \
+           not machine.wait_for(0, r"kosmos> ", 60):
+            check(False, "the machine did not start with its stick and its adapter")
+            return
+
+        machine.typed('fs.write("/Temporary/slow.lua", [[local part = ("k"):rep(1048576) '
+                      'for i = 1, 8 do fs.write("/Home/slow" .. i, part) print("slow: wrote", i) end '
+                      'print("slow: done")]])', "", 20)
+        machine.typed('fs.write("/Temporary/begin.lua", [[print("slow: begun", '
+                      'run("/Temporary/slow.lua", nil, true))]])', "", 20)
+        machine.monitor.ask("block_set_io_throttle stick 0 0 500000 0 0 0", quiet=0.3)
+        mark = machine.mark()
+        machine.typed("/Temporary/begin.lua", r"slow: begun\s+true", 20)
+        _, out = machine.typed("ping 10.0.2.2", r"seq=3 ttl=\d+ time=[0-9.]+ ms|seq=3: ", 40)
+        times = [float(m) for m in re.findall(r"seq=\d+ ttl=\d+ time=([0-9.]+) ms", out)]
+        heard = machine.since(mark)
+        writing = re.search(r"slow: begun\s+true", heard) and "slow: done" not in heard
+
+        print("  slow stick: replies in %s ms while it was written" % times)
+        check(writing, "nothing was being written while the router was asked for: %r" % heard[-400:])
+        check(len(times) == 4 and max(times) < 100.0,
+              "the router answered in %s ms while the stick was being written: "
+              "the driver waited for the stick" % times)
+    finally:
+        machine.close()
+
+
 def ethernet(image, check):
     """An Intel Ethernet card, driven by `user/servers/e1000.c`, on its line.
 
@@ -7727,7 +7772,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_held', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_replug', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_hub', 'usb_keyboard', 'keys_ps2', 'keys_latam', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_held', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_replug', 'usb_slow_stick', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7881,6 +7926,8 @@ def main():
     if 'usb_replug' in wanted:
         usb_replug(image, check)
 
+    if 'usb_slow_stick' in wanted:
+        usb_slow_stick(image, check)
     if 'usb_stack' in wanted:
         usb_stack(image, check)
 

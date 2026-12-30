@@ -16,11 +16,14 @@
  * **The driver keeps a floor**, `BACKLIGHT_LEVEL_FLOOR`, and a `set` below
  * it is raised to it. A black panel on a machine whose only way back is a
  * key the person cannot see is the one level nobody should be able to ask
- * for - not a program, and not a finger held on F5 too long.
+ * for - not a program, and not a finger held on F5 too long. `DARK` is for a
+ * shut lid: the light goes off and its level is kept, and any `SET` or
+ * `DARK` with 0 lights it again.
  */
 
 #define BACKLIGHT_OP_GET   1u
 #define BACKLIGHT_OP_SET   2u
+#define BACKLIGHT_OP_DARK  3u           /* level: 1 off, 0 back as it was */
 
 #define BACKLIGHT_OK              0u
 #define BACKLIGHT_ERR_NO_DEVICE   1u    /* no backlight this driver knows */

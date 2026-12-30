@@ -133,6 +133,7 @@ struct ap {
     int      rssi;
     bool     secured;
     bool     hidden;
+    bool     ht, wmm;           /* 802.11n, and what it needs */
     uint32_t akm;
     uint16_t rsn_caps;
     uint8_t  pmk[32];
@@ -215,6 +216,24 @@ static unsigned ap_beacon(struct ap *a, uint8_t *f, bool probe_resp)
         ap_rsn(a);
         memcpy(f + n, a->rsn, a->rsn_length);
         n += a->rsn_length;
+    }
+    if (a->ht) {
+        memset(f + n, 0, 28);
+        f[n] = 45; f[n + 1] = 26;
+        f[n + 4] = 0x1B;                    /* bundles of 64 KB, 8 us apart */
+        f[n + 5] = f[n + 6] = 0xFF;
+        n += 28;
+        memset(f + n, 0, 24);
+        f[n] = 61; f[n + 1] = 22;
+        f[n + 2] = a->channel;
+        f[n + 4] = 3;                       /* others without 802.11n here */
+        n += 24;
+    }
+    if (a->wmm) {
+        static const uint8_t wmm[9] = { 221, 7, 0, 0x50, 0xF2, 2, 1, 1, 0 };
+
+        memcpy(f + n, wmm, 9);
+        n += 9;
     }
     return n;
 }
@@ -594,6 +613,51 @@ static void test_open(void)
               && count(STATION_ACT_FAILED) == 1
               && count(STATION_ACT_SEND_MGMT) == 0,
               "open: link down, and nothing sent back");
+    }
+}
+
+/* 802.11n is asked for where the radio and the access point both have it. */
+static void test_ht(void)
+{
+    static const struct { bool radio, ap, wmm, asked; } CASES[] = {
+        { true, true, true, true }, { false, true, true, false },
+        { true, false, true, false }, { true, true, false, false },
+    };
+
+    for (unsigned i = 0; i < 4; i++) {
+        struct station_config c = CONFIG;
+        const uint8_t *p;
+        struct ap a, *aps[1] = { &a };
+        uint8_t f[256];
+        unsigned n;
+
+        if (CASES[i].radio) {
+            c.ht.capabilities = 0x012C;
+            c.ht.ampdu = 0x17;
+            c.ht.streams = 2;
+        }
+        station_init(&st, &c, &CRYPTO);
+        now = 1000;
+        ap_init(&a, 0x01, "Cafe", 6, -50, false, 0);
+        a.ht = CASES[i].ap;
+        a.wmm = CASES[i].wmm;
+        connect("Cafe", false, 0);
+        scan_with(aps, 1);
+        check(st.bss.ht == a.ht && st.bss.wmm == a.wmm, "ht: the beacon's words read");
+        check(!a.ht || (st.bss.ht_ampdu == 0x1B && st.bss.ht_mcs[0] == 0xFF
+                        && st.bss.ht_mcs[1] == 0xFF && st.bss.ht_protection == 3),
+              "ht: its rates, its bundles and who else is there");
+        n = ap_auth(&a, f, 0);
+        frame(f, n, -50, 6);
+        p = sent_frame(STATION_ACT_SEND_MGMT, 0, &n);
+        check(p && ieee80211_asks_ht(p, n) == CASES[i].asked,
+              "ht: asked for where both sides have it");
+        if (p && CASES[i].asked) {
+            p += n - IEEE80211_HT_ELEMENTS;
+            check(p[0] == 45 && p[1] == 26 && p[2] == 0x2C && p[3] == 0x01 && p[4] == 0x17
+                  && p[5] == 0xFF && p[6] == 0xFF && p[7] == 0 && p[28] == 221 && p[29] == 7
+                  && p[33] == 2, "ht: the radio's capabilities, two streams, then WMM");
+        }
     }
 }
 
@@ -1378,6 +1442,7 @@ static void test_eapol_frames(void)
 int main(void)
 {
     test_open();
+    test_ht();
     test_wpa2();
     test_psk_sha256();
     test_wrong_password();

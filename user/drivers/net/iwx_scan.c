@@ -45,6 +45,9 @@ static const uint8_t rates_11a[8] = { 0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 
 #define MPDU_GOOD               0x3u
 #define MPDU_FRAME_MIN          24u     /* struct ieee80211_frame */
 #define MPDU_PAD                0x20u   /* IWX_RX_MPDU_MFLG2_PAD */
+#define MPDU_AMSDU              0x40u   /* IWX_RX_MPDU_MFLG2_AMSDU */
+#define RATE_TWO_STREAMS        (1u << 4)
+#define RATE_SHORT_GUARD        (1u << 20)
 #define MPDU_ENC_MASK           (7u << 8)
 #define MPDU_ENC_CCM            (2u << 8)
 #define MPDU_DECRYPTED          (1u << 11 | 1u << 6)    /* DEC_DONE, MIC_OK */
@@ -177,6 +180,17 @@ void iwx_scan_request(const struct iwx_ctl_facts *f, const struct iwx_nvm *n,
  */
 /* `rate_n_flags`, version 2: the modulation in bits 8 to 10, 0 for CCK and
  * 1 for OFDM, and the rate's index in the low four. */
+static uint16_t ht_rate(uint32_t flags)
+{
+    static const uint16_t mcs[8] = { 65, 130, 195, 260, 390, 520, 585, 650 };
+    uint32_t rate = mcs[flags & 7u];
+
+    if (flags & RATE_TWO_STREAMS) rate *= 2u;
+    if ((flags >> 11 & 7u) == 1u) rate = rate * 27u / 13u;      /* 40 MHz */
+    if (flags & RATE_SHORT_GUARD) rate = rate * 10u / 9u;
+    return (uint16_t)rate;
+}
+
 static uint16_t rate_100kbps(uint32_t flags)
 {
     static const uint16_t cck[4] = { 10, 20, 55, 110 };
@@ -185,6 +199,7 @@ static uint16_t rate_100kbps(uint32_t flags)
 
     if (modulation == 0 && index < 4u) return cck[index];
     if (modulation == 1 && index < 8u) return ofdm[index];
+    if (modulation == 2) return ht_rate(flags);
     return 0;
 }
 
@@ -204,7 +219,9 @@ int iwx_mpdu_read(const uint8_t *payload, uint32_t length, struct iwx_mpdu *out)
     out->rate = rate_100kbps(le32(payload + 28));
     out->gp2 = le32(payload + 36);
     out->status = le32(payload + 12);
+    out->reorder = le32(payload + 16);
     out->pad = (payload[3] & MPDU_PAD) != 0;
+    out->again = (payload[3] & MPDU_AMSDU) != 0 && (payload[4] & 0x7fu) != 0;
 
     /* `iwx_rxmq_get_signal_strength`: the stronger chain; none heard is -256. */
     a = payload[32] ? -(int)payload[32] : -256;
@@ -229,6 +246,10 @@ void iwx_bss_from_beacon(const struct ieee80211_bss *beacon, const struct iwx_mp
     out->dtim_period = beacon->dtim_period;
     memcpy(out->rates, beacon->rates, n);
     out->rate_count = (uint8_t)n;
+    out->ht_ampdu = beacon->ht_ampdu;
+    out->ht_mcs[0] = beacon->ht_mcs[0];
+    out->ht_mcs[1] = beacon->ht_mcs[1];
+    out->ht_protection = beacon->ht_protection;
 }
 
 /* Where a BSSID is in the list, or `count` if it is not there. */
@@ -284,7 +305,8 @@ static bool ccmp_taken(const struct iwx_mpdu *m, const struct ieee80211_hdr *h,
         (m->status & MPDU_DECRYPTED) != MPDU_DECRYPTED) {
         return false;
     }
-    if (!k->set || !(iv[3] & CCMP_EXT_IV) || pn <= k->pn[tid]) return false;
+    if (!k->set || !(iv[3] & CCMP_EXT_IV)) return false;
+    if (pn < k->pn[tid] || (pn == k->pn[tid] && !m->again)) return false;
     k->pn[tid] = pn;
     return true;
 }
@@ -307,5 +329,7 @@ unsigned iwx_rx_open(const struct iwx_mpdu *m, struct iwx_rx_keys *keys, uint8_t
     memcpy(out, m->frame, h.length);
     memcpy(out + h.length, m->frame + h.length + skip, length - h.length);
     out[1] &= (uint8_t)~IEEE80211_FC_PROTECTED;
+    /* The chip takes an A-MSDU apart and may leave its bit set. */
+    if (h.qos) out[h.length - 2u] &= (uint8_t)~0x80u;
     return length;
 }

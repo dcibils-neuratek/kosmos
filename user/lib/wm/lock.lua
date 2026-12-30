@@ -1290,6 +1290,11 @@ return function(ctx)
     print(("wm: the lock after %d minutes idle"):format(L.idle_minutes))
   end
 
+  -- The person has left, by shutting the lid: the idle time is over at once.
+  function L.away()
+    L.last_touch = sys.ticks() - L.idle_minutes * 60 * HZ
+  end
+
   function L.measure()
     if not L.door or L.checking then return false end
 

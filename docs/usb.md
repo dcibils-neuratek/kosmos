@@ -2308,6 +2308,13 @@ divides. The second is padded to a multiple of the bulk OUT endpoint's packet
 which is a test rather than a specification quoted in a comment. Padding an
 ARP request is legal and every receiver ignores it.
 
+**Frames and a stick at once** (0.12.520). One thread drives every device, and
+it used to wait inside a stick's write, which on a slow stick is seconds: the
+network stopped meanwhile. A frame is now handed to the adapter and its end
+collected when the controller says so, and while the driver waits for a stick
+it goes on answering the network's requests. Bluetooth's commands and a Wi-Fi
+dongle's frames still wait (`testing.md` 18.1428).
+
 **It is a diagnostic and it stays one.** From 7d the stack sends the real
 traffic; what this is for afterwards is the question a person standing in
 front of the ThinkPad wants answered - *is the adapter moving frames* -

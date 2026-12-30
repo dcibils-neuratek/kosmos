@@ -1,3 +1,13 @@
+0.12.520  30 December 2026
+Wi-Fi: Intel cards receive in 802.11n
+    Frames come in bundles, where the access point offers them.
+USB: a slow stick no longer holds up a USB Ethernet adapter
+    The network answers while a large file is being written.
+Laptop: shutting the lid turns the screen's light off
+    Opening it, or any key, turns it on. It locks too, if locking after a while is on.
+Battery: a warning at 10% and again at 5%
+    It shows under Do Not Disturb as well.
+
 0.12.519  29 December 2026
 System Monitor: Memory, Disks, Network, Heat and Programs are clearer too
     Every page has the same four parts, and Network follows Wi-Fi as it connects.

@@ -48,9 +48,11 @@ struct iwx_mpdu {
     unsigned length;
     uint8_t  channel;
     int      rssi;               /* dBm */
-    uint16_t rate;               /* 100 kb/s units; 0 for an HT rate or above */
+    uint16_t rate;               /* 100 kb/s units; 0 for a VHT rate or above */
     uint32_t gp2;                /* gp2_on_air_rise */
     uint32_t status;             /* IWX_RX_MPDU_RES_STATUS_* */
+    uint32_t reorder;            /* IWX_RX_MPDU_REORDER_*: its place in a bundle */
+    bool     again;              /* a later part of an A-MSDU, with the same packet number */
     bool     pad;                /* two bytes follow the header (and CCMP header) */
 };
 
