@@ -880,8 +880,8 @@ def main():
             # dont need to scale it, we just render the part that fits".
             mark = len(guest.seen)
             session.run("/Temporary/fit.lua fill")
-            said["wide"] = session.run("/Temporary/wall.lua wallpaper/kosmos-orbit.jpg").decode(errors="replace")
-            said["wide line"] = guest.wait_for_line("wm: the wallpaper, 3840x2160, at its own size",
+            said["wide"] = session.run("/Temporary/wall.lua wallpaper/kosmos-orbit.svg").decode(errors="replace")
+            said["wide line"] = guest.wait_for_line("wm: the wallpaper, 1720x1440, at its own size",
                                                     "the wide wallpaper", mark)
             time.sleep(2)
             _, _, at = R.pixel_reader(guest.screendump())

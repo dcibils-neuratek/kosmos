@@ -586,7 +586,8 @@ local function load_appearance()
 
   -- Kept, not applied: this runs before the framebuffer is taken, and a
   -- picture cannot be centred until something knows how big the screen is.
-  saved_wallpaper = saved.wallpaper
+  -- The image's pictures are drawings now, by the same names.
+  saved_wallpaper = saved.wallpaper and saved.wallpaper:gsub("^(wallpaper/.+)%.jpg$", "%1.svg")
   saved_fit = saved.wallpaper_fit
 end
 
@@ -659,7 +660,10 @@ local wall_filled = nil           -- the picture as shown, in a region
 -- kit uses too since windows paint themselves (`ui.image`, Photo): the two
 -- had to stay the same, and they were two copies.
 --
-local picture_from = use("/Kosmos/Libraries/pictures.lua").from
+-- A drawing is drawn at the screen's own size, its middle filling it.
+--
+local pictures = use("/Kosmos/Libraries/pictures.lua")
+local picture_from = pictures.from
 
 local function wallpaper_load(path)
   local hex = tostring(path or ""):match("^colour:(%x%x%x%x%x%x)$")
@@ -671,7 +675,7 @@ local function wallpaper_load(path)
     return true
   end
 
-  local made, why = picture_from(path)
+  local made, why = picture_from(pictures.is_drawing(path) and pictures.filling(path, WS.w, WS.h) or path)
 
   if not made then return nil, why end
 
@@ -1144,7 +1148,7 @@ if saved_wallpaper then
       local carried = {}
 
       for _, name in ipairs(sys.asset() or {}) do
-        if name:match("^wallpaper/.+%.[jJ][pP][eE]?[gG]$") then carried[#carried + 1] = name end
+        if name:match("^wallpaper/.+%.svg$") then carried[#carried + 1] = name end
       end
 
       table.sort(carried)
@@ -2138,28 +2142,8 @@ end
 -- frame being whole.
 --------------------------------------------------------------------------
 
-local CURSOR_W, CURSOR_H = 10, 16
-
--- An arrow. Two colours so it stays visible on a light window and on the
--- dark desktop: white body, dark outline.
-local CURSOR = {
-  "X.........",
-  "XX........",
-  "XoX.......",
-  "XooX......",
-  "XoooX.....",
-  "XooooX....",
-  "XoooooX...",
-  "XooooooX..",
-  "XoooooooX.",
-  "XooooooooX",
-  "XoooooXXXX",
-  "XooXooX...",
-  "XoX.XooX..",
-  "XX..XooX..",
-  "X....XooX.",
-  "......XX..",
-}
+-- The pointer's size in pixels, at the desktop's scale (`OUT.draw_arrow`).
+local CURSOR_W, CURSOR_H = 12, 18
 
 -- **The pointer's state, in one table** (`roadmap.md` 6zn): where it is,
 -- its buttons, and what a press has started - a drag, a resize, a grab, an
@@ -2386,6 +2370,25 @@ function OUT.badge_now()
 end
 
 --
+-- A pointer's shape, `pointer/NAME.svg` in the image, drawn into the top
+-- left of a surface that is transparent elsewhere.
+--
+function OUT.draw_pointer(name, surface, w, h)
+  local pic, why = use("/Kosmos/Kits/svg").parse(sys.asset("pointer/" .. name .. ".svg") or "")
+
+  if not pic then
+    print("wm: no pointer " .. name .. ": " .. tostring(why))
+    return
+  end
+
+  local sw, sh = surface:size()
+
+  surface:fill(0, 0, sw, sh, 0)
+  pic:draw(surface, 0, 0, w, h)
+  pic:free()
+end
+
+--
 -- **The pointer drawn by the display, when it can** (`roadmap.md` 4h b): the
 -- arrow handed over once, a 64 by 64 picture with its alpha, and from then on
 -- only its place - so a move composes no frame and sends no pixels, and the
@@ -2395,19 +2398,17 @@ end
 -- log (`tools/run_screenshot.py`'s cursor phase).
 --
 do
-  local picture = gfx.surface{ w = 64, h = 64, shared = true }   -- zeroed: transparent
+  local picture = gfx.surface{ w = 64, h = 64, shared = true }
 
-  for row = 0, CURSOR_H - 1 do
-    local line = CURSOR[row + 1]
+  -- The arrow at the desktop's scale, in the one picture everything holds.
+  function OUT.draw_arrow()
+    local w, h = scale.px(12, scale.pct), scale.px(18, scale.pct)
 
-    for col = 0, CURSOR_W - 1 do
-      local ch = line:sub(col + 1, col + 1)
-
-      if ch ~= "." then
-        picture:fill(col, row, 1, 1, (ch == "X") and 0xff000000 or 0xffffffff)
-      end
-    end
+    OUT.draw_pointer("arrow", picture, w, h)
+    CURSOR_W, CURSOR_H = w, h
   end
+
+  OUT.draw_arrow()
 
   OUT.hw_cursor = gfx.cursor and gfx.cursor(picture, 0, 0, PT.x, PT.y) == true
   OUT.cursor_move, OUT.cursor_hide = gfx.cursor_move, gfx.cursor_hide
@@ -2459,6 +2460,20 @@ do
 
   OUT.gpu_model = s and s.model:gsub("^U?HD Graphics ", "HD "):gsub("^Iris Xe Graphics", "Iris Xe")
                   or (OUT.has_cursor_plane and "virtio" or "none")
+end
+
+-- The pointer's shapes drawn again for a new scale.
+function OUT.point_again()
+  local bw, bh = CURSOR_W, CURSOR_H
+
+  OUT.draw_arrow()
+  if OUT.choose_drawn then OUT.choose_drawn() end
+
+  if OUT.hw_cursor then
+    OUT.cursor_set(OUT.arrow, 0, 0, PT.x, PT.y)
+  else
+    add_damage(PT.x, PT.y, math.max(bw, CURSOR_W), math.max(bh, CURSOR_H))
+  end
 end
 
 -- The pointer on the display's plane or in the frame.
@@ -8107,6 +8122,7 @@ function scale.rescale(pct)
   scale.pct = pct
   scale.chrome()
   apply_fonts(theme.fonts)
+  OUT.point_again()
 
   for _, win in ipairs(windows) do
     if win.pct == old then
@@ -9319,6 +9335,7 @@ OUT.game = use("/Kosmos/Libraries/wm/gamemode.lua"){
 
 -- The screenshot chooser (`docs/screenshot.md` 2.3).
 OUT.choose = use("/Kosmos/Libraries/wm/choose.lua"){
+  scale = scale,
   OUT = OUT, W = W, H = H, add_damage = add_damage, theme = theme, windows = windows,
   frame_of = frame_of, picture_from = picture_from, PT = PT, raise = raise,
 }

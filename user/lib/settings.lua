@@ -891,12 +891,12 @@ end
 -- `colour:RRGGBB` - and ""
 -- for the look's own desk. The name is what a person reads.
 --
--- **A carried picture is named from its file**: `wallpaper/kosmos-orbit.jpg`
+-- **A carried picture is named from its file**: `wallpaper/kosmos-orbit.svg`
 -- is Kosmos Orbit - the words between the hyphens, each capitalised. The
 -- pictures are Kosmos's own since 1 December 2026, named for what they show.
 --
 function settings.wallpaper_name(name)
-  local stem = tostring(name or ""):match("^wallpaper/(.+)%.[jJ][pP][eE]?[gG]$")
+  local stem = tostring(name or ""):match("^wallpaper/(.+)%.svg$")
 
   if not stem then return nil end
 
@@ -941,7 +941,7 @@ function settings.wallpapers()
   for _, name in ipairs(fs.list(settings.WALLPAPERS) or {}) do
     local suffix = name:lower():match("%.([%a]+)$")
 
-    if suffix == "png" or suffix == "jpg" or suffix == "jpeg" then
+    if suffix == "png" or suffix == "jpg" or suffix == "jpeg" or suffix == "svg" then
       local path = settings.WALLPAPERS .. "/" .. name
       local a = fs.getattr(path) or {}
 

@@ -1,3 +1,10 @@
+0.12.523  30 December 2026
+Pointer: it grows with the scale
+    At 150% it is half as large again, and sharp. It stayed 16 pixels tall.
+Wallpapers: Kosmos's six are drawn for your screen
+    They are drawings now, as are the pictures for a person's account, so
+    they are sharp on any screen.
+
 0.12.522  30 December 2026
 Pictures: SVG drawings open everywhere pictures do
     Preview and Quick Look keep them sharp at any zoom, Paint opens them, and

@@ -29,18 +29,20 @@ return function(env)
   local camera = env.picture_from and env.picture_from("line:15:camera") or nil
 
   -- The crosshair, as `screenshot.html` draws it: white arms with a dark
-  -- line down each, a gap in the middle, its hot spot at 11,11. 64 by 64,
-  -- the size a display's own pointer takes.
+  -- line down each and a gap in the middle, 23 points square, on 64 by 64,
+  -- the size a display's own pointer takes. Drawn at the desktop's scale.
+  local CROSS = 23
   local CROSS_HOT = 11
   local cross = gfx.surface{ w = 64, h = 64, shared = true }
 
-  for _, arm in ipairs({ { 10, 0, 3, 9 }, { 10, 14, 3, 9 }, { 0, 10, 9, 3 }, { 14, 10, 9, 3 } }) do
-    cross:fill(arm[1], arm[2], arm[3], arm[4], 0xffffffff)
+  function OUT.choose_drawn()
+    local px = env.scale.px(CROSS, env.scale.pct)
+
+    CROSS_HOT = px // 2
+    OUT.draw_pointer("cross", cross, px, px)
   end
 
-  for _, arm in ipairs({ { 11, 0, 1, 9 }, { 11, 14, 1, 9 }, { 0, 11, 9, 1 }, { 14, 11, 9, 1 } }) do
-    cross:fill(arm[1], arm[2], arm[3], arm[4], 0xff111111)
-  end
+  OUT.choose_drawn()
 
   -- The pointer while choosing: the crosshair for a region, the arrow for
   -- a window. On a display that draws the pointer, it is handed there.
@@ -167,7 +169,7 @@ return function(env)
 
     S = nil
     point_with(false, s.px, s.py)
-    add_damage(s.px - CROSS_HOT, s.py - CROSS_HOT, 24, 24)
+    add_damage(s.px - CROSS_HOT, s.py - CROSS_HOT, 64, 64)
     pcall(sys.reply, s.who, reply)
     s.frozen = nil
     sys.release(s.cap)
@@ -359,8 +361,8 @@ return function(env)
 
     -- The crosshair is wider than the arrow the window manager repaints for.
     if not OUT.hw_cursor and (x ~= S.px or y ~= S.py) then
-      add_damage(S.px - CROSS_HOT, S.py - CROSS_HOT, 24, 24)
-      add_damage(x - CROSS_HOT, y - CROSS_HOT, 24, 24)
+      add_damage(S.px - CROSS_HOT, S.py - CROSS_HOT, 64, 64)
+      add_damage(x - CROSS_HOT, y - CROSS_HOT, 64, 64)
     end
 
     local moved = x ~= S.px or y ~= S.py

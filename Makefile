@@ -3908,6 +3908,9 @@ LINE_FILES := $(sort $(wildcard assets/icons/line/*.svg))
 # a picture is neither.
 ART_FILES := $(sort $(wildcard assets/*.txt))
 
+# The pointer's shapes (`wm.lua`), as `pointer/<name>.svg`.
+POINTER_FILES := $(sort $(wildcard assets/pointer/*.svg))
+
 # And `LICENSE`, the one file from the root of the tree the image carries.
 # The About window lists what it says, read with `sys.asset("LICENSE")`,
 # so the window keeps no licence text of its own to fall out of step with
@@ -3991,7 +3994,7 @@ INTEL_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/*.sfi \
 # `firmware/intel/iwlwifi/<file>`: the AX201's Wi-Fi (`docs/wifi.md` W8).
 IWLWIFI_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/iwlwifi/*.ucode))
 
-ASSET_FILES := $(ICON_FILES) $(LINE_FILES) \
+ASSET_FILES := $(ICON_FILES) $(LINE_FILES) $(POINTER_FILES) \
                $(ART_FILES) $(HYPH_FILES) $(FIRMWARE_FILES) \
                $(INTEL_FIRMWARE_FILES) $(IWLWIFI_FIRMWARE_FILES)
 $(shell mkdir -p $(GEN); [ "$$(cat $(ASSET_LIST) 2>/dev/null)" = '$(ASSET_FILES)' ] \
@@ -4087,15 +4090,15 @@ $(GEN)/port-alder.pmtiles: tools/mapcity.py
 	python3 tools/mapcity.py $@ >/dev/null
 
 # **The pictures a person chooses** (`tools/avatars.py`, `docs/login.md`
-# D17): ten, drawn from shapes at 64 and 160 pixels, about 15 s once - in
+# D17): ten, drawn from shapes as SVG, in
 # `build/avatars`, which every variant shares. The names here are the
-# tool's `NAMES`, in its order. `sys.asset("avatars/cat-160.png")`.
+# tool's `NAMES`, in its order. `sys.asset("avatars/cat.svg")`.
 AVATAR_NAMES := planet moon rocket comet galaxy sun earth astronaut mountains cat
-AVATAR_FILES := $(foreach n,$(AVATAR_NAMES),build/avatars/$(n)-64.png build/avatars/$(n)-160.png)
+AVATAR_FILES := $(foreach n,$(AVATAR_NAMES),build/avatars/$(n).svg)
 
 build/avatars/.made: tools/avatars.py
 	@mkdir -p $(dir $@)
-	python3 tools/avatars.py $(dir $@) 64 160
+	python3 tools/avatars.py $(dir $@)
 	@touch $@
 
 $(AVATAR_FILES): build/avatars/.made ;
@@ -4116,6 +4119,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        docs/cheatsheet.html \
 	        --prefix=icons/ $(ICON_FILES) \
 	        --prefix=line/ $(LINE_FILES) \
+	        --prefix=pointer/ $(POINTER_FILES) \
 	        --prefix=scenes/ $(SCENE_FILES) \
 	        --prefix=templates/write/ $(WRITE_TEMPLATE_FILES) \
 	        --prefix=tutorial/cafesa3d/ $(TUTORIAL_FILES) \
@@ -4132,6 +4136,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=firmware/rtlwifi/ $(FIRMWARE_FILES) \
 	        --prefix=firmware/intel/ $(INTEL_FIRMWARE_FILES) \
 	        --prefix=firmware/intel/iwlwifi/ $(IWLWIFI_FIRMWARE_FILES)
+	python3 tools/test_drawnonly.py $@
 
 # The outline fonts, embedded the same way.
 #
@@ -4152,14 +4157,14 @@ $(FONT_LIST):
 	@printf '%s' '$(FONT_FILES)' > $@
 
 #
-# **The desktop's pictures**, in `FULL=1` images only - nine megabytes of
-# photographs are the desktop's, and the test, bench and lean images have no
+# **The desktop's pictures**, in `FULL=1` images only - the
+# desktop's six drawings, and the test, bench and lean images have no
 # use for them (`assets/wallpapers/README.md`). A table of their own, so an
 # image without them carries an empty one rather than a different
 # `sys.asset`, and named `wallpaper/<file>` so a list of what the image
 # carries says which pictures are meant for the desktop.
 #
-WALLPAPER_FILES := $(if $(WALLPAPERS),$(sort $(wildcard assets/wallpapers/*.jpg)))
+WALLPAPER_FILES := $(if $(WALLPAPERS),$(sort $(wildcard assets/wallpapers/*.svg)))
 
 WALLPAPER_LIST := $(GEN)/wallpapers.list
 $(shell mkdir -p $(GEN); [ "$$(cat $(WALLPAPER_LIST) 2>/dev/null)" = '$(WALLPAPER_FILES)' ] \
@@ -4172,6 +4177,7 @@ $(WALLPAPER_LIST):
 $(GEN)/wallpapers.c: $(WALLPAPER_FILES) $(WALLPAPER_LIST) tools/assets2c.py
 	@mkdir -p $(dir $@)
 	python3 tools/assets2c.py wallpapers_table $@ --prefix=wallpaper/ $(WALLPAPER_FILES)
+	python3 tools/test_drawnonly.py $@
 
 #
 # **The filter lists blocking starts with** (`docs/adblock.md` B2):
@@ -8006,6 +8012,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	$(HOSTDIR)/lua tools/test_licences.lua LICENSE $(wildcard runtime/upstream/*/) lua/upstream/ \
 	        assets/hyphenation/ assets/dictionaries/ assets/firmware/rtlwifi/ assets/firmware/intel/ \
 	        assets/firmware/intel/iwlwifi/
+	@# What of the image's pictures must be a drawing (each build asks it).
+	python3 tools/test_drawnonly.py --self
 	@# Drawing commands at every scale: one thickness, no gaps, whole icons.
 	$(HOSTDIR)/lua tools/test_paintscale.lua
 	@# And the line icons: every one the list names written as the tool writes it,

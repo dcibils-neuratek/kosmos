@@ -137,6 +137,14 @@ def close_light(rgb, width, place, k):
     return at(x + w - int(22 * k)) != at(x + w - int(6 * k))
 
 
+def pointer_height(rgb, width, height, x, y):
+    """How many rows the pointer at (x, y) covers, by its white inside."""
+    rows = [r for r in range(y, min(height, y + 40))
+            if any(rgb[(r * width + c) * 3:(r * width + c) * 3 + 3] == b"\xff\xff\xff"
+                   for c in range(x, x + 20))]
+    return rows[-1] - y + 1 if rows else 0
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     telnet, web = scratch.port(), scratch.port()
@@ -223,10 +231,11 @@ def main():
         session.run("/Temporary/launch.lua second")
         said["second"] = found(r"D2 second: draws itself (\w+)", mark)
         second = found(r"D2 second at (\d+),(\d+)", mark)
-        guest.mouse_to(200, 32000)
+        guest.mouse_to(200, 28000)
         time.sleep(4)
         shot = guest.screendump()
-        w_, _, rgb = R.parse_ppm(shot)
+        w_, h_, rgb = R.parse_ppm(shot)
+        said["pointer"] = pointer_height(rgb, w_, h_, 200 * w_ // 32768, 28000 * h_ // 32768)
         os.makedirs(os.path.join(os.path.dirname(HERE), "build", "drawself"), exist_ok=True)
         with open(os.path.join(os.path.dirname(HERE), "build", "drawself", "screen137.ppm"), "wb") as f:
             f.write(shot)
@@ -278,10 +287,15 @@ def main():
         fails.append("at 137 per cent a window's three lights are not where its header leaves them: %r"
                      % said.get("lights"))
 
+    # 18 points tall, its last white row about 16 down: 15 or 16 at 100.
+    if not 20 <= said.get("pointer", 0) <= 24:
+        fails.append("the pointer was not drawn for 137 per cent: its inside ends %r rows down"
+                     % said.get("pointer"))
+
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 8
+    checks = 9
 
     if fails:
         print("FAIL: %d of %d checks on windows that draw themselves:" % (len(fails), checks))

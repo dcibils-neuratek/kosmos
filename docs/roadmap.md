@@ -883,13 +883,12 @@ details that open in place.
   Preferences, Write, Mail, System Monitor, the IDE and Network looked at, at 113% and 137%.
 
 - **SV5, no bitmap left in the desktop's own drawing** (Diego, the same day: "every part of the desktop ui should be
-  vector and not bitmap"). Already drawn at the screen's own pixels: windows, corners, buttons, shadows and the text.
-  Left as pictures, and to be vectors: the application icons (SV3), the toolbars' line icons (SV3), the pointer in
-  all its shapes, the loading and empty-page drawings, and Kosmos's own six wallpapers, whose
-  SVGs are in `assets/wallpapers/` already. The one bitmap font, `spleen`, leaves the choices of the desktop and stays where the kernel's boot
-  messages and a crash are written, before any outline font exists. **A gate check holds it**: the image carries no
-  picture that belongs to the desktop's own interface. Photographs, a person's own wallpaper, films and an
-  application's own PNG icon are content and stay as they are.
+  vector and not bitmap") - **BUILT in 0.12.523** (`testing.md` 18.1431). The pointer and the screenshot's crosshair
+  are drawn from `assets/pointer/` at the desktop's scale, so the pointer grows with it. Kosmos's six wallpapers are
+  drawn for the screen from their SVG, and a person's ten pictures at the size shown. `spleen` was in no list of
+  fonts to choose from; it stays where the kernel's boot messages and a crash are written, before any outline font
+  exists. **Every build checks it** (`tools/test_drawnonly.py`): a bitmap of the desktop's own in the image stops it.
+  Photographs, a person's own wallpaper, films and an application's own PNG icon are content and stay as they are.
 
 Filters, animation and masks wait.
 

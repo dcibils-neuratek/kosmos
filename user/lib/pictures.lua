@@ -35,7 +35,8 @@ local pictures = {}
 -- 1024, or at the size it asks for when that is larger, to 4096.
 local SVG_LEAST, SVG_MOST = 1024, 4096
 
--- The width and height being asked for, or the longer side alone.
+-- The width and height being asked for, the longer side alone, or a
+-- rectangle to fill (`fill`).
 local asked = nil
 
 local function drawing(...)
@@ -44,6 +45,21 @@ local function drawing(...)
   if not pic then return nil, why end
 
   local w, h = pic:size()
+
+  if asked and asked.fill then
+    -- Its middle, at its own size or larger where that would not cover.
+    local s = gfx.surface{ w = asked.w, h = asked.h }
+    local k = math.max(asked.fill, asked.w / w, asked.h / h)
+    local ok, bad = pcall(pic.draw, pic, s, (asked.w - w * k) / 2, (asked.h - h * k) / 2, w * k, h * k)
+
+    pic:free()
+
+    if ok then return s end
+
+    s:free()
+    return nil, bad
+  end
+
   local longer = math.max(w, h)
   local scale = (asked and asked.longest or math.max(SVG_LEAST, math.min(SVG_MOST, longer))) / longer
   local s, bad = pic:surface(asked and asked.w or math.max(1, math.floor(w * scale + 0.5)),
@@ -110,9 +126,19 @@ function pictures.is_drawing(name)
 end
 
 -- A drawing's name at one size in pixels, for whatever takes a picture's
--- name: `drawn:WxH:` and the path.
+-- name: `drawn:WxH:` and the path or the asset's name.
 function pictures.drawn(path, w, h)
   return ("drawn:%dx%d:%s"):format(w, h, path)
+end
+
+-- A drawing's middle filling a rectangle: at its own size or larger, for a
+-- wallpaper, or at any size, for a small picture of it.
+function pictures.filling(path, w, h)
+  return ("filling:%dx%d:%s"):format(w, h, path)
+end
+
+function pictures.covering(path, w, h)
+  return ("covering:%dx%d:%s"):format(w, h, path)
 end
 
 --
@@ -173,20 +199,23 @@ local function draw_icon(kind, size, name)
   return pic:surface(size, size, colour)
 end
 
+-- The least a drawing may be shrunk to when it fills a rectangle.
+local FILLS = { filling = 1, covering = 0 }
+
 -- A surface, or nil and why.
 function pictures.from(name)
   local kind, side, icon = tostring(name):match("^(%a+):(%d+):(.+)$")
 
   if kind == "icon" or kind == "line" then return draw_icon(kind, tonumber(side), icon) end
 
-  local w, h, drawing = tostring(name):match("^drawn:(%d+)x(%d+):(/.+)$")
+  local how, w, h, drawing = tostring(name):match("^(%a+):(%d+)x(%d+):(.+)$")
 
-  if w then
+  if (how == "drawn" or FILLS[how]) and pictures.is_drawing(drawing) then
     w, h = tonumber(w), tonumber(h)
 
     if w < 1 or h < 1 or w > SVG_MOST or h > SVG_MOST then return nil, "not a size to draw at" end
 
-    asked = { w = w, h = h }
+    asked = { w = w, h = h, fill = FILLS[how] }
     local s, why = pictures.from(drawing)
     asked = nil
 

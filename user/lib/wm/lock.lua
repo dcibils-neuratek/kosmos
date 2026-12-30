@@ -172,25 +172,23 @@ return function(ctx)
   end
 
   --
-  -- **The pictures a person chooses from** (`tools/avatars.py`, D17): ten,
-  -- in the image at 64 and 160 pixels, each decoded once and drawn smoothed
-  -- to the size wanted, blended by its own alpha so the corners stay clear.
+  -- **The pictures a person chooses from** (`tools/avatars.py`, D17): ten
+  -- drawings in the image, each drawn once at a size and blended by its own
+  -- alpha so the corners stay clear.
   --
   local PICTURES = { "planet", "moon", "rocket", "comet", "galaxy",
                      "sun", "earth", "astronaut", "mountains", "cat" }
-  local decoded = {}
+  local pictures = use("/Kosmos/Libraries/pictures.lua")
+  local drawn = {}
 
   local function avatar(s, name, x, y, size)
-    local from = size > 64 and 160 or 64
-    local key = name .. "-" .. from
+    local key = pictures.drawn("avatars/" .. name .. ".svg", size, size)
 
-    if decoded[key] == nil then
-      decoded[key] = ctx.picture_from and ctx.picture_from("avatars/" .. key .. ".png") or false
-    end
+    if drawn[key] == nil then drawn[key] = pictures.from(key) or false end
 
-    local pic = decoded[key]
+    local pic = drawn[key]
 
-    if pic then s:stretch(pic, 0, 0, from, from, x, y, size, size, 255, true) end
+    if pic then s:stretch(pic, 0, 0, size, size, x, y, size, size, 255, true) end
     return pic and true or false
   end
 

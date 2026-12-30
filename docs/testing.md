@@ -55541,3 +55541,17 @@ a line has one thickness, neighbours meet, and a cut icon stays inside itself. `
 rescaled with one opened at 137 per cent, every pixel the same, and holds the three lights to where the header leaves
 them. Without the window manager's change that last check fails: the lights of windows already open stayed at the old
 scale's pixels, at 125 per cent as at any other.
+
+## 18.1431 The pointer, the wallpapers and people's pictures as drawings (0.12.523, 30 December 2026)
+
+The pointer was a 10 by 16 bitmap at every scale. It is a drawing 12 by 18 points now, made again when the scale
+changes; `run_drawself` measures it at 137 per cent.
+
+A wallpaper is drawn once for the screen, its middle at its own size as before. At 1920 by 1080 on the T14, in ms,
+the drawing against the JPEG it replaces: bands 38 and 48, horizon 21 and 41, mosaic 120 and 59, nebula 68 and 40,
+orbit 64 and 38, shards 24 and 37. The nebula had two blurs, which the SVG Kit leaves out; its clouds are gradients now
+and its glow is rings of the shape itself. The nebula's time is from before that change.
+
+Preferences' card for a wallpaper draws it at the card's size: 71 ms under emulation, where the whole picture took
+3,080. `test_drawnonly.py` runs in every build over the names the image carries, 592 drawings and no bitmap of the
+desktop's own.

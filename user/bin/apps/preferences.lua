@@ -1063,7 +1063,7 @@ end
 local function is_picture(name)
   local suffix = tostring(name):lower():match("%.([%a]+)$")
 
-  return suffix == "png" or suffix == "jpg" or suffix == "jpeg"
+  return suffix == "png" or suffix == "jpg" or suffix == "jpeg" or suffix == "svg"
 end
 
 --
@@ -1121,7 +1121,8 @@ local function choose_wallpaper(it, row)
 end
 
 local function wallpaper_row(it)
-  local current = settings.get(it) or ""
+  -- The image's pictures are drawings now, by the same names.
+  local current = (settings.get(it) or ""):gsub("^(wallpaper/.+)%.jpg$", "%1.svg")
   local row
 
   row = ui.carousel{

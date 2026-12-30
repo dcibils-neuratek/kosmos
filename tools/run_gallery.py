@@ -91,7 +91,7 @@ GLASS = (
     'local look = theme.read(themes.starlight, "dark")\n'
     'local colours = {}\n'
     'for _, k in ipairs(theme.tokens) do colours[k] = look[k] end\n'
-    'fs.send("/Running/wm", { type = "wallpaper", path = "wallpaper/kosmos-nebula.jpg" })\n'
+    'fs.send("/Running/wm", { type = "wallpaper", path = "wallpaper/kosmos-nebula.svg" })\n'
     'fs.send("/Running/wm", { type = "wallpaper_fit", fit = "fill" })\n'
     'local r = fs.send("/Running/wm", { type = "theme", palette = colours })\n'
     'print("GALLERYGLASS " .. tostring(r and r.ok))\n')

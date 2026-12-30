@@ -1122,10 +1122,9 @@ macos", "can you create 10 avatars and put them for the user to select?"
 - **Ten pictures, drawn by a tool rather than kept as files**:
   `tools/avatars.py` draws a planet with a ring, the Moon, a rocket, a
   comet, a galaxy, the Sun, the Earth, an astronaut, mountains at night and a
-  cat, from circles, ellipses and polygons sampled sixteen times a pixel, at
-  64 and 160 pixels, into `build/avatars` once a build; the image carries
-  them as `avatars/<name>-<size>.png` (`sys.asset`). They are Kosmos's own,
-  and say so in a text chunk of each PNG. A person's own photograph is
+  cat, from circles, ellipses and polygons, as SVG into `build/avatars`; the
+  image carries them as `avatars/<name>.svg` (`sys.asset`), drawn at the
+  size shown. They are Kosmos's own. A person's own photograph is
   `multiuser.md`'s, later: the record keeps a name, and a name can be a
   file's.
 - **The sheet offers them in a row**, above the full name, one of them

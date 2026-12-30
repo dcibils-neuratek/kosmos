@@ -11152,7 +11152,8 @@ do
     counter_hz = counter_hz or (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 
     local began = sys.ticks()
-    local full = use("/Kosmos/Libraries/pictures.lua").from(of)
+    local pictures = use("/Kosmos/Libraries/pictures.lua")
+    local full = pictures.from(pictures.is_drawing(of) and pictures.covering(of, w, h) or of)
 
     if not full then return nil end
 
