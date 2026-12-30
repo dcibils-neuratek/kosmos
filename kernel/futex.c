@@ -125,8 +125,14 @@ long futex_wait(struct process *p, uintptr_t va, uint32_t expected,
     me->futex.as = p->space;
     me->futex.va = va;
     me->futex.next = NULL;
-    me->futex.bucket = b;
     me->futex.result = 0;
+    __atomic_store_n(&me->futex.bucket, b, __ATOMIC_RELAXED);
+
+    if (process_killed_before_wait(p)) {
+        me->futex.bucket = NULL;
+        spin_unlock(&b->lock, flags);
+        return SYS_ERR_DENIED;
+    }
 
     if (b->tail != NULL) {
         b->tail->futex.next = me;

@@ -906,6 +906,22 @@ int process_kill_any(unsigned id);
 bool process_should_die(void);
 
 /*
+ * Whether a kill came while this thread was on its way to sleep. The caller
+ * has already stored where the thread will wait. The barrier is a full one
+ * because a store must be seen before a later load: either this sees the kill,
+ * or `nudge` sees where the thread waits, and never neither.
+ */
+static inline bool process_killed_before_wait(const struct process *p)
+{
+    if (p == NULL) {
+        return false;
+    }
+
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    return __atomic_load_n(&p->killed, __ATOMIC_RELAXED);
+}
+
+/*
  * **Threads of a process that is already running** (`threads.md` step 3).
  *
  * `process_thread_create` makes one at `entry` with `arg` and its own stack,

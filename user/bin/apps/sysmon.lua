@@ -125,7 +125,7 @@ local pages = {
   overview = overview_page.new(given{ show_page = function(id, why) show(id, why) end }),
   processes = processes_page.new(given{ cpu = CPU, tell = TELL and function() return page_at() end or nil,
                                         changed = function(why) relayout(why) end }),
-  gpu = gpu_page.new{ S = S, pace = the_pace, prefix = "sysmon: gpu" },
+  gpu = gpu_page.new(given()),
   disks = disks_page.new(given()),
   network = network_page.new(given()),
   memory = memory_page.new(given()),

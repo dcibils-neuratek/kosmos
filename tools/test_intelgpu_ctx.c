@@ -427,6 +427,30 @@ int main(void)
     CHECK(S.list[c3 - 1u].nbinds == 0 && igpu_ctx_reached(&S.list[c3 - 1u]) == 0,
           "a new context kept its predecessor's state");
 
+    /*---- each process's time on the engines ----*/
+    {
+        struct igpu_users u = { 0 };
+        uint32_t p;
+
+        igpu_users_add(&u, ME, GPU_ENGINE_RENDER, 5);
+        igpu_users_add(&u, ME, GPU_ENGINE_COPY, 7);
+        igpu_users_add(&u, OTHER, GPU_ENGINE_RENDER, 1ull << 33);
+        igpu_users_add(&u, ME, GPU_ENGINE_RENDER, 3);
+        igpu_users_add(&u, 0, GPU_ENGINE_RENDER, 9);
+        CHECK(u.n == 2, "two processes' time took %u rows", u.n);
+        CHECK(u.list[0].process == ME && u.list[0].render == 8 && u.list[0].copy == 7,
+              "a process's time was not added up by engine");
+        CHECK(u.list[1].process == OTHER && u.list[1].render == 1ull << 33 && u.list[1].copy == 0,
+              "another process's time was not its own");
+
+        for (p = 1000; p < 1100; p++) {
+            igpu_users_add(&u, p, GPU_ENGINE_COPY, p);
+        }
+        CHECK(u.n == 102 && u.list[0].render == 8 && u.list[101].copy == 1099,
+              "a hundred more processes were not counted");
+        free(u.list);
+    }
+
     /*---- many contexts: no count compiled in ----*/
     {
         uint32_t id = 0, last = 0;

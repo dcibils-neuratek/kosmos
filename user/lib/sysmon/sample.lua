@@ -330,10 +330,54 @@ SOURCES.battery = {
   end,
 }
 
--- The GPU, where its driver knows one: a message to `intelgpu`.
+--
+-- Each program's share of the graphics chip since the last sample, in its
+-- minute, and `gpu_programs`: those that used any of it in that minute, the
+-- most first. A program that ended is forgotten. The share is the greater
+-- of its two engines', as the chip's own is.
+--
+local function gpu_programs(self, users, seconds)
+  local list = {}
+
+  for id, u in pairs(users) do
+    local p = self.gpu_by[id]
+
+    if not self.names[id] then
+      self.gpu_by[id] = nil
+    elseif not p then
+      self.gpu_by[id] = { process = id, share = 0, history = self:kept(), last = u }
+    else
+      local most = math.max((u[1] - p.last[1]) & 0xffffffff, (u[2] - p.last[2]) & 0xffffffff)
+
+      p.share, p.last = math.min(1, most / 1e6 / seconds), u
+      ui.history.push(p.history, { math.floor(p.share * 1000 + 0.5) / 10 }, self.columns)
+      p.used = 0
+
+      for i = math.max(1, #p.history - self.columns + 1), #p.history do
+        p.used = p.used + (p.history[i][1] or 0)
+      end
+
+      if p.used > 0 then list[#list + 1] = p end
+    end
+  end
+
+  table.sort(list, function(a, b) return a.used == b.used and a.process < b.process or a.used > b.used end)
+  self.gpu_programs = list
+end
+
+-- The GPU, where its driver knows one: two messages to `intelgpu`, or one
+-- where the driver does not count who uses it.
 SOURCES.gpu = {
-  calls = 0, messages = 1,
-  ask = function(self) return self.gpu_lib.stats() end,
+  calls = 0, messages = 2,
+  ask = function(self)
+    if self.gpu_uncounted then return self.gpu_lib.stats() end
+
+    local users = self.gpu_lib.users()
+
+    self.gpu_uncounted = not users
+    self.gpu_users = users
+    return self.gpu_lib.stats()
+  end,
   take = function(self, s)
     if not s then return false end
 
@@ -342,17 +386,16 @@ SOURCES.gpu = {
     if g:take(s, self.info) then
       local cols, r = self.columns, g.rate
 
-      -- GPU Monitor's four minutes - busy, the clock as a share of its
-      -- most, memory against 256 MB, flips against frames - and the
-      -- power, a graph for the first time (S5); a nil where the plane is
-      -- not measured, which is a gap and never a nought.
+      -- Busy, each engine's share, the clock as a share of its most, memory
+      -- against 256 MB, and the power: nil, a gap, where it is not measured.
       ui.history.push(self.gpu_h, { math.floor((g.busy or 0) * 100 + 0.5) }, cols)
+      ui.history.push(self.gpu_render_h, { math.floor((r.render or 0) * 1000 + 0.5) / 10 }, cols)
+      ui.history.push(self.gpu_blitter_h, { math.floor((r.blitter or 0) * 1000 + 0.5) / 10 }, cols)
+      if self.gpu_users then gpu_programs(self, self.gpu_users, r.seconds) end
       ui.history.push(self.gpu_clock_h,
                       { (s.max_mhz or 0) > 0 and math.floor(100 * s.mhz / s.max_mhz) or 0 }, cols)
       ui.history.push(self.gpu_mem_h,
                       { math.min(100, math.floor(100 * (g.bytes or 0) / M.GPU_MEMORY + 0.5)) }, cols)
-      ui.history.push(self.gpu_disp_h,
-                      { r.frames > 0 and math.min(100, math.floor(100 * r.flips / r.frames)) or 0 }, cols)
       ui.history.push(self.gpu_watts_h, { g.watts }, cols)
     end
 
@@ -721,8 +764,9 @@ function S:clear()
   self.heat_h, self.watts_h, self.held_h = self:kept(), self:kept(), self:kept()
   self.used_h = self:kept()
   self.gpu_h, self.net_h, self.disks_h = self:kept(), self:kept(true), self:kept(true)
-  self.gpu_clock_h, self.gpu_mem_h, self.gpu_disp_h, self.gpu_watts_h =
-    self:kept(), self:kept(), self:kept(), self:kept()
+  self.gpu_clock_h, self.gpu_mem_h, self.gpu_watts_h = self:kept(), self:kept(), self:kept()
+  self.gpu_render_h, self.gpu_blitter_h = self:kept(), self:kept()
+  self.gpu_by, self.gpu_programs = {}, {}
   self.proc_hist = {}
   self.strip.share, self.strip.memory = {}, {}
 

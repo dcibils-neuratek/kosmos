@@ -111,6 +111,21 @@ struct igpu_ctxs {
     const struct igpu_ctx_backend *be;
 };
 
+/* The time each process has kept the engines busy, in their clocks' ticks. */
+struct igpu_user {
+    uint32_t process;
+    uint64_t render, copy;
+};
+
+struct igpu_users {
+    struct igpu_user *list;
+    unsigned          n, room;
+};
+
+/* Adds `ticks` on `engine` (GPU_ENGINE_*) to a process's time. Process 0,
+ * which is nobody, is not counted. */
+void igpu_users_add(struct igpu_users *u, uint32_t process, uint32_t engine, uint64_t ticks);
+
 /* The value a context's timeline has reached. */
 uint64_t igpu_ctx_reached(const struct igpu_ctx *c);
 

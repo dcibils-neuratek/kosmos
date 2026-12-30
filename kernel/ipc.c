@@ -14,6 +14,7 @@
 #include "thread.h"
 #include "memobj.h"
 #include "panic.h"
+#include "process.h"
 
 
 /*
@@ -1519,6 +1520,14 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
      * own buffer and is the largest thing in the function.
      */
     epflags = spin_lock(&ep->lock);
+    self->ipc.waiting_on = ep;
+
+    /* Killed since it last left the kernel: it must not wait again. */
+    if (process_killed_before_wait(self->process)) {
+        self->ipc.waiting_on = NULL;
+        spin_unlock(&ep->lock, epflags);
+        return IPC_ERR_GONE;
+    }
 
     /* A call of its own: what a reply token names, so a late answer to the
      * last call cannot land in this one (`thread_reply_token`). */
@@ -1576,7 +1585,6 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
          * its lock, which this thread holds until it has blocked.
          */
         queue_push(&ep->awaiting_reply, self);
-        self->ipc.waiting_on = ep;
 
         deliver(receiver, IPC_OK);
     } else {
@@ -1587,7 +1595,6 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
          * because they share the `ipc.next` link.
          */
         queue_push(&ep->senders, self);
-        self->ipc.waiting_on = ep;
 
         /* Before the watcher is woken, so that it is queued at this band. */
         lend_to_server(ep, self->sched.effective);
@@ -1831,6 +1838,14 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
      * apart from being sent to: a real delivery overwrites it.
      */
     self->ipc.status = IPC_NO_MESSAGE;
+    self->ipc.waiting_on = ep;
+
+    /* As in `ipc_call`. */
+    if (process_killed_before_wait(self->process)) {
+        self->ipc.waiting_on = NULL;
+        spin_unlock(&ep->lock, epflags);
+        return IPC_ERR_GONE;
+    }
 
     if (timeout != 0) {
         /* Scheduler ticks in, a counter deadline out - `thread.h` says why
@@ -1841,7 +1856,6 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
 
     thread_repay(NULL);
     queue_push(&ep->receivers, self);
-    self->ipc.waiting_on = ep;
 
     /* On the queue and blocked together; the endpoint goes at that instant. */
     thread_block_and_release(&ep->lock, epflags);

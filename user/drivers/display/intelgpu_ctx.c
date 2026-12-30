@@ -34,6 +34,32 @@ static bool grow(void **list, unsigned *room, unsigned used, size_t size)
     return true;
 }
 
+void igpu_users_add(struct igpu_users *u, uint32_t process, uint32_t engine, uint64_t ticks)
+{
+    unsigned i;
+
+    if (process == 0 || ticks == 0) {
+        return;
+    }
+
+    for (i = 0; i < u->n && u->list[i].process != process; i++) {
+    }
+
+    if (i == u->n) {
+        if (!grow((void **)&u->list, &u->room, u->n, sizeof *u->list)) {
+            return;
+        }
+
+        u->list[u->n++] = (struct igpu_user){ .process = process };
+    }
+
+    if (engine == GPU_ENGINE_COPY) {
+        u->list[i].copy += ticks;
+    } else {
+        u->list[i].render += ticks;
+    }
+}
+
 uint32_t igpu_engine_base(uint32_t engine)
 {
     return engine == GPU_ENGINE_COPY ? 0x22000u : 0x2000u;

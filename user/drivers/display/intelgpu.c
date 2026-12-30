@@ -1603,6 +1603,7 @@ struct engine {
     unsigned long     ts_hz;            /* RING_TIMESTAMP's rate, measured against the counter */
     uint32_t          counted;          /* the last fence whose copy's time is added */
     uint64_t          busy_ts;          /* the engine's clock ticks spent copying, in all */
+    uint32_t          who[TS_SLOTS];    /* the process each fence's work was for */
     uint32_t          in_flight;        /* dwords given since the ring was last idle */
 
     /* Its context (G6d): the image the engine loads and saves, the status
@@ -1642,6 +1643,15 @@ static unsigned long counter_per_ms;    /* the processor's counter, for the hang
 
 static struct engine BCS = { .base = IGPU_BLT_BASE, .name = "the blitter" };
 static struct engine RCS = { .base = IGPU_RENDER_BASE, .render = true, .name = "the render engine" };
+
+static struct igpu_users USERS;
+
+/* Adds `ticks` of an engine's clock to its busy time and to a process's. */
+static void busy_add(struct engine *e, uint32_t process, uint32_t ticks)
+{
+    e->busy_ts += ticks;
+    igpu_users_add(&USERS, process, e->render ? GPU_ENGINE_RENDER : GPU_ENGINE_COPY, ticks);
+}
 
 /*
  * **A program's context on the M700** (G6e): a ring, an image and a fence
@@ -2507,7 +2517,7 @@ static bool engine_idle(struct engine *e)
         while ((int32_t)(reached - e->counted) > 0) {
             volatile uint32_t *t = &e->status[TS_AT + 2u * (++e->counted % TS_SLOTS)];
 
-            e->busy_ts += (uint32_t)(t[1] - t[0]);
+            busy_add(e, e->who[e->counted % TS_SLOTS], t[1] - t[0]);
             t[0] = t[1] = 0;
 
             /* And on the render engine, a program's run: its clock before
@@ -2515,7 +2525,7 @@ static bool engine_idle(struct engine *e)
             if (e->render && run_fence_at[e->counted % RUN_TS_SLOTS] == e->counted) {
                 volatile uint32_t *r = &e->status[RUN_TS_AT + 2u * (e->counted % RUN_TS_SLOTS)];
 
-                e->busy_ts += (uint32_t)(r[1] - r[0]);
+                busy_add(e, e->who[e->counted % TS_SLOTS], r[1] - r[0]);
             }
         }
     }
@@ -2620,6 +2630,8 @@ static void emit(struct engine *e, const uint32_t *dw, uint32_t n)
 static uint32_t submit(struct engine *e)
 {
     uint32_t fence = ++e->issued;
+
+    e->who[fence % TS_SLOTS] = holder_of_request();
 
     if (e->render) {
         /*
@@ -5339,6 +5351,42 @@ static uint32_t flip(const struct gpu_request *rq, struct gpu_reply *rep)
     return GPU_OK;
 }
 
+/* Counts what the engines have finished since they were last looked at. */
+static void busy_now(void)
+{
+    (void)engine_idle(&BCS);
+    (void)engine_idle(&RCS);
+    ctxs_count();
+}
+
+/* An engine's clock ticks in microseconds. */
+static uint32_t in_us(const struct engine *e, uint64_t ticks)
+{
+    return e->ts_hz != 0 ? (uint32_t)(ticks * 1000000u / e->ts_hz) : 0u;
+}
+
+/* Answers GPU_OP_USERS: the rows from `from` on. */
+static void users(uint32_t from, struct gpu_users *out)
+{
+    unsigned i;
+
+    memset(out, 0, sizeof *out);
+
+    if (!G.found) {
+        out->error = GPU_ERR_NO_DEVICE;
+        return;
+    }
+
+    busy_now();
+    out->count = USERS.n;
+
+    for (i = 0; i < GPU_USERS_ROWS && from < USERS.n; i++, from++) {
+        out->rows[i].process = USERS.list[from].process;
+        out->rows[i].render_us = in_us(&RCS, USERS.list[from].render);
+        out->rows[i].blitter_us = in_us(&BCS, USERS.list[from].copy);
+    }
+}
+
 /*
  * **What the GPU is doing** (`docs/gpumonitor.md`, G1): its clock now and
  * its range, its time asleep, the pipe's flips and frames and underrun,
@@ -5364,11 +5412,9 @@ static void stats(struct gpu_stats *st)
     st->freq_max_mhz = (cap & 0xFFu) * 50u;
     st->freq_min_mhz = ((cap >> 16) & 0xFFu) * 50u;
     st->rc6 = reg(G.regs, IGPU_RC6_RESIDENCY);
-    (void)engine_idle(&BCS);
-    (void)engine_idle(&RCS);
-    ctxs_count();
-    st->blitter_busy_us = BCS.ts_hz ? (uint32_t)(BCS.busy_ts * 1000000u / BCS.ts_hz) : 0u;
-    st->render_busy_us = RCS.ts_hz ? (uint32_t)(RCS.busy_ts * 1000000u / RCS.ts_hz) : 0u;
+    busy_now();
+    st->blitter_busy_us = in_us(&BCS, BCS.busy_ts);
+    st->render_busy_us = in_us(&RCS, RCS.busy_ts);
 
     if (G.pipe < 0) {
         st->shown = ~0u;
@@ -5615,6 +5661,8 @@ static bool ctx_setup(struct igpu_ctx *c, bool gpu, long *fence_cap)
     return true;
 }
 
+static void ctx_count(struct igpu_ctx *c);
+
 static void ctx_teardown(struct igpu_ctx *c, bool gpu)
 {
     struct hwctx *h = c->hw;
@@ -5640,6 +5688,7 @@ static void ctx_teardown(struct igpu_ctx *c, bool gpu)
             e->running = 0;
         }
 
+        ctx_count(c);
         gtt_free(RING_PAGES, h->ring, h->ring_gtt, h->ring_cap);
         gtt_free(e->render ? IGPU_LRC_PAGES_RENDER : IGPU_LRC_PAGES_OTHER, h->image, h->image_gtt,
                  h->image_cap);
@@ -5735,7 +5784,7 @@ static void ctx_count(struct igpu_ctx *c)
     }
 
     now = h->image[IGPU_LRC_STATE_PAGE * 1024u + h->ts_at - 1u];
-    engine_of(c)->busy_ts += (uint32_t)(now - h->ts_seen);
+    busy_add(engine_of(c), c->holder, now - h->ts_seen);
     h->ts_seen = now;
 }
 
@@ -6086,7 +6135,8 @@ void intelgpu_server(long console, long endpoint)
                 rep.error = flip(&rq, &rep);
                 break;
             case GPU_OP_STATS:
-                break;              /* answered below, in its own shape */
+            case GPU_OP_USERS:
+                break;              /* answered below, in their own shapes */
             case GPU_OP_ENGINE_TEST:
                 engine_test(console, rq.x == 1 ? &RCS : &BCS, &rep);
                 break;
@@ -6219,6 +6269,17 @@ void intelgpu_server(long console, long endpoint)
             out.tag = msg.tag;
             out.length = (uint32_t)sizeof st;
             memcpy(out.data, &st, sizeof st);
+            (void)kosmos_reply(sender, &out);
+            continue;
+        }
+
+        if (msg.length >= 8 && rq.op == GPU_OP_USERS) {
+            static struct gpu_users us;
+
+            users((uint32_t)rq.x, &us);
+            out.tag = msg.tag;
+            out.length = (uint32_t)sizeof us;
+            memcpy(out.data, &us, sizeof us);
             (void)kosmos_reply(sender, &out);
             continue;
         }

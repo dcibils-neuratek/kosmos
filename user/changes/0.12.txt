@@ -1,3 +1,12 @@
+0.12.524  30 December 2026
+System Monitor: Graphics says which programs keep the graphics chip busy
+    Each has its last minute and its share now, the busiest first. The page
+    is drawn like the others, with drawing and copying shown over the last
+    minute, and the screen, the memory and the chip in rows that open.
+Nebula: a program that is ended always ends
+    One ended at the moment it finished answering a message could stay for
+    good, asleep, and so could whatever waited for it.
+
 0.12.523  30 December 2026
 Pointer: it grows with the scale
     At 150% it is half as large again, and sharp. It stayed 16 pixels tall.

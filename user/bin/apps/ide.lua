@@ -170,19 +170,16 @@ if not win then
   return
 end
 
--- **The tools' row under the header, and the find bar under that when it
--- is open** (`docs/ide-layout.html`, 7 October): Kosmos Write's tools, at
--- `ui.TOOL_H` in a row 64 high, and a bar of the find's fields.
-local TOOLS_H = 0                     -- the tool row went into the header (hig.md 3.3)
+-- The find bar's height, under the header.
 local FIND_H = 40
 
 -- What is shown decides where everything goes: the sidebar, and the bar.
 local side_on, bar_on = true, false
 local place_body
 
-local function top() return L.head + TOOLS_H + (bar_on and FIND_H or 0) end
+local function top() return L.head + (bar_on and FIND_H or 0) end
 
-local BODY = L.head + TOOLS_H + TAB_H
+local BODY = L.head + TAB_H
 
 -- A widget put somewhere, and the distances to the window's edges it keeps
 -- as the window is resized taken from there - as `view:add` takes them.
@@ -253,7 +250,7 @@ end
 -- keeps its own undo and its own place; only the one in front is shown.
 --------------------------------------------------------------------------
 
-local tabs = ui.tabs{ x = SIDE, y = L.head + TOOLS_H, w = W - SIDE, items = {} }
+local tabs = ui.tabs{ x = SIDE, y = L.head, w = W - SIDE, items = {} }
 local show
 
 local function sync_tabs()
@@ -428,7 +425,7 @@ local function folder(path, name, note)
   }
 end
 
-local side = ui.tabs{ x = 0, y = L.head + TOOLS_H, w = SIDE,
+local side = ui.tabs{ x = 0, y = L.head, w = SIDE,
                       follow = { "left", "top" },
                       items = { { text = "Project" }, { text = "Outline" },
                                 { text = "System" } } }
@@ -2347,7 +2344,7 @@ local unbar = ui.iconbutton{ icon = "close", w = 26, h = 26 }
 local bar_mode = "file"                -- "file", "project" or "line"
 local bar_said = ""                    -- "2 of 3", "12 in 4 files", ...
 
-local findbar = ui.view{ x = 0, y = L.head + TOOLS_H, w = W, h = FIND_H,
+local findbar = ui.view{ x = 0, y = L.head, w = W, h = FIND_H,
                          follow = { "left", "right", "top" } }
 
 function findbar:draw(g)
@@ -2650,10 +2647,10 @@ function place_body()
   -- The bar's parts, in a row; Replace's only for a file.
   for _, v in ipairs(bar_parts) do v.hidden = not bar_on end
 
-  local y = L.head + TOOLS_H + (FIND_H - 26) // 2
+  local y = L.head + (FIND_H - 26) // 2
   local x = 12
 
-  put(findbar, 0, L.head + TOOLS_H, rw, FIND_H)
+  put(findbar, 0, L.head, rw, FIND_H)
   put(seek, x, y, 240, 26)
   x = x + 240 + gfx.measure("12 in 34 files", "ui") + 20
 

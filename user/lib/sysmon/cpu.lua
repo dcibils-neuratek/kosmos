@@ -20,9 +20,6 @@ local L = ui.layout
 
 local M = {}
 
--- The dark ground of the graphs that do not follow the look.
-M.GRAPH_GROUND = 0xff16181d
-
 -- The words for what this machine does not measure, in a measurement's
 -- place and never as a nought (`sysmonitor.md`, *Sensors*).
 M.UNMEASURED = "not measured on this machine"
@@ -173,13 +170,6 @@ function M.new(spec)
     self.h = y + m.folds_h + L.page_foot
     self.m = m
     return m
-  end
-
-  -- A program more or fewer moves what is under the list.
-  function page:stale()
-    local m = self.m
-
-    return m.programs_n ~= #using() or (m.cells and m.cells.notes ~= cells().notes) or false
   end
 
   -- Where the graph of every core is, for a suite to point at.

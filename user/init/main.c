@@ -1418,6 +1418,15 @@ static void waits_at_the_gate(unsigned long arg)
     kosmos_thread_exit(0);
 }
 
+static bool in_its_wait(const struct kosmos_regs *regs)
+{
+#if defined(__x86_64__)
+    return regs->rbx == WAIT_MARK && regs->rax == SYS_FUTEX_WAIT;
+#else
+    return regs->x[19] == WAIT_MARK && regs->x[8] == SYS_FUTEX_WAIT;
+#endif
+}
+
 static int suspend_role(void)
 {
     struct kosmos_regs regs;
@@ -1504,26 +1513,34 @@ static int suspend_role(void)
         return 21;
     }
 
-    kosmos_sleep(4);
+    /*
+     * Suspended once it is in its call. A new thread shares its core with the
+     * spinner here, and a busy machine may take a while to give it a turn.
+     */
+    for (unsigned tries = 0;; tries++) {
+        kosmos_sleep(4);
 
-    if (kosmos_thread_suspend((unsigned long)waiter) != 0) {
-        return 5;
+        if (kosmos_thread_suspend((unsigned long)waiter) != 0) {
+            return 5;
+        }
+
+        /* 9: the registers of a thread blocked in a call */
+        if (kosmos_thread_regs((unsigned long)waiter, &regs) != 0) {
+            return 9;
+        }
+
+        if (in_its_wait(&regs) || tries == 500) {
+            break;
+        }
+
+        if (kosmos_thread_resume((unsigned long)waiter) != 0) {
+            return 5;
+        }
     }
 
-    /* 9: the registers of a thread blocked in a call */
-    if (kosmos_thread_regs((unsigned long)waiter, &regs) != 0) {
+    if (!in_its_wait(&regs)) {
         return 9;
     }
-
-#if defined(__x86_64__)
-    if (regs.rbx != WAIT_MARK || regs.rax != SYS_FUTEX_WAIT) {
-        return 9;
-    }
-#else
-    if (regs.x[19] != WAIT_MARK || regs.x[8] != SYS_FUTEX_WAIT) {
-        return 9;
-    }
-#endif
 
     __atomic_store_n(&suspend_gate, 1, __ATOMIC_RELEASE);
     (void)kosmos_futex_wake(&suspend_gate, 1);

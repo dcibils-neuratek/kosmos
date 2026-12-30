@@ -21,6 +21,7 @@
 #include "sched.h"
 #include "syscall.h"
 #include "pool.h"
+#include "process.h"
 
 /*
  * **The pool, which grows** (`kernel/pool.h`, `threads.md` step 1b).
@@ -2543,6 +2544,12 @@ void thread_block(void)
     flags = spin_lock(&cores[cpu].lock);
 
     current->state = THREAD_BLOCKED;
+
+    /* Killed since it last left the kernel: the next tick wakes it. */
+    if (process_killed_before_wait(current->process)) {
+        current->wake_at = 1;
+    }
+
     take_up_move(current);
     choosing();
     next = cores[cpu].policy->pick_next(cpu);

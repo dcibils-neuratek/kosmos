@@ -6908,6 +6908,10 @@ static bool test_endpoint_ends_with_its_process(void)  { return luatest_role(41)
  */
 static bool test_a_call_outlives_its_taker(void)       { return luatest_role(53); }
 
+/* A server killed as it answers, sixty times: a kill that lands between two
+ * calls ends the process at its next wait (`process_killed_before_wait`). */
+static bool test_a_kill_between_two_calls(void)        { return luatest_role(61); }
+
 /*
  * The /Running registry takes a name back once nothing can answer to it - from a
  * holder that destroyed its endpoint without unregistering, which is how the
@@ -12435,6 +12439,7 @@ static const struct test tests[] = {
     { "gfx: a knob's arc and a thick line",    test_gfx_arc_and_line },
     { "ipc: an endpoint ends with its process",  test_endpoint_ends_with_its_process },
     { "ipc: a call taken and never answered ends with its taker", test_a_call_outlives_its_taker },
+    { "proc: a server killed as it answers still ends", test_a_kill_between_two_calls },
     { "app: a dead holder's name is taken back", test_registry_takes_back_dead_names },
     { "con: a write carries no capability",    test_console_write_carries_no_capability },
     { "mem: a shared region is freed once",     test_shared_memory_is_freed_once },

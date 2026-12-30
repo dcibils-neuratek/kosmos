@@ -1122,6 +1122,10 @@ static void nudge(struct process *p, struct thread *t)
      * might never run again, and its process would keep what it holds. */
     (void)thread_lend(t, t->id, thread_effective_priority(thread_current()), p);
 
+    /* `killed` is stored before anything below is read
+     * (`process_killed_before_wait`). */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+
     /* A line, or an endpoint it watches. */
     irq_nudge(t);
 

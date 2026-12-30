@@ -31,10 +31,11 @@ function M.column(w)
   return (w - page) // 2 + L.page_side, page - 2 * L.page_side
 end
 
--- Words centred in a line `h` high; `right` puts their end at `x`.
+-- Words centred in a line `h` high, over what is there, or on `ground`.
+-- `right` puts their end at `x`.
 function M.line(g, x, y, h, text, colour, face, right, ground)
   g:text(right and x - gfx.measure(text, face) or x, y + (h - gfx.height(face)) // 2, text,
-         colour, ground or theme.raised, face)
+         colour, ground, face)
 end
 
 -- Something a click presses. `label` is its name for automation.

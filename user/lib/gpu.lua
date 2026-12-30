@@ -340,6 +340,40 @@ function gpu.stats()
   return s
 end
 
+--
+-- Who has kept the GPU busy: `{ [process] = { render_us, blitter_us } }`,
+-- each since the driver started and wrapping at 32 bits. nil and why where
+-- the driver does not count it.
+--
+local OP_USERS, USERS_ROWS = 36, 64
+
+function gpu.users()
+  local out, from, count = {}, 0, 0
+
+  repeat
+    local reply, why = fs.raw("/Devices/gpu", string.pack(REQUEST, OP_USERS, 0, from, 0, 0, 0, 0, 0), nil, "gpu")
+
+    if not reply then return nil, tostring(why) end
+    if #reply < 8 + USERS_ROWS * 12 then return nil, "the GPU's driver does not say who uses it" end
+
+    local err, n = string.unpack("<I4I4", reply)
+
+    if err ~= 0 then return nil, gpu.ERRORS[err] or ("gpu error " .. err) end
+
+    count = n
+
+    for i = 0, math.min(USERS_ROWS, count - from) - 1 do
+      local process, render, blitter = string.unpack("<I4I4I4", reply, 9 + i * 12)
+
+      out[process] = { render, blitter }
+    end
+
+    from = from + USERS_ROWS
+  until from >= count
+
+  return out
+end
+
 -- Two snapshots' difference, as rates a second: flips, frames (the
 -- refresh, measured) and the share of the time asleep in RC6.
 function gpu.since(a, b, counter_hz)

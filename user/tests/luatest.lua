@@ -85,6 +85,8 @@ local R_TAKEN_CLIENT = 55
 local R_LOW_MAIN     = 56
 local R_LOW_VICTIM   = 57
 local R_LOW_SPINNER  = 58
+local R_ANSWERED_MAIN = 61
+local R_ANSWERER  = 62
 
 -- The /Running registry's role in `user/init/main.c`. Not offset by BASE: a
 -- server role is dispatched before any chunk is chosen, so this is the
@@ -1791,6 +1793,33 @@ if role == R_OWNED_MAIN then
         "a capability to a dead process's endpoint gave: " .. tostring(why))
 
   sys.exit(0)
+end
+
+if role == R_ANSWERED_MAIN then
+  -- A server killed at the moment it answers still ends. It is then between
+  -- two calls, awake, and about to wait for its next message. A kill that
+  -- landed there was lost: the server slept for ever and so did its parent.
+  local ep = sys.endpoint()
+
+  for round = 1, 60 do
+    local server = spawn(R_ANSWERER, { sys.serve(ep) })
+
+    check(sys.call(ep, { n = round }), "the server did not answer in round " .. round)
+    check(sys.kill(server), "the server could not be killed in round " .. round)
+
+    local id, code = sys.wait()
+    check(id == server and code == -1, "round " .. round .. " collected "
+          .. tostring(id) .. ", code " .. tostring(code))
+  end
+
+  sys.exit(0)
+end
+
+if role == R_ANSWERER then
+  while true do
+    local _, who = sys.receive(0)
+    sys.reply(who, {})
+  end
 end
 
 if role == R_OWNED_SERVER then

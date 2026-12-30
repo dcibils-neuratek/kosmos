@@ -1,79 +1,42 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- System Monitor's GPU page: GPU Monitor's window, moved in whole, with
--- the power over the history window as a graph and the temperature beside
--- it (`docs/sysmonitor.md` S5; inventory rows 42-60; drawn in
--- `docs/sysmonitor.html`'s GPU page).
+-- System Monitor's Graphics page: how busy the graphics chip is over the
+-- last minute, what it is doing, the programs using it most, and four rows
+-- that open: who holds its memory, its speed, power and memory over the
+-- minute, the screen, and what the chip is.
 --
 --   local page = use("/Kosmos/Libraries/sysmon/gpu.lua").new{
---     S = S, pace = function() return pace end, prefix = "sysmon: gpu" }
---   page:measure()            -- page.h
---   page:draw(g)              -- in the page's own coordinates
---   page:rows()               -- the inventory's rows 42-60, for `--tell`
+--     S = S, w = 800, pace = function() return pace end, open = settings,
+--     changed = function(key) end, show_program = function(id) end }
 --
--- **GPU Monitor's window is gone** since S9: `gpumon` opens this page.
---
--- **It measures nothing itself.** The GPU's driver reads its registers and
--- keeps its buffers (`GPU_OP_STATS`), Nebula reads the graphics plane's
--- energy (`sys.info().gpu_energy_uj`), `meters.gpu` takes the differences
--- and `sysmon/sample.lua` keeps the minutes. **Busy is each engine by its
--- own clock**: the blitter's copies and the render engine's runs.
---
--- **Added: the power as a graph** - RAPL's graphics plane over the history
--- window, not only the number now - and **the temperature**. An Intel GPU
--- on the die has no sensor of its own, so the package's stands in and the
--- page says it is the package's. Where the machine measures neither -
--- QEMU's processor, the T14's Tiger Lake for the plane - the page says
--- "No sensor" or a dash in its place, never a nought.
---
--- **No GPU** (row 59): the card says "No supported GPU", and `--tell`
--- adds the driver's own sentence. The page is there for `sysmon gpu` and for
--- the suites; the sidebar and the Overview have no row and no tile for a
--- part the machine does not have.
+-- `open` keeps what is open: `gpu_memory`, `gpu_graphs`, `gpu_screen` and
+-- `gpu_about`. The page draws what the window's sample heard and asks
+-- nothing. Where there is no such chip it says so; the sidebar and the
+-- Overview then have no row for it.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
+local files = use("/Kosmos/Libraries/files.lua")
 local rendering = use("/Kosmos/Libraries/rendering.lua")
 local cpu_page = use("/Kosmos/Libraries/sysmon/cpu.lua")
+local parts = use("/Kosmos/Libraries/sysmon/parts.lua")
 local theme = ui.theme
 local L = ui.layout
 
 local M = {}
 
-local MAIN_W   = 640
-local SIDE_W   = 240
-M.WIDTH        = MAIN_W + SIDE_W
-M.MAIN_W       = MAIN_W
-
-local CARD_H   = 90
-local CHIP     = 56
-local BUSY_H   = 72
-local CELL_H   = 84                     -- the four graphs two by two, as the drawing has them
-local DISP_H   = 56
-local ROWS     = 6
-local ROW_H    = 24
-local GAP      = 12
-
-local GROUND      = cpu_page.GRAPH_GROUND
-local GPU_COLOUR  = 0xffb98cff          -- the GPU's own, as the processor's are green and red
-local MEM_COLOUR  = 0xff4fb3ff
-local DISP_COLOUR = 0xff5fd08a
-local WATT_COLOUR = 0xffffc04d          -- the drawing's `--watt`
-local HEAT_COLOUR = 0xffff8a5c          -- the Overview's heat
-local FAINT       = 0xff8b949e
-local UNMEASURED  = cpu_page.UNMEASURED
-
--- Who does a stage, as `docs/composing.png` colours it.
-local STAGE_COLOUR = { cpu = 0xff4f7fd6, gpu = 0xff9d74e8, display = 0xff4fb878,
-                       none = 0xff3a414f }
-
-local ENGINES = { "Render", "Blitter", "Video", "Video enhance" }
-local HOLDER_COLS = { 0, 0.30, 0.52, 0.70 }
-
+local UNMEASURED = cpu_page.UNMEASURED
 local NO_GPU = "No supported GPU"
+local MEMORY_MB = 256                   -- the memory graph's scale
+local SHOWN = 5                         -- the programs listed
+local HELD = 6                          -- the holders `rows` names
+local ENGINES = { "Render", "Blitter", "Video", "Video enhance" }
 
 local function mb(bytes) return ("%.1f MB"):format(bytes / 1048576) end
+local function whole_mb(bytes) return ("%.0f MB"):format(bytes / 1048576) end
+local function percent(v) return ("%d%%"):format(math.floor((v or 0) * 100 + 0.5)) end
+local function busy_words(v) return ("%d%% busy"):format(math.floor((v[1] or 0) + 0.5)) end
 
 local function clock_words(s)
-  return s.mhz > 0 and ("%d MHz"):format(s.mhz) or "asleep"
+  return s.mhz > 0 and parts.thousands(s.mhz) .. " MHz" or "Asleep"
 end
 
 local function buffer_bytes(s)
@@ -84,97 +47,266 @@ local function buffer_bytes(s)
   return bytes
 end
 
--- A watts graph's top: the next five watts above the most it holds.
-local function watts_top(list, span)
-  local most = ui.history.most(list, span)
-
-  return math.max(5, math.ceil(most / 5) * 5)
-end
-
 function M.new(spec)
   local S = spec.S
   local pace = spec.pace
+  local open = spec.open
   local prefix = spec.prefix or "sysmon: gpu"
+  local page = { name = "gpu", title = "Graphics", w = spec.w, hits = {} }
 
-  local page = { name = "gpu", title = "Graphics", w = M.WIDTH }
+  parts.opens(page, open, spec.changed)
 
-  -- The GPU's snapshot, its rates and its power, as the sample last heard.
+  -- The chip's snapshot, its rates and its power, as the sample last heard.
   local function now() return S.gpu_lib and S.gpu.now or nil end
   local function rate() return S.gpu_lib and S.gpu.rate or nil end
   local function vendor(device) return S.gpu_lib.vendor(device) end
+  local function watts() return S.gpu_lib and S.gpu.watts or nil end
 
-  local function watts_words()
-    local w = S.gpu_lib and S.gpu.watts
-
-    return w and ("%.2f W"):format(w) or UNMEASURED
-  end
-
-  -- The GPU's temperature: the package's, said to be (`sysmonitor.md`,
-  -- *Sensors*: an Intel GPU on the die has no sensor of its own).
+  -- An Intel chip on the processor's die has no sensor of its own.
   local function temperature_words()
     local heat = S.hot.heat
 
     return heat and heat.temp_c and ("%d °C, the package's"):format(heat.temp_c) or UNMEASURED
   end
 
-  --------------------------------------------------------------------------
-  -- Where everything goes.
-  --------------------------------------------------------------------------
+  local function figures(s)
+    local out = { { percent(S.gpu.busy), "Busy" }, { clock_words(s), "Speed" } }
+
+    if watts() then out[#out + 1] = { ("%.1f W"):format(watts()), "Power" } end
+    out[#out + 1] = { whole_mb(buffer_bytes(s)), "Memory" }
+
+    return out
+  end
+
+  local CELLS = { of = 2, bars = 30, tall = 38, columns = S.columns, most = 100 }
+
+  local function doing()
+    local r = rate() or {}
+
+    return { { name = "Drawing", value = percent(r.render), history = S.gpu_render_h, tell = busy_words },
+             { name = "Copying", value = percent(r.blitter), history = S.gpu_blitter_h, tell = busy_words } }
+  end
+
+  -- The programs that kept it busy in the last minute, the most first.
+  local function using()
+    local out = {}
+
+    for i, p in ipairs(S.gpu_programs or {}) do
+      if i > SHOWN then break end
+      out[i] = p
+    end
+
+    return out
+  end
+
+  -- What each program holds of its memory, the most first.
+  local function holders(s)
+    local by, out = {}, {}
+
+    for _, b in ipairs(s.buffers) do
+      local name = S:holder(b.holder)
+
+      if not by[name] then
+        by[name] = { name = name, bytes = 0 }
+        out[#out + 1] = by[name]
+      end
+
+      by[name].bytes = by[name].bytes + b.bytes
+    end
+
+    table.sort(out, function(a, b) return a.bytes == b.bytes and a.name < b.name or a.bytes > b.bytes end)
+
+    for i, h in ipairs(out) do out[i] = { h.name:gsub("^the ", "The "), files.size(h.bytes) } end
+    if #out == 0 then out[1] = { "Nobody", "Nothing now" } end
+
+    return out
+  end
+
+  -- The graphs that open: each a name, its samples, its most and its words.
+  local function graphs(s)
+    local out = { { "Speed, up to " .. parts.thousands(s.max_mhz) .. " MHz", S.gpu_clock_h, 100,
+                    function(v) return parts.thousands(math.floor((v[1] or 0) * s.max_mhz / 100 + 0.5)) .. " MHz" end } }
+
+    if watts() then
+      local top = math.max(5, math.ceil(ui.history.most(S.gpu_watts_h) / 5) * 5)
+
+      out[2] = { ("Power, up to %d W"):format(top), S.gpu_watts_h, top,
+                 function(v) return ("%.1f W"):format(v[1] or 0) end }
+    end
+
+    out[#out + 1] = { ("Memory, up to %d MB"):format(MEMORY_MB), S.gpu_mem_h, 100,
+                      function(v) return ("%.0f MB"):format((v[1] or 0) * MEMORY_MB / 100) end }
+    return out
+  end
+
+  local function screen_facts(s)
+    local r, mode = rate(), S.render_mode
+
+    return {
+      { "Size", s.width > 0 and ("%d \u{d7} %d"):format(s.width, s.height) or "None" },
+      { "Refreshes", r and ("%.0f a second"):format(r.frames) or "-" },
+      { "New pictures shown", r and ("%.0f a second"):format(r.flips) or "-" },
+      { "Missed", s.underrun and "Some" or "None" },
+      { "Drawn by", mode and rendering.name(mode) or "-", span = 2 },
+      { "Needs", mode and rendering.MODES[mode] and rendering.MODES[mode].needs:gsub("^%l", string.upper) or "-", span = 2 },
+    }
+  end
+
+  local function about_facts(s)
+    local r = rate()
+
+    return {
+      { "Model", ("%s %s"):format(vendor(s.device) == 0x8086 and "Intel" or "AMD", s.model), span = 2 },
+      { "Speed range", ("%d to %s MHz"):format(s.min_mhz, parts.thousands(s.max_mhz)) },
+      { "Asleep", r and percent(r.asleep) .. " of the time" or "-" },
+      { "Vulkan", "1.4, Mesa anv" },
+      { "Device", ("%04x:%04x"):format(vendor(s.device), s.device) },
+      { "Temperature", temperature_words(), span = 2 },
+    }
+  end
+
+  -- The rows that open: a key, a name, the note while closed, how tall what
+  -- is under it is, and what draws it.
+  local function folds(s, w)
+    local function facts(key, name, list, note)
+      return { key, name, note, parts.facts_height(w, list),
+               function(g, x, y) parts.facts(g, page, x, y, w, list) end }
+    end
+
+    local shown = graphs(s)
+    local lines = (#shown + 1) // 2
+
+    return {
+      facts("gpu_memory", "Using its memory", holders(s), whole_mb(buffer_bytes(s))),
+      { "gpu_graphs", "Speed, power and memory", nil, lines * (19 + parts.GRAPH) + (lines - 1) * 12,
+        function(g, x, y)
+          for i, one in ipairs(shown) do
+            local cx, cw = ui.grid_column(w, (i - 1) % 2 + 1, nil, 2)
+
+            parts.graph(g, x + cx, y + (i - 1) // 2 * (19 + parts.GRAPH + 12), cw, one[1], function(gx, gy, gw, gh)
+              ui.history.draw(g, gx, gy, gw, gh, one[2],
+                              { mode = "area", columns = S.columns, most = one[3], tell = one[4] })
+            end)
+          end
+        end },
+      facts("gpu_screen", "The screen", screen_facts(s),
+            s.width > 0 and ("%d \u{d7} %d"):format(s.width, s.height) or "None"),
+      facts("gpu_about", "About this graphics chip", about_facts(s)),
+    }
+  end
 
   function page:measure()
-    local m = { main = self.w - SIDE_W }
-
-    m.inner = m.main - 2 * L.page_side
+    local m = { list = {} }
+    local s = now()
     local y = L.page_top
 
-    m.card = y
-    y = y + CARD_H + L.between
-    m.busy_heading = y
-    y = y + L.group + 4
-    m.engines = y
-    y = y + 26
-    m.busy = y
-    y = y + BUSY_H + L.between
-    m.cell_w = (m.inner - GAP) // 2
-    m.grid = y                          -- two rows of a heading and a graph
-    y = y + 2 * (L.group + 4 + CELL_H) + GAP + L.between
-    m.disp_heading = y
-    y = y + L.group + 4
-    m.disp = y
-    y = y + DISP_H + L.between
-    m.holders_heading = y
-    y = y + L.group + 4
-    m.holders = y
-    y = y + (ROWS + 1) * ROW_H
+    m.x, m.w = parts.column(self.w)
+    m.top = y
+
+    if s then
+      y = y + parts.top_height() + parts.HEAD_GAP
+      m.heading = y
+      y = y + parts.HEAD
+      m.doing = y
+      m.doing_h = 1 + 11 + ui.levels.height(2, CELLS) + 6 + parts.WHEN + 11 + 1
+      y = y + m.doing_h + parts.HEAD_GAP
+      m.using = y
+      y = y + parts.HEAD
+      m.programs, m.programs_n = y, #using()
+      y = y + parts.programs_height(m.programs_n) + parts.HEAD_GAP
+      m.folds, m.folds_h, m.list = y, 2, folds(s, m.w)
+
+      for _, f in ipairs(m.list) do
+        f.h = open[f[1]] and parts.FOLD_IN + f[4] + parts.FOLD_FOOT or 0
+        m.folds_h = m.folds_h + parts.FOLD + f.h
+      end
+
+      y = y + m.folds_h
+    else
+      y = y + 2 + 2 * parts.ROW
+    end
+
     self.h = y + L.page_foot
     self.m = m
-    return self.h
+    return m
   end
 
-  --------------------------------------------------------------------------
-  -- The parts.
-  --------------------------------------------------------------------------
-
-  local function heading(g, x, y, w, left, right, colour)
-    ui.group_heading(g, x, y, w, L.group, left, right, colour)
+  -- Where the graph of the last minute is, or nil.
+  function page:graph_box()
+    if now() then return parts.top_graph(self.m, true) end
   end
 
-  local function graph(g, x, y, w, h, list, colour, top, spec_)
-    spec_ = spec_ or {}
-    spec_.columns, spec_.ground, spec_.colours, spec_.span = S.columns, GROUND, { colour }, S.span
-    ui.history.draw(g, x, y, w, h, list, spec_)
+  -- A program's row: its name, its last minute and its share now.
+  local function draw_programs(g, m, list)
+    local body = ui.type("body")
+    local cx, cw = ui.grid_column(m.w, 3)
+    local vx, vw = ui.grid_column(m.w, 4)
 
-    if top then g:text(x + 10, y + 6, top, FAINT, GROUND, "label") end
+    parts.heading(g, m.x, m.using, m.w, "Using it most")
+    parts.line(g, m.x + cx, m.using, 20, "The last " .. pace().span, theme.text_dim, ui.type("small"), false,
+               theme.window)
+    parts.line(g, m.x + vx + vw - 26, m.using, 20, "Busy", theme.text_dim, ui.type("small"), true, theme.window)
+    ui.card_ground(g, m.x, m.programs, m.w, parts.programs_height(#list))
+
+    if #list == 0 then
+      parts.line(g, m.x + 15, m.programs + 1, parts.ROW, "Nothing in the last " .. pace().span, theme.text_dim, body)
+    end
+
+    for i, p in ipairs(list) do
+      local y = m.programs + 1 + (i - 1) * parts.ROW
+      local key = "program:" .. p.process
+      local name = S:holder(p.process)
+
+      ui.fold(g, m.x, y, m.w, { h = parts.ROW, name = name, goes = true, hot = page.hot == key,
+                                first = i == 1, last = i == #list })
+      ui.histogram(g, m.x + cx, y + 5, cw, parts.ROW - 10, p.history,
+                   { columns = S.columns, bars = 30, most = 100, tell = busy_words })
+      parts.line(g, m.x + vx + vw - 26, y, parts.ROW, parts.share{ tenths = math.floor(p.share * 1000 + 0.5) },
+                 theme.text, body, true)
+      parts.hit(page, m.x, y, m.w, parts.ROW, key, name, function() spec.show_program(p.process) end)
+    end
   end
 
-  -- A sentence in the middle of an empty graph.
-  local function note(g, x, y, w, h, text)
-    g:fill_round(x, y, w, h, GROUND, theme.radius.card)
-    g:text(x + (w - gfx.measure(text)) // 2, y + (h - gfx.height()) // 2, text, FAINT, GROUND, "ui")
+  function page:draw(g)
+    local m, s = self.m, now()
+
+    self.hits = {}
+
+    if not s then
+      local body = ui.type("body")
+
+      ui.card_ground(g, m.x, m.top, m.w, 2 + 2 * parts.ROW)
+      parts.line(g, m.x + 15, m.top + 1, parts.ROW, NO_GPU, theme.text, ui.type("heading"))
+      parts.line(g, m.x + 15, m.top + 1 + parts.ROW, parts.ROW - 8, "The processor draws everything on this computer.",
+                 theme.text_dim, body)
+      return
+    end
+
+    parts.top(g, m.x, m.top, m.w, figures(s), "100%", pace(), function(x, y, w, h)
+      ui.history.draw(g, x, y, w, h, S.gpu_h, { mode = "area", columns = S.columns, most = 100, tell = busy_words })
+    end)
+
+    parts.heading(g, m.x, m.heading, m.w, "What it is doing")
+    ui.card_ground(g, m.x, m.doing, m.w, m.doing_h)
+    ui.levels.draw(g, m.x, m.doing + 12, m.w, doing(), CELLS)
+    parts.when(g, m.x + 15, m.doing + m.doing_h - 12 - parts.WHEN, m.w - 30, pace())
+
+    draw_programs(g, m, using())
+
+    ui.card_ground(g, m.x, m.folds, m.w, m.folds_h)
+
+    local y = m.folds + 1
+
+    for i, f in ipairs(folds(s, m.w)) do
+      y = parts.fold(g, self, m.x, y, m.w, f[1], { name = f[2], note = f[3], first = i == 1, last = i == #m.list })
+      if open[f[1]] then f[5](g, m.x, y + parts.FOLD_IN) end
+      y = y + m.list[i].h
+    end
   end
 
-  -- Each engine's chip: the render engine's share now and the blitter's;
-  -- the video engines a dash, nothing sends them work yet.
+  function page:mouse(action, x, y) return parts.mouse(self, action, x, y) end
+
+  -- Each engine's share, for `rows`: nothing sends the video engines work.
   local function engine_words(name)
     local r = rate()
 
@@ -182,202 +314,6 @@ function M.new(spec)
     if r and name == "Render" then return ("Render  %.1f%%"):format((r.render or 0) * 100) end
 
     return name .. "  -"
-  end
-
-  local function engines(g, x, y)
-    for _, name in ipairs(ENGINES) do
-      local text = engine_words(name)
-      local w = gfx.measure(text, "label") + 18
-
-      g:frame_round(x, y, w, 22, theme.line_soft, 6)
-      g:text(x + 9, y + (22 - gfx.height("label")) // 2, text, theme.text_dim, theme.window, "label")
-      x = x + w + 8
-    end
-  end
-
-  local function holders(g, x, y, w)
-    local s = now()
-    local function col(i) return x + 8 + math.floor((w - 16) * HOLDER_COLS[i]) end
-    local hy = y + (ROW_H - gfx.height("label")) // 2
-
-    for i, name in ipairs({ "Holder", "Size", "Memory", "For" }) do
-      g:text(col(i), hy, name, theme.text_dim, theme.window, "label")
-    end
-
-    g:fill(x, y + ROW_H - 1, w, 1, theme.line_soft)
-
-    for r, b in ipairs(s and s.buffers or {}) do
-      if r > ROWS then break end
-
-      local ty = y + r * ROW_H + (ROW_H - gfx.height()) // 2
-
-      g:text(col(1), ty, ui.fitted(S:holder(b.holder), col(2) - col(1) - 8, "ui"), theme.text, theme.window, "ui")
-      g:text(col(2), ty, ("%d x %d"):format(b.width, b.height), theme.text_dim, theme.window, "ui")
-      g:text(col(3), ty, mb(b.bytes), theme.text_dim, theme.window, "ui")
-      g:text(col(4), ty, b.kind, theme.text_dim, theme.window, "ui")
-    end
-  end
-
-  -- The facts down the right, as Windows lists them.
-  local function side(g, x, h)
-    local s, r = now(), rate()
-    local ground = theme.raised
-    local y = L.page_top + 4
-
-    g:fill(x, 0, SIDE_W, h, ground)
-    g:fill(x, 0, 1, h, theme.line_soft)
-    x = x + 18
-
-    local function fact(label, value, colour, why)
-      if value == UNMEASURED then value = "-" end
-      g:text(x, y, label, theme.text_dim, ground, "label")
-      y = y + gfx.height("label") + 2
-      g:text(x, y, ui.fitted(value, SIDE_W - 36, "heading"), colour or theme.text, ground, "heading")
-      y = y + gfx.height("heading") + (why and 2 or 12)
-
-      if why then
-        g:text(x, y, ui.fitted(why, SIDE_W - 36, "label"), theme.text_dim, ground, "label")
-        y = y + gfx.height("label") + 10
-      end
-    end
-
-    fact("Utilisation", r and ("render %.1f%% \u{b7} blitter %.1f%%"):format((r.render or 0) * 100,
-                                                                         r.blitter * 100) or "-")
-    fact("Clock", s and (clock_words(s) .. " / " .. s.max_mhz .. " MHz") or "-", GPU_COLOUR)
-    fact("Asleep (RC6)", r and ("%.0f%%"):format(r.asleep * 100) or "-")
-    fact("Power", watts_words(), S.gpu_lib and S.gpu.watts and WATT_COLOUR or nil)
-    fact("Temperature", temperature_words())
-    fact("Memory", s and mb(buffer_bytes(s)) .. " in " .. #s.buffers .. " buffers" or "-", MEM_COLOUR)
-    fact("Display", s and s.width > 0 and ("%d x %d, %.0f Hz"):format(s.width, s.height, r and r.frames or 0)
-         or "-", DISP_COLOUR)
-
-    -- The rendering mode in use, and the six stages it gives whom.
-    local mode = S.render_mode
-
-    g:text(x, y, "Rendering mode", theme.text_dim, ground, "label")
-    y = y + gfx.height("label") + 2
-    g:text(x, y, mode and rendering.name(mode) or "-", theme.text, ground, "heading")
-    y = y + gfx.height("heading") + 6
-
-    if mode and rendering.MODES[mode] then
-      local sw = (SIDE_W - 36 - 5 * 2) // 6
-
-      for i, who in ipairs(rendering.MODES[mode].stages) do
-        local sx = x + (i - 1) * (sw + 2)
-
-        if who == "gpu+cpu" then
-          g:fill_round(sx, y, sw, 14, STAGE_COLOUR.cpu, 3)
-          g:fill_round(sx, y, sw * 55 // 100, 14, STAGE_COLOUR.gpu, 3)
-        else
-          g:fill_round(sx, y, sw, 14, STAGE_COLOUR[who] or STAGE_COLOUR.none, 3)
-        end
-      end
-
-      y = y + 20
-      g:text(x, y, ui.fitted("Needs " .. rendering.MODES[mode].needs, SIDE_W - 36, "label"),
-             theme.text_dim, ground, "label")
-      y = y + gfx.height("label")
-    end
-
-    y = y + 14
-
-    -- Vulkan is Mesa's `anv` in an application's own image, on every GPU
-    -- this driver serves (`docs/gpu3d.md` G7).
-    for _, kv in ipairs({ { "Vulkan", s and "1.4, Mesa anv" or "-" },
-                          { "Device", s and ("%04x:%04x"):format(vendor(s.device), s.device) or "-" } }) do
-      g:text(x, y, kv[1], theme.text_dim, ground, "label")
-      g:text(x + 84, y, kv[2], theme.text, ground, "label")
-      y = y + gfx.height("label") + 6
-    end
-  end
-
-  -- The four graphs two by two: the clock, the power, the temperature and
-  -- the memory, each with its heading.
-  local function grid(g, x, m, s, r)
-    local cw = m.cell_w
-    local heat = S.hot.heat
-    local cells = {
-      { "Clock", r and ("%s \u{b7} asleep %.0f%%"):format(clock_words(s), r.asleep * 100), GPU_COLOUR,
-        function(cx, cy) graph(g, cx, cy, cw, CELL_H, S.gpu_clock_h, GPU_COLOUR, s.max_mhz .. " MHz") end },
-      { "Power", S.gpu.watts and ("%.1f W"):format(S.gpu.watts) or nil, WATT_COLOUR,
-        function(cx, cy)
-          if S.gpu.watts then
-            local top = watts_top(S.gpu_watts_h, S.span)
-
-            graph(g, cx, cy, cw, CELL_H, S.gpu_watts_h, WATT_COLOUR, top .. " W", { mode = "line", most = top })
-          else
-            note(g, cx, cy, cw, CELL_H, "No sensor")
-          end
-        end },
-      { "Temperature", heat and heat.temp_c and ("%d °C (package)"):format(heat.temp_c) or nil, HEAT_COLOUR,
-        function(cx, cy)
-          if heat and heat.temp_c then
-            local top = heat.limit_c or 100
-
-            graph(g, cx, cy, cw, CELL_H, S.heat_h, HEAT_COLOUR, top .. " °C", { mode = "line", most = top })
-          else
-            note(g, cx, cy, cw, CELL_H, "No sensor")
-          end
-        end },
-      { "Memory", ("%s in %d buffers"):format(mb(buffer_bytes(s)), #s.buffers), MEM_COLOUR,
-        function(cx, cy) graph(g, cx, cy, cw, CELL_H, S.gpu_mem_h, MEM_COLOUR, "256 MB") end },
-    }
-
-    for i, c in ipairs(cells) do
-      local cx = x + ((i - 1) % 2) * (cw + GAP)
-      local cy = m.grid + ((i - 1) // 2) * (L.group + 4 + CELL_H + GAP)
-
-      heading(g, cx, cy, cw, c[1], c[2] and ui.fitted(c[2], cw - 80, "ui") or nil, c[3])
-      c[4](cx, cy + L.group + 4)
-    end
-  end
-
-  function page:draw(g)
-    local m = self.m or self:measure()
-    local x = L.page_side
-    local s, r = now(), rate()
-
-    if not s then
-      ui.meter_card(g, x, m.card, m.inner, CARD_H, {
-        picture = function(pg, px, py) ui.processor_chip(pg, px, py, CHIP, "", "GPU") end,
-        size = CHIP, maker = "", model = NO_GPU,
-      })
-      side(g, m.main, math.max(self.h, self.room or 0))
-      return
-    end
-
-    local rates = { { ("%d%%"):format(math.floor((S.gpu.busy or 0) * 100 + 0.5)), "busy", GPU_COLOUR },
-                    { clock_words(s), "clock" } }
-
-    -- In a narrow page these are in the column on the right alone.
-    local wide = m.inner >= 600
-
-    if wide then rates[#rates + 1] = { r and ("%.0f%%"):format(r.asleep * 100) or "-", "asleep" } end
-    if wide and S.gpu.watts then rates[#rates + 1] = { ("%.1f W"):format(S.gpu.watts), "power", WATT_COLOUR } end
-
-    ui.meter_card(g, x, m.card, m.inner, CARD_H, {
-      picture = function(pg, px, py) ui.processor_chip(pg, px, py, CHIP, "intel", "GPU") end,
-      size = CHIP, maker = "Intel", model = s.model,
-      facts = ("%04x:%04x \u{b7} %d to %d MHz"):format(vendor(s.device), s.device, s.min_mhz, s.max_mhz),
-      rates = rates,
-    })
-
-    heading(g, x, m.busy_heading, m.inner, "Busy")
-    engines(g, x, m.engines)
-    graph(g, x, m.busy, m.inner, BUSY_H, S.gpu_h, GPU_COLOUR, "100%")
-
-    grid(g, x, m, s, r)
-
-    heading(g, x, m.disp_heading, m.inner, "Display",
-            r and ("%.0f flips/s, %.0f frames/s%s"):format(r.flips, r.frames,
-                                                         s.underrun and ", underrun" or ""),
-            DISP_COLOUR)
-    graph(g, x, m.disp, m.inner, DISP_H, S.gpu_disp_h, DISP_COLOUR)
-
-    heading(g, x, m.holders_heading, m.inner, "Buffers", ("%d"):format(#s.buffers))
-    holders(g, x, m.holders, m.inner)
-
-    side(g, m.main, math.max(self.h, self.room or 0))
   end
 
   --------------------------------------------------------------------------
@@ -397,8 +333,13 @@ function M.new(spec)
 
     if not (s and r) then return nil end
 
-    return ("%s, %d MHz, asleep %.0f%%, %.1f frames a second, %.1f flips a second, %d buffers")
-           :format(s.model, s.mhz, r.asleep * 100, r.frames, r.flips, #s.buffers)
+    local users = {}
+
+    for i, p in ipairs(using()) do users[i] = ("%s %.1f%%"):format(S:holder(p.process), p.share * 100) end
+
+    return ("%s, %d MHz, asleep %.0f%%, %.1f frames a second, %.1f flips a second, %d buffers; used by %s")
+           :format(s.model, s.mhz, r.asleep * 100, r.frames, r.flips, #s.buffers,
+                   #users > 0 and table.concat(users, ", ") or "nobody")
   end
 
   --
@@ -413,7 +354,7 @@ function M.new(spec)
     local holders_ = {}
 
     for i, b in ipairs(s and s.buffers or {}) do
-      if i > ROWS then break end
+      if i > HELD then break end
       holders_[#holders_ + 1] = ("%s %dx%d %s %s"):format(S:holder(b.holder), b.width, b.height, mb(b.bytes), b.kind)
     end
 
@@ -439,7 +380,7 @@ function M.new(spec)
                                                                         r and pct(r.blitter) or "-") or none },
       { 52, "Side: Clock", s and (clock_words(s) .. " / " .. s.max_mhz .. " MHz") or none },
       { 53, "Side: Asleep (RC6)", s and (r and pct(r.asleep) or "-") or none },
-      { 54, "Side: Power", watts_words() .. (S.gpu_lib and S.gpu.watts
+      { 54, "Side: Power", (watts() and ("%.2f W"):format(watts()) or UNMEASURED) .. (S.gpu_lib and S.gpu.watts
                                                and (", %d columns"):format(#S.gpu_watts_h) or "") },
       { 55, "Side: Memory", s and (mb(buffer_bytes(s)) .. " in " .. #s.buffers .. " buffers") or none },
       { 56, "Side: Display", s and (s.width > 0 and ("%d x %d, %.0f Hz"):format(s.width, s.height,

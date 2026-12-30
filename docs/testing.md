@@ -55555,3 +55555,43 @@ and its glow is rings of the shape itself. The nebula's time is from before that
 Preferences' card for a wallpaper draws it at the card's size: 71 ms under emulation, where the whole picture took
 3,080. `test_drawnonly.py` runs in every build over the names the image carries, 592 drawings and no bitmap of the
 desktop's own.
+
+## 18.1432 System Monitor's Graphics page, and who uses the graphics chip (0.12.524, 30 December 2026)
+
+`intelgpu` adds up each process's time on the render engine and on the blitter, by the engines' own clocks:
+`GPU_OP_USERS` answers the counts, 64 processes a message. A copy or a run is counted for the process that asked for
+it, and a program's own context for its holder. `test_intelgpu_ctx` holds the sums (87 checks); QEMU has no such chip.
+
+On the M700 with Quake III at its first screen, the page said Quake3 14 to 15% and the chip 14%. With Blitter
+composing on, the window server was listed beside it at 15 to 21%, all of it copying.
+
+A sample on the M700 with the Programs page open: 12 messages and 11 calls, 5.7 to 15.3 ms spent asking, 0.6 to 1.1
+working out differences, 0.8 to 1.6 painting. There is no measurement of the old window to put beside it. Each of the
+eight pages was looked at beside `sysmonitor-redesign.html` on the M700.
+
+Removed, with nothing left using them: `ui.meter_card`, `ui.tool`, the flips history and the page's side column.
+Words in a card are now drawn over what is there, since a hovered row's words sat on a lighter box.
+
+## 18.1433 A kill that landed between two calls was lost (0.12.524, 30 December 2026)
+
+`arm-sandbox` failed `app: a dead holder's name is taken back` in about one run of four, with nothing else running. Two
+processes never finished: the registry, marked killed and blocked in a receive, and its parent, waiting for it.
+
+A process looks for a kill on its way out of a system call. After that look, the thread its reply woke may run first
+and kill it. The process is then awake, so `nudge` finds no wait to end, and its next call sleeps for ever. On several
+processors the gap is as long as the process stays at user level. Interrupt waits, joins and `process_wait` already
+looked for the kill under the lock its nudge takes. Messages, futexes and plain sleeps did not.
+
+They do now (`process_killed_before_wait`). The thread stores where it will wait, then a full barrier, then reads
+`killed`; the killer stores `killed`, then a full barrier, then reads where the thread waits. One of the two always sees
+the other. A plain sleep's deadline becomes the next tick, since it has no queue to leave.
+
+The new kernel test, `proc: a server killed as it answers still ends`, kills a server at its reply sixty times. With the
+check made to answer false it failed in all four runs, three on AArch64 and one on x86-64. With it, 12 runs of 236 on
+AArch64 with one processor and 3 of 234 on x86-64 passed.
+
+`ipc_roundtrip` went from 72.653 to 72.965 for it (0.4%). The baseline was 71.278, so the two together passed the 2%
+tolerance; the baseline is now 72.965.
+
+`thread: suspended, its registers read, and resumed` also failed once under load, with code 9. On one processor it gave
+a new thread 16 ms to reach its wait beside a spinning one. It now looks until the thread is there.

@@ -449,6 +449,26 @@ struct gpu_stats {
     } buffers[GPU_STATS_BUFFERS];
 };
 
+/*
+ * Who keeps the GPU busy: each process that has given it work since the
+ * driver started, with its time on the render engine and on the blitter by
+ * their own clocks, in microseconds, wrapping. The reply holds the rows
+ * from row `x` on; `count` is how many there are in all.
+ */
+#define GPU_OP_USERS          36u
+#define GPU_USERS_ROWS        64u
+
+struct gpu_users {
+    uint32_t error;
+    uint32_t count;
+    struct {
+        uint32_t process, render_us, blitter_us;
+    } rows[GPU_USERS_ROWS];
+};
+
+_Static_assert(sizeof(struct gpu_users) == 8 + GPU_USERS_ROWS * 12,
+               "gpu.lua unpacks two words and then rows of three");
+
 _Static_assert(sizeof(struct gpu_stats) == 68 + GPU_STATS_BUFFERS * 24,
                "gpu.lua unpacks seventeen words and then sixteen rows of six");
 
