@@ -150,6 +150,9 @@ bool allowedSite(const char* host)
     return false;
 }
 
+// Every page's zoom (`webkit_zoom`): 1 is 100%.
+double zoomFactor = 1;
+
 struct View {
     int id = 0;
     WKViewRef view = nullptr;
@@ -944,13 +947,13 @@ void widthArrived(WKTypeRef result, WKErrorRef, void* context)
     view->fitted = true;
     if (!(wider > 1.01))
         return;
-    double zoom = std::max(0.5, view->zoom / wider);
+    double zoom = std::max(0.5 * zoomFactor, view->zoom / wider);
     if (zoom >= view->zoom)
         return;
     view->zoom = zoom;
     WKPageSetPageZoomFactor(view->page, zoom);
     fprintf(stderr, "webkit: view %d's page %.0f%% of its width, fitted at %.0f%%\n", view->id,
-        wider * 100, zoom * 100);
+        wider * 100, zoom / zoomFactor * 100);
     told(view, WEBKIT_PICTURE);
 }
 
@@ -1174,8 +1177,6 @@ WKPreferencesRef preferences(bool scripts)
  */
 WKRect windowFrame;
 
-// Every page's zoom, Settings' (`webkit_zoom`): 1 is 100%.
-static double zoomFactor = 1;
 
 WKRect getWindowFrame(WKPageRef, const void*)
 {
@@ -1925,6 +1926,7 @@ View* makeView(WKPageConfigurationRef configuration, unsigned width, unsigned he
     WKViewSetViewClient(view->view, &viewClient.base);
 
     view->page = WKViewGetPage(view->view);
+    view->zoom = zoomFactor;
     WKPageSetPageZoomFactor(view->page, zoomFactor);
     WKPageNavigationClientV3 navigation { };
     navigation.base = { 3, view.get() };
@@ -2222,11 +2224,11 @@ void givePage(View* view)
         return;
     }
     view->refused = false;
-    view->zoom = 1;
+    view->zoom = zoomFactor;
     view->fitted = false;
     view->given++;
     view->begun = false;
-    WKPageSetPageZoomFactor(view->page, 1);
+    WKPageSetPageZoomFactor(view->page, zoomFactor);
     String text = view->wrapped ? wrapped(view->pageText, view->given) : view->pageText;
     auto html = adoptWK(WKStringCreateWithUTF8CString(text.utf8().data()));
     auto base = view->pageBase.isEmpty() ? nullptr
@@ -2937,7 +2939,7 @@ extern "C" int webkit_state(int id, struct webkit_state* out)
     }
     if (view->held[0] || view->heldPage)
         out->loading = 1;
-    out->zoom = static_cast<int>(view->zoom * 100 + 0.5);
+    out->zoom = static_cast<int>(view->zoom / zoomFactor * 100 + 0.5);
 
     auto title = adoptWK(WKPageCopyTitle(view->page));
     copy(title.get(), out->title, sizeof out->title);
@@ -3654,9 +3656,13 @@ extern "C" void webkit_settings(int scripts, int images)
  */
 extern "C" void webkit_zoom(int percent)
 {
+    double before = zoomFactor;
     zoomFactor = percent / 100.0;
-    for (auto& view : views.all)
-        WKPageSetPageZoomFactor(view->page, zoomFactor);
+    for (auto& view : views.all) {
+        // One fitted to its view stays as much smaller.
+        view->zoom *= zoomFactor / before;
+        WKPageSetPageZoomFactor(view->page, view->zoom);
+    }
 }
 
 extern "C" void webkit_inspector_files(const char* folder)

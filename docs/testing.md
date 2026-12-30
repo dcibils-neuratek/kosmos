@@ -55715,3 +55715,26 @@ The first version had stripes four CSS pixels wide and passed with the control i
 five each, the same as four drawn at 125%.
 
 A page's pictures are still the ones a site sends for 100%, since `devicePixelRatio` stays 1.
+
+## 18.1440 Mail, Kosmos Write and PDF Viewer sharp at every scale (0.12.531, 30 December 2026)
+
+The three, and the window a message is written in, are `sharp` as JetSki is (`ui.md` 16.18). They draw on
+`window:canvas()` with the calls they made on their surface; what a canvas lacked for that is `blit`, `stretch`, `disc`
+and `own`, an application's own pixels in their turn.
+
+- `x86-sharp` opens PDF Viewer and Write at 125% and asks `tools/stretched.py` whether the window is a picture made at
+  100% and stretched. The window manager stretches by repeating every fourth column, so one set of columns five apart
+  would each be the same as the next. Two windows of the suite's own say it can tell. With the PDF Viewer of 0.12.530
+  put back, it is found stretched.
+- `x86-mail-12` puts the desktop at 125% after its checks at 100%: a text, a page in WebKit and a reply are sharp, each
+  part of the page is where the layout has it, and the link is still under the pointer.
+
+Found by looking at the first picture: a black line under Mail's header. A line one point thick is one pixel at 125%, and
+the row of pixels it leaves was drawn by nobody. Mail and the composer fill their ground first, and both suites now look
+for a row nothing was drawn on.
+
+WebKit's page zoom fits a wide message to its pane and also carries the scale, so `webkit.cpp` keeps the two apart: what
+it reports and the limit of half size are of the fit alone.
+
+The whole gate over 0.12.519 to 0.12.531: 291 of 292 suites in 1,337 s. `arm-sandbox` ran out of its 30 seconds beside
+the others; alone it takes 18 and passes its 236, three times of three. Its limit is 90 now.

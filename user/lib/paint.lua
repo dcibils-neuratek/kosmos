@@ -226,6 +226,21 @@ function paint.new(picture_named, sized, always)
     -- is white with its coverage as alpha, so the colour is the caller's and
     -- the look's rather than the file's.
     --
+    -- A window's canvas alone (`window:canvas`): surfaces its application
+    -- holds, and pixels it puts in itself, in their turn.
+    blit = function(s, o) s:blit(o.from, o.sx, o.sy, o.w, o.h, o.x, o.y) end,
+
+    stretch = function(s, o)
+      if o.cx then
+        s:stretch(o.from, o.sx, o.sy, o.sw, o.sh, o.x, o.y, o.w, o.h, o.alpha, o.smooth,
+                  o.cx, o.cy, o.cw, o.ch)
+      else
+        s:stretch(o.from, o.sx, o.sy, o.sw, o.sh, o.x, o.y, o.w, o.h, o.alpha, o.smooth)
+      end
+    end,
+
+    own = function(s, o) o.fn(s) end,
+
     tint = function(s, o)
       local picture = picture_named(tostring(o.asset))
 
@@ -292,6 +307,26 @@ function paint.scale(o, pct)
 
       o.cx, o.cy = cx0, cy0
       o.cw, o.ch = px(cx + cw, pct) - cx0, px(cy + ch, pct) - cy0
+    end
+  elseif kind == "blit" then
+    -- The surface is in the screen's pixels already, so the part of it that
+    -- shows starts as far in as its corner is from the surface's.
+    local x, y, w, h = o.x, o.y, o.w, o.h
+
+    o.x, o.y = px(x, pct), px(y, pct)
+    o.sx, o.sy = o.x - px(x - o.sx, pct), o.y - px(y - o.sy, pct)
+    o.w, o.h = px(x + w, pct) - o.x, px(y + h, pct) - o.y
+  elseif kind == "stretch" then
+    local x, y, w, h = o.x, o.y, o.w, o.h
+
+    o.x, o.y = px(x, pct), px(y, pct)
+    o.w, o.h = px(x + w, pct) - o.x, px(y + h, pct) - o.y
+
+    if o.cx then
+      local cx, cy = o.cx, o.cy
+
+      o.cx, o.cy = px(cx, pct), px(cy, pct)
+      o.cw, o.ch = px(cx + o.cw, pct) - o.cx, px(cy + o.ch, pct) - o.cy
     end
   elseif kind == "series" then
     o.pct = pct

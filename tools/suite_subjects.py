@@ -852,6 +852,8 @@ suite("x86-pdfkit", "core", ["kit:pdf", "lib:pdf.lua", "lib:pdfpage.lua", "files
 suite("x86-pdfview", "app", ["app:pdfview", "kit:pdf", "lib:pdf.lua", "lib:pdfpage.lua",
                              "lib:recentdocs.lua", "files:tools/mkpdf.py"],
       "run_pdfview.py: the PDF Viewer - fit width, zoom, menus, sidebar thumbnails, find, copy")
+suite("x86-sharp", "app", ["app:pdfview", "app:writer", "lib:pagedesk.lua", "files:tools/stretched.py"],
+      "run_sharp.py: PDF Viewer and Kosmos Write drawn at the screen's pixels at 125%, with a control")
 suite("x86-automate", "app", [AUTOMATE, "app:calc", "app:texteditor", "lib:mailout.lua"],
       "run_automate.py: automation verbs - open, press, read, menu, type, mail, check, copy, notify")
 suite("x86-autod", "app", [AUTOMATE, "program:autod", "lib:automations.lua", "lib:autoscript.lua", "program:autoscript", "app:calc",

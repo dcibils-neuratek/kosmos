@@ -471,7 +471,10 @@ return function(_ENV)
   reading = false            -- the last press was on the message, for Select All
   page_size = nil            -- "w x h" the view was last made or sized to
 
+  -- Made and sized in the window's pixels, and zoomed to them.
   function page_ready(pw, ph)
+    pw, ph = win:px(pw), win:px(ph)
+
     if page_view then
       local size = pw .. "x" .. ph
 
@@ -491,6 +494,7 @@ return function(_ENV)
       return nil
     end
 
+    webkit.zoom(win.pct)
     page_view, page_size = v, pw .. "x" .. ph
     v:show(true)
     print(("mail: a WebKit view for the page, %dx%d"):format(pw, ph))
@@ -631,11 +635,19 @@ return function(_ENV)
     return false
   end
 
-  -- The page's picture into the paper, and only that put on the screen.
+  -- The page's picture into the paper, and only that put on the screen: `s`
+  -- the window's canvas, or its buffer.
   function paint_page(s)
     if not (page_view and paper_at and shows_html()) then return false end
 
-    page_view:paint(s, paper_at.x, paper_at.y, paper_at.w, paper_at.h)
+    local x, y = win:px(paper_at.x), win:px(paper_at.y)
+    local w, h = win:px(paper_at.x + paper_at.w) - x, win:px(paper_at.y + paper_at.h) - y
+
+    if type(s) == "table" then
+      s:own(function(buffer) page_view:paint(buffer, x, y, w, h) end)
+    else
+      page_view:paint(s, x, y, w, h)
+    end
 
     return true
   end
@@ -659,7 +671,7 @@ return function(_ENV)
     end
 
     page_view:mouse(action, (action ~= "move" or page_held) and "left" or nil,
-                    x - paper_at.x, y - paper_at.y, mods or 0)
+                    win:px(x - paper_at.x), win:px(y - paper_at.y), mods or 0)
 
     return true
   end
@@ -669,7 +681,7 @@ return function(_ENV)
   function page_wheel(x, y, n)
     if not (page_view and paper_at and shows_html()) then return false end
 
-    page_view:wheel(x - paper_at.x, y - paper_at.y, n)
+    page_view:wheel(win:px(x - paper_at.x), win:px(y - paper_at.y), n)
 
     return true
   end
@@ -1236,20 +1248,22 @@ return function(_ENV)
     end
 
     if band_for ~= key then
+      local tw, th = win:px(pw), win:px(ph)
+
       if band then
         local bw, bh = band:size()
 
-        if bw ~= pw or bh ~= ph then band:free() band = nil end
+        if bw ~= tw or bh ~= th then band:free() band = nil end
       end
 
-      band = band or gfx.surface{ w = pw, h = ph }
-      band:fill(0, 0, pw, ph, PAPER)
+      band = band or gfx.surface{ w = tw, h = th }
+      band:fill(0, 0, tw, th, PAPER)
 
       if message.set then
         local marks = sel and pageset.selection(message.set, measure, sel.a, sel.b) or nil
 
         for _, r in ipairs(marks or {}) do r.colour = theme.mix(PAPER, theme.accent, 280) end
-        drawer:page(message.set, message.set.pages[1], band, SCALE, 0, -scroll, PAPER, marks)
+        drawer:page(message.set, message.set.pages[1], band, SCALE * win.pct / 100, 0, -win:px(scroll), PAPER, marks)
       end
 
       band_for = key

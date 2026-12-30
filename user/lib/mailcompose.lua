@@ -219,7 +219,7 @@ function compose.open(spec)
     end
   end
 
-  c.win = ui.window{ title = c.title, w = W, h = H, direct = true, header = true, resizable = true,
+  c.win = ui.window{ title = c.title, w = W, h = H, direct = true, header = true, resizable = true, sharp = true,
                      x = spec.x, y = spec.y, centre = spec.x == nil, drops = true }
 
   if not c.win or not c.win:surface() then
@@ -1612,9 +1612,12 @@ function C:layout()
 end
 
 function C:draw()
-  local s = self.win:surface()
+  local s = self.win:surface() and self.win:canvas()
 
   if not s then return false end
+
+  -- The ground, for the pixels between what is drawn at a scale.
+  s:fill(0, 0, self.W, self.H, theme.window)
 
   self:layout()
   s:fill(0, 0, self.W, self.H, theme.window)
@@ -1730,6 +1733,7 @@ function C:draw()
   self:draw_later(s)
   self:draw_link(s)
 
+  self.win:paint_canvas(s)
   return self.win:commit{ x = 0, y = 0, w = self.W, h = self.H }
 end
 

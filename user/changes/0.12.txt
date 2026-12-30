@@ -1,3 +1,8 @@
+0.12.531  30 December 2026
+Mail, Kosmos Write and PDF Viewer: sharp at every scale of the desktop
+    Their pages, their toolbars and the window you write a message in are
+    drawn at the screen's own size, as JetSki's are since 0.12.530.
+
 0.12.530  30 December 2026
 JetSki: sharp at every scale of the desktop
     Its tabs, its address and the page are drawn at the screen's own size.

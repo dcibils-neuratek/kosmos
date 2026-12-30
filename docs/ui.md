@@ -1462,6 +1462,12 @@ untouched. What crosses the edge is converted:
   pixels wide, at the person's zoom times the scale, so the page has the
   width in CSS pixels it had. It needs a header of its own, until the band
   is drawn at a scale too.
+  The canvas also takes a surface's `blit`, `stretch` and `disc`, and
+  `own(fn)` for pixels an application puts in itself, in their turn
+  (0.12.531: Mail, its composer, Kosmos Write, PDF Viewer). A surface given
+  to `blit` was made in the window's pixels. A window that does not cover
+  all of itself fills its ground first: a line one point thick leaves a row
+  of pixels at 125% that nothing else draws.
 - **The window manager's own chrome** - the title bar, its boxes and its
   words, the borders, the grip - scales with everything else, since those
   sizes are its, not an application's.

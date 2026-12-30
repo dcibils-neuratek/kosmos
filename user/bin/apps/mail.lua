@@ -125,7 +125,7 @@ STAT = 26
 
 -- `drops`: messages dragged from the list onto a mailbox come back here
 -- (`docs/mailrework.md` R3).
-win = ui.window{ title = "Mail", w = W, h = H, direct = true, header = true,
+win = ui.window{ title = "Mail", w = W, h = H, direct = true, header = true, sharp = true,
                        resizable = true, centre = true, drops = true }
 
 if not win or not win:surface() then
@@ -741,8 +741,12 @@ function statusbar.draw(s)
 end
 
 function draw_all()
-  local s = win:surface()
+  local s = win:surface() and win:canvas()
 
+  if not s then return false end
+
+  -- The ground, for the pixels between what is drawn at a scale.
+  s:fill(0, 0, W, H, theme.window)
   fit_columns()
   hide_pane_buttons()
 
@@ -761,6 +765,7 @@ function draw_all()
   draw_folder_sheet(s)
   draw_person(s)
 
+  win:paint_canvas(s)
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
 
@@ -1430,6 +1435,7 @@ while win.running do
       W, H = ev.w, ev.h
       fit_sidebar()
       band_for = nil
+      if webkit then webkit.zoom(win.pct) end
       if message then message.set, message.laid_w = nil, nil end
       dirty = true
     elseif ev.type == "close" then

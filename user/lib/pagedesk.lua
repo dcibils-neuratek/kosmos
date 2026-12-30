@@ -14,6 +14,9 @@
 --     draw = function(i, surface, scale, small) end,  -- page i, into a surface
 --     theme = ui.theme,                  -- the thumbnails' chrome
 --     thumb_w = 92,                      -- a thumbnail's width
+--     pct = function() return 125 end,   -- the window's pixels a hundred
+--                                        -- points: its surfaces are drawn
+--                                        -- at it, for `gc:blit`. 100
 --   }
 --
 --   desk:scale()  desk:percent()       the zoom, as a scale and as words
@@ -53,6 +56,9 @@ function pagedesk.new(o)
   local THUMB_W = o.thumb_w or 92        -- a thumbnail's width
 
   local desk = { zoom = o.zoom or 1, top = 0, across = 0 }
+
+  local function pct() return o.pct and o.pct() or 100 end
+  local function px(v) return math.floor(v * pct() / 100 + 0.5) end
 
   local drawn = {}              -- each page's surface, by number
   local thumb_drawn = {}
@@ -163,9 +169,11 @@ function pagedesk.new(o)
     local d = drawn[i]
     local version = o.version()
 
-    if d and d.zoom == self.zoom and d.version == version then return d.surface end
+    if d and d.zoom == self.zoom and d.version == version and d.pct == pct() then return d.surface end
 
     local w, h = self:page_px(list[i])
+
+    w, h = px(w), px(h)
 
     if d and (d.w ~= w or d.h ~= h) then
       d.surface:free()
@@ -184,8 +192,8 @@ function pagedesk.new(o)
       drawn[i] = d
     end
 
-    o.draw(i, d.surface, self:scale(), false)
-    d.zoom, d.version = self.zoom, version
+    o.draw(i, d.surface, self:scale() * pct() / 100, false)
+    d.zoom, d.version, d.pct = self.zoom, version, pct()
 
     return d.surface
   end
@@ -354,14 +362,14 @@ function pagedesk.new(o)
 
       local d = thumb_drawn[i]
 
-      if not d or d.version ~= version or d.h ~= th then
+      if not d or d.version ~= version or d.h ~= th or d.pct ~= pct() then
         if d then d.surface:free() end
 
-        local ok, surface = pcall(gfx.surface, { w = THUMB_W, h = th })
+        local ok, surface = pcall(gfx.surface, { w = px(THUMB_W), h = px(th) })
 
         if ok and surface then
-          o.draw(i, surface, sc, true)
-          d = { surface = surface, version = version, h = th }
+          o.draw(i, surface, sc * pct() / 100, true)
+          d = { surface = surface, version = version, h = th, pct = pct() }
           thumb_drawn[i] = d
         else
           d = nil

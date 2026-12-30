@@ -511,7 +511,8 @@ SUITES = [
     # The same suite on a machine started at EL2, with the processor's
     # virtualization on: Nebula leaves its stub there, and a guest runs ten
     # instructions and stops (`docs/virtualization.md` V1).
-    Suite("arm-sandbox", ["python3", "tools/run_tests.py", ARM_TEST, "--virt"]),
+    # 18 s alone, and past 30 beside the others.
+    Suite("arm-sandbox", ["python3", "tools/run_tests.py", ARM_TEST, "--virt", "--timeout", "90"]),
 
     # And Alpine Linux in one: the ordinary image at EL2, `sandbox run alpine`
     # with Alpine's kernel and userland on a disk (`docs/virtualization.md` V3).
@@ -1006,6 +1007,8 @@ SUITES = [
     # The PDF Viewer's window (`docs/pdfview.md` step 2): the whole document
     # at Fit width, keys, zoom, menus by name, resized.
     Suite("x86-pdfview", ["python3", "tools/run_pdfview.py", X86], x86=True),
+    # Windows that draw their own pixels, at 125% (`docs/ui.md` 16.18).
+    Suite("x86-sharp", ["python3", "tools/run_sharp.py", X86], x86=True),
 
     # The old browser's two suites, `arm-`/`x86-browser-1` and `-2`, went with
     # it on 17 November 2026 (`roadmap.md`, *The old browser removed*); JetSki

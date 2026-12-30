@@ -305,6 +305,34 @@ function gc:frame_round(x, y, w, h, color, r)
 end
 
 --
+-- What a surface answers and a window's canvas does too (`window:canvas`),
+-- so an application draws on either with the same calls. A surface given to
+-- `blit` was made in the window's pixels (`window:px`), and the part and the
+-- place are said in points; one given to `stretch` is any size.
+--
+function gc:blit(from, sx, sy, w, h, x, y)
+  self.ops[#self.ops + 1] = { op = "blit", from = from, sx = sx, sy = sy, w = w, h = h,
+                              x = self.ox + x, y = self.oy + y }
+end
+
+function gc:stretch(from, sx, sy, sw, sh, x, y, w, h, alpha, smooth, cx, cy, cw, ch)
+  self.ops[#self.ops + 1] = { op = "stretch", from = from, sx = sx, sy = sy, sw = sw, sh = sh,
+                              x = self.ox + x, y = self.oy + y, w = w, h = h,
+                              alpha = alpha, smooth = smooth,
+                              cx = cx and self.ox + cx, cy = cy and self.oy + cy, cw = cw, ch = ch }
+end
+
+function gc:disc(cx, cy, r, color)
+  self:fill_round(cx - r, cy - r, 2 * r, 2 * r, color, r)
+end
+
+-- `fn(surface)`, called when the drawing reaches this place, puts pixels in
+-- the window's buffer itself, at `window:px` of their place.
+function gc:own(fn)
+  self.ops[#self.ops + 1] = { op = "own", fn = fn }
+end
+
+--
 -- **The longest prefix of `s` that fits in `budget` pixels**, as a byte
 -- count and the width it takes, or nil when the string is not valid UTF-8
 -- and the caller has to fall back.

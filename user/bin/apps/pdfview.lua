@@ -236,6 +236,7 @@ end
 
 local win, err = ui.window{
   title = title, w = W, h = H, centre = true, direct = true, resizable = true, header = true,
+  sharp = true,
 }
 
 if not win then
@@ -253,6 +254,13 @@ end
 win.takes_edits = { copy = true, selectall = true }
 
 W, H = win.w, win.h
+
+-- Pixels of the screen a point of the page, which is `scale` at 100%: what
+-- a page is rendered at, so its words are sharp at any scale of the desktop.
+local function pixel_scale() return scale * win.pct / 100 end
+
+-- The desktop's scale the thumbnails were drawn at.
+local thumbs_pct = win.pct
 
 --------------------------------------------------------------------------
 -- The layout: where every page goes at the zoom in force.
@@ -468,7 +476,7 @@ local function wanted()
 
   local function wants(i)
     local c = cache[i]
-    return (not c or c.scale ~= scale) and refused[i] ~= scale
+    return (not c or c.scale ~= pixel_scale()) and refused[i] ~= pixel_scale()
   end
 
   for _, i in ipairs(seen) do
@@ -625,16 +633,17 @@ local function render_thumb(i)
   if not (sz and t) then return end
 
   local surface
-  local made = pcall(function () surface = gfx.surface{ w = t.w, h = t.h } end)
+  local tw, th = win:px(t.w), win:px(t.h)
+  local made = pcall(function () surface = gfx.surface{ w = tw, h = th } end)
 
   if not made or not surface then
     thumbs[i] = false
     return
   end
 
-  surface:fill(0, 0, t.w, t.h, PAPER)
+  surface:fill(0, 0, tw, th, PAPER)
 
-  local ok = pcall(pdf.render, doc, doc:page(i), surface, t.w / sz.w, INK)
+  local ok = pcall(pdf.render, doc, doc:page(i), surface, tw / sz.w, INK)
 
   thumbs[i] = surface
 
@@ -664,20 +673,21 @@ local function render(i)
   if not p then return end
 
   local surface
+  local pw, ph, at = win:px(p.w), win:px(p.h), pixel_scale()
 
-  local made = pcall(function () surface = gfx.surface{ w = p.w, h = p.h } end)
+  local made = pcall(function () surface = gfx.surface{ w = pw, h = ph } end)
 
   if not made or not surface then
-    said = ("no memory for a %dx%d page"):format(p.w, p.h)
-    refused[i] = scale
+    said = ("no memory for a %dx%d page"):format(pw, ph)
+    refused[i] = at
     print("pdfview: " .. said)
     return
   end
 
-  surface:fill(0, 0, p.w, p.h, PAPER)
+  surface:fill(0, 0, pw, ph, PAPER)
 
   local started = sys.ticks()
-  local ok, drawn, _, missing = pcall(pdf.render, doc, doc:page(i), surface, scale, INK)
+  local ok, drawn, _, missing = pcall(pdf.render, doc, doc:page(i), surface, at, INK)
   local ms = (sys.ticks() - started) // PER_MS
 
   if not ok then
@@ -701,7 +711,7 @@ local function render(i)
   end
 
   free(i)
-  cache[i] = { surface = surface, scale = scale, w = p.w, h = p.h }
+  cache[i] = { surface = surface, scale = at, w = pw, h = ph }
 end
 
 --------------------------------------------------------------------------
@@ -778,7 +788,7 @@ local function draw_page(s, i, vx, vy, vw, vh)
 
   if x1 <= x0 or y1 <= y0 then return end
 
-  if c and c.scale == scale then
+  if c and c.scale == pixel_scale() then
     s:blit(c.surface, x0 - x, y0 - y, x1 - x0, y1 - y0, vx + x0, vy + y0)
   elseif c then
     s:stretch(c.surface, 0, 0, c.w, c.h, vx + x, vy + y, p.w, p.h, 255, false,
@@ -943,9 +953,9 @@ local function place_lights()
 end
 
 local function frame()
-  local s = win:surface()
+  if not win:surface() then return end
 
-  if not s then return end
+  local s = win:canvas()
 
   local vw, vh = view_w(), view_h()
   local n = doc and #sizes or 0
@@ -1104,6 +1114,7 @@ local function frame()
     s:text(W - 12 - gfx.measure(where), fty, where, theme.text_dim, nil, "ui")
   end
 
+  win:paint_canvas(s)
   win:commit{ x = 0, y = 0, w = W, h = H }
   place_lights()
   say_controls()
@@ -1916,6 +1927,15 @@ while win.running do
     elseif ev.type == "resize" then
       W, H = ev.w, ev.h
       controls_said = nil
+
+      if win.pct ~= thumbs_pct then
+        for i, t in pairs(thumbs) do
+          if t then t:free() end
+          thumbs[i] = nil
+        end
+        thumbs_pct = win.pct
+      end
+
       lay_out(true)
       dirty = true
     elseif ev.type == "close" then

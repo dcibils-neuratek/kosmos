@@ -126,7 +126,7 @@ local name = path and path:match("([^/]+)$") or "Untitled"
 
 local win, err = ui.window{
   title = name .. " - Kosmos Write", w = W, h = H, x = 40, y = 30,
-  direct = true, header = true, resizable = true,
+  direct = true, header = true, resizable = true, sharp = true,
 }
 
 if not win then
@@ -901,6 +901,7 @@ end
 local desk = pagedesk.new{
   zooms = ZOOMS, zoom = 4,      -- 125%
   gap = GAP, thumb_w = THUMB_W, theme = theme,
+  pct = function() return win.pct end,
   area = desk_area,
   pages = function() return set.pages, set.facing end,
   version = function() return version end,
@@ -1454,9 +1455,9 @@ function counted_words()
 end
 
 function frame()
-  local s = win:surface()
+  if not win:surface() then return end
 
-  if not s then return end
+  local s = win:canvas()
 
   local dx, dy, dw = desk_area()
 
@@ -1514,6 +1515,7 @@ function frame()
   ins:draw_menu(s)
 
   drawn_in = { headed = win.headed, window = theme.window, text = theme.text }
+  win:paint_canvas(s)
   win:commit()
   place_lights()
 end

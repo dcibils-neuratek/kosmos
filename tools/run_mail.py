@@ -38,6 +38,7 @@ sys.path.insert(0, HERE)
 
 import mailpeer                                             # noqa: E402
 import run_tls                                              # noqa: E402
+from stretched import stretched, unpainted                             # noqa: E402
 import scratch                                              # noqa: E402
 
 CHECK = r'''
@@ -3481,7 +3482,8 @@ def part12(image):
 
     try:
         w = mail_window(image, [CODE_TEXT, LONG_PAGE, PICTURE_WIDE, WIDE_LONG, web_message(far.server_address[1])], 8, said,
-                        megabytes=megabytes, files=files, memory="1G")
+                        megabytes=megabytes, files=files, memory="1G",
+                        extra=("-fw_cfg", "name=opt/kosmos/fb,string=1920x1200"))
         guest, R = w.guest, w.R
         said["kit"] = re.findall(r"mail: (HTML by WebKit|no WebKit here[^\r\n]*)", guest.seen)
 
@@ -3644,6 +3646,76 @@ def part12(image):
         guest.sendkey("ctrl-a")
         time.sleep(0.5)
         copied("copied_text")
+
+        # The desktop at 125%: the same page, each thing where the layout has
+        # it and every pixel of it the screen's own, and the link still under
+        # the pointer. Then a composer, sharp as well.
+        w.session.put(b'fs.send("/Running/wm", { type = "scale", pct = 125 })\n', "/Temporary/scale.lua")
+        w.session.run("/Temporary/scale.lua")
+        time.sleep(3)
+        w.wx, w.wy = int(w.wx * 1.25 + 0.5), int(w.wy * 1.25 + 0.5)
+
+        def big(x, y):
+            return w.wx + int(x * 1.25), w.wy + int(y * 1.25)
+
+        def press(x, y):
+            guest.mouse_to(*R._to_tablet(*big(x, y), w.width, w.height))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.2)
+            guest.mouse_button(False)
+
+        mark = len(guest.seen)
+        for row in range(3, 8):
+            press(w.lx + 100, w.ly + row * w.rh + w.rh // 2)
+            time.sleep(0.8)
+            guest._read_available()
+            if re.search(r"mail: showing [^\r\n]*Your code", guest.seen[mark:]):
+                break
+        time.sleep(2)
+        _, _, rgb = R.parse_ppm(guest.screendump())
+        ww, wh = (int(int(v) * 1.25) for v in re.search(r"(\d+)x(\d+)", w.placed).groups())
+        inside = (w.wx + 16, w.wy + 80, min(ww, w.width - w.wx) - 32, min(wh, w.height - w.wy) - 100)
+        said["sharp_text"] = stretched(rgb, w.width, inside)
+
+        mark = len(guest.seen)
+        press(w.lx + 100, w.ly + w.rh // 2)
+        said["scaled"], m = page(mark, "the page at 125%")
+        time.sleep(2)
+        px, py = paper()
+        dump = guest.screendump()
+        with open(os.path.join(ROOT, "build", "mail", "mail-125.ppm"), "wb") as f:
+            f.write(dump)
+        _, _, rgb = R.parse_ppm(dump)
+        said["scaled_places"] = []
+        for name, x, y, want in WEB_PLACES:
+            sx, sy = big(px + x, py + y)
+            have = tuple(rgb[(sy * w.width + sx) * 3:(sy * w.width + sx) * 3 + 3])
+            if any(abs(a - b) > 12 for a, b in zip(have, want)):
+                said["scaled_places"].append("%s: %s for %s" % (name, have, want))
+        said["sharp_page"] = stretched(rgb, w.width, inside)
+        said["gap"] = unpainted(rgb, w.width, (inside[0], w.wy + 16, inside[2], inside[3] + 64))
+
+        mark = len(guest.seen)
+        for dx in range(100, 200, 25):
+            guest.mouse_to(*R._to_tablet(*big(px + dx, py + 220), w.width, w.height))
+            time.sleep(0.6)
+        guest._read_available()
+        said["scaled_over"] = re.findall(r"mail: over the link ([^\r\n]*)", guest.seen[mark:])
+
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-r")
+        guest.wait_for_line("mail: composer ", "a composer at 125%", mark)
+        time.sleep(2)
+        guest._read_available()
+        spots = re.findall(r"wm: window ([^\r\n]*?) at (\d+),(\d+) (\d+)x(\d+)", guest.seen[mark:])
+        cx, cy, cw, ch = (int(v) for v in spots[-1][1:])
+        dump = guest.screendump()
+        with open(os.path.join(ROOT, "build", "mail", "composer-125.ppm"), "wb") as f:
+            f.write(dump)
+        _, _, rgb = R.parse_ppm(dump)
+        said["sharp_composer"] = stretched(rgb, w.width, (cx + 16, cy + 80, min(cw, w.width - cx) - 32,
+                                                          min(ch, w.height - cy) - 100))
     except Exception as e:                   # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
 
@@ -3702,10 +3774,21 @@ def part12(image):
                        ("copied_line", "20 characters of text"), ("copied_text", "47 characters of text")):
         if said.get(name) != want:
             fails.append("%s: %r, for %r" % (name, said.get(name), want))
+    if not re.search(r"fitted at 100%", said.get("scaled", "")):
+        fails.append("the page at 125%% not at its own size: %r" % said.get("scaled"))
+    if said.get("scaled_places") != []:
+        fails.append("the page at 125%%: %r" % said.get("scaled_places"))
+    if said.get("scaled_over") != ["https://rides.example.net/whole-route"]:
+        fails.append("the link under the pointer at 125%%: %r" % said.get("scaled_over"))
+    if said.get("gap") is not None:
+        fails.append("nothing drawn %d pixels down Mail's window at 125%%" % (said["gap"] + 16))
+    for name, what in (("sharp_text", "a text"), ("sharp_page", "a page"), ("sharp_composer", "a composer")):
+        if said.get(name) is not False:
+            fails.append("%s at 125%% is %s" % (what, "stretched" if said.get(name) else "not there to look at"))
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 22 + len(WEB_PLACES) - 1
+    checks = 29 + len(WEB_PLACES) - 1
     if fails:
         print("FAIL: %d of %d checks on Mail's page in WebKit%s:" % (len(fails), checks,
               " (control %s)" % broken if broken else ""))
