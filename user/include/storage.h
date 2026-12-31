@@ -67,6 +67,11 @@ struct storage_mount {
  * STORAGE_ERR_DENIED, so a program cannot hand itself another. */
 int storage_start(const struct storage_mount *mounts, unsigned count, const char *cwd);
 
+/* A file or folder of `/Home` reached through `cap`, for a program held to
+ * its folders: any number of them, at any time. The newest one of a path is
+ * used. STORAGE_OK, or STORAGE_ERR_FULL with no memory for it. */
+int storage_give(const char *path, long cap);
+
 /* The mount table that was handed over, up to `max` of it, and how many
  * there are: for a process starting another to hand on what it may reach,
  * or less (`docs/w7.md` W7a's launcher). Reading it changes nothing, and

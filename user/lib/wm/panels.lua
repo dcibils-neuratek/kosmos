@@ -14,7 +14,8 @@ return function(env)
 
   -- `keep` and `again` are for Open Recent and show nothing.
   -- `given` hands over the files a person dropped on the asker or pasted.
-  local MODES = { given = true, open = true, save = true, folder = true, keep = true, again = true }
+  -- `allow` asks whether the asker may change the folder a file is in.
+  local MODES = { given = true, allow = true, open = true, save = true, folder = true, keep = true, again = true }
   local TEXT = { start = 512, title = 80, name = 255, button = 40, as_value = 40 }
 
   local function text(v, most)

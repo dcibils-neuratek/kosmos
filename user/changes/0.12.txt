@@ -1,3 +1,7 @@
+0.12.558  31 December 2026
+Photo Viewer: asks before it changes pictures outside your Photos folder
+    It works freely in Photos. In another folder it asks once, and your answer lasts until you close it.
+
 0.12.557  31 December 2026
 Preview: changes no file but the one you open
     It reads the others in that folder, so you can still step through them.

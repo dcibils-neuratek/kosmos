@@ -63,9 +63,9 @@ PW, PH = 1600, 1200
 BLUES = [40, 80, 120, 160, 200]
 DIR = "/Temporary/photos"
 TURNED = "/Temporary/turned/turned.jpg"
-TAGGED = "/Home/tagged.jpg"
-PLAIN = "/Home/plain.jpg"
-PICTURE = "/Home/picture.png"
+TAGGED = "/Home/Photos/tagged.jpg"
+PLAIN = "/Home/Photos/plain.jpg"
+PICTURE = "/Home/Photos/picture.png"
 SLIDE = 3                           # seconds a slide
 
 
@@ -339,6 +339,43 @@ def main():
         check(os.path.basename(trashed_as) in trash,
               "%s is not in the Trash: %r" % (trashed_as, trash[-300:]))
 
+        close()
+
+        # ---- A picture elsewhere in /Home: a person lets it change that folder ------
+        session.run("mkdir /Home/Downloads")
+        session.put(gradient_png(60), "/Home/Downloads/one.png")
+        mark = launch("/Home/Downloads/one.png")
+        wait(r"photo: showing /Home/Downloads/one\.png", mark, "the downloaded picture shown")
+        wait_at(mark, "where it landed")
+        session.put(gradient_png(70), "/Home/Downloads/two.png")
+        wait(r"photo: folder changed, 2 pictures", mark, "the second one noticed")
+        guest.sendkey("right")
+        wait(r"photo: showing /Home/Downloads/two\.png", mark, "the second one shown")
+
+        for button in (0, 1):
+            time.sleep(1)
+            mark = len(guest.seen)
+            guest.sendkey("delete")
+            m = wait(r"filepanel: asks at (\d+),(\d+) and (\d+),(\d+)", mark, "the question")
+            wx, wy = [(int(a), int(b)) for a, b in
+                      re.findall(r"wm: window Photo Viewer at (\d+),(\d+) ", guest.seen)][-1]
+            time.sleep(1)
+            with open(os.path.join("build", "x86_64", "kosmos-photos-allow.ppm"), "wb") as f:
+                f.write(guest.screendump())
+            guest.mouse_to(*R._to_tablet(wx + int(m.group(1 + 2 * button)), wy + 46 + int(m.group(2 + 2 * button)),
+                                         width, height))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.1)
+            guest.mouse_button(False)
+
+            if button == 0:
+                time.sleep(1)
+                check("photo: moved" not in guest.seen[mark:]
+                      and "two.png" in session.run("ls /Home/Downloads").decode(errors="replace"),
+                      "it deleted a picture a person did not let it change")
+
+        wait(r"photo: moved /Home/Downloads/two\.png to the Trash as ", mark, "the picture trashed")
         close()
 
         # ---- V2: upright ------------------------------------------------------

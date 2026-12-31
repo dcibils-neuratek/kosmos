@@ -3648,6 +3648,22 @@ static int l_storage_start(lua_State *L)
     return 1;
 }
 
+/* `sys.storage_give(path, cap)`: a file or folder of `/Home` for the Storage
+ * Kit (`storage_give`). True, or nil and the kit's error. */
+static int l_storage_give(lua_State *L)
+{
+    int r = storage_give(luaL_checkstring(L, 1), (long)luaL_checkinteger(L, 2));
+
+    if (r != STORAGE_OK) {
+        lua_pushnil(L);
+        lua_pushinteger(L, r);
+        return 2;
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 static const luaL_Reg sys_functions[] = {
     { "write",    l_write },
     { "power",       l_power },
@@ -3722,6 +3738,7 @@ static const luaL_Reg sys_functions[] = {
     { "call",     l_call },
     { "call_raw", l_call_raw },
     { "storage_start", l_storage_start },
+    { "storage_give", l_storage_give },
     { "disk_call", l_disk_call },
     { "ram_call", l_ram_call },
     { "receive",  l_receive },

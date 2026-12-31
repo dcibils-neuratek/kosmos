@@ -402,6 +402,24 @@ The limit of it: a person steps from the file they opened to another one, and
 opens that one in the Text Editor. The Text Editor gets it to read only, as
 Preview has it, and the person has to save under another name.
 
+**Photo Viewer is held since 0.12.558**, to `Photos`, the Trash and the
+folder of the picture a person opens, which it only reads. It turns, deletes,
+copies and replaces pictures beside the one it shows, so it asks the first
+time: "Let Photo Viewer change Downloads?" (`panel.change`). `filepanel.lua`
+shows the question, with the same window an automation's question has
+(`question.lua`), and only a person can answer it. The answer lasts until the
+program ends. Only a program whose line says `neighbours` may ask, and never
+for `/Home` itself: there it asks where a copy goes, and writes its spare file
+in its own library.
+
+A window's worker copies the program's mounts when it starts. `window:ask`
+now tells it of the files given since, with the next job.
+
+The Storage Kit, which C code opens files through, had the same fault: it took
+a table of 32 mounts at the start, each path under 64 characters. A held
+program's files go to it one by one now (`storage_give`), any number of them
+and as long as a path may be.
+
 The Text Editor and the PDF Viewer have their lines now. What the Text Editor
 gives up: a link to a file beside the document opens the panel in that folder
 instead of the file. Show in Tracker still works, because a held program may

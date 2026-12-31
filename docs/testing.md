@@ -56329,3 +56329,15 @@ covered that before.
 changes only the file it was given. It reads nothing else in `/Home`.
 `x86-handed` does the same through the Open window. `x86-preview` and
 `x86-previewwords` pass unchanged with Preview held.
+
+## 18.1470 Photo Viewer held, and a worker told of new files (0.12.558)
+
+The four suites of Photo Viewer keep their pictures in `/Home/Photos` now.
+`x86-photos` also opens a picture in `/Home/Downloads`, steps to the one
+beside it and presses Delete. Don't Allow leaves the picture where it is.
+Allow moves it to the Trash. `x86-handed` asks a window's worker for a file
+before a person chooses it and after: nil, then the file.
+
+`x86-photocrop` turns, crops, copies and replaces a picture in `/Home` itself,
+whose path has more than 63 characters. The first run of it found the Storage
+Kit's table full: "there is no room to write it".

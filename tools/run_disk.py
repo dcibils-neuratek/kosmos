@@ -426,7 +426,9 @@ def main():
 
         checks += 1
 
-        tail = verbs.split("rm gamma.txt")[-1]
+        # From the last `rm`'s answer: a line another program prints may cut
+        # the typed one in two.
+        tail = verbs.split("removed 1")[-1]
 
         if "alpha.txt" not in tail or "beta.txt" in tail or "box" in tail:
             raise Failure(

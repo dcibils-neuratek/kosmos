@@ -152,6 +152,8 @@ function exportsheet.open(o)
                 export_quality = QUALITIES[quality.on], export_camera = camera.checked }
     end
 
+    if not use("/Kosmos/Libraries/panel.lua").change(path) then return say("Choose where to export it.") end
+
     close()
     o.export(path, how)
   end

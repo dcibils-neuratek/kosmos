@@ -73,6 +73,49 @@ int storage_start(const struct storage_mount *mounts, unsigned count, const char
     return STORAGE_OK;
 }
 
+/* What `storage_give` was handed, newest first. An entry never changes and
+ * is never freed, so a thread may walk the list while another adds to it. */
+struct given {
+    struct given *next;
+    struct storage_mount m;             /* its prefix and root are empty */
+    size_t len;
+    char path[];
+};
+
+static struct given *volatile given;
+
+int storage_give(const char *path, long cap)
+{
+    size_t len = strlen(path);
+    struct given *g, *first = __atomic_load_n(&given, __ATOMIC_ACQUIRE);
+
+    for (g = first; g != NULL; g = g->next) {
+        if (strcmp(g->path, path) == 0) {
+            if (g->m.cap == cap) {
+                return STORAGE_OK;
+            }
+            break;
+        }
+    }
+
+    g = calloc(1, sizeof(*g) + len + 1);
+
+    if (g == NULL) {
+        return STORAGE_ERR_FULL;
+    }
+
+    g->m.cap = cap;
+    g->m.proto = STORAGE_DISK;
+    g->len = len;
+    memcpy(g->path, path, len + 1);
+
+    do {
+        g->next = __atomic_load_n(&given, __ATOMIC_ACQUIRE);
+    } while (!__sync_bool_compare_and_swap(&given, g->next, g));
+
+    return STORAGE_OK;
+}
+
 unsigned storage_mounts(struct storage_mount *out, unsigned max)
 {
     unsigned i;
@@ -219,11 +262,21 @@ static int resolve(const char *path, struct where *w)
         }
     }
 
+    rest = whole + best_len;
+
+    for (const struct given *g = __atomic_load_n(&given, __ATOMIC_ACQUIRE); g != NULL; g = g->next) {
+        if (g->len > best_len && strncasecmp(whole, g->path, g->len) == 0
+            && (whole[g->len] == '\0' || whole[g->len] == '/')) {
+            best = &g->m;
+            best_len = g->len;
+            rest = whole;
+        }
+    }
+
     if (best == NULL) {
         return STORAGE_ERR_NO_MOUNT;
     }
 
-    rest = whole + best_len;
     plen = strlen(best->root) + strlen(rest);
 
     if (plen >= sizeof(w->path)
@@ -1097,7 +1150,7 @@ int storage_rename(const char *from, const char *to)
         return r;
     }
 
-    if (a.m != b.m) {
+    if (a.m->cap != b.m->cap || a.m->proto != b.m->proto) {
         return STORAGE_ERR_CROSSES;
     }
 

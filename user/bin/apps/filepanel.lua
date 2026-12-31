@@ -70,7 +70,9 @@ local function hand(path, as, how)
     print("filepanel: " .. tostring(why))
     answer.chosen = nil
   elseif held and path:sub(1, 6) == "/Home/" and fs.reaches(held, path) ~= "w" then
-    cap, answer.given = fs.narrow({ (how or "w") .. path, fs.beside(q.program, path) })
+    local folder = q.mode ~= "folder" and q.mode ~= "allow" and fs.beside(q.program, path) or nil
+
+    cap, answer.given = fs.narrow({ (how or "w") .. path, folder })
 
     if not cap or not fs.narrow_for(cap, q.asker) then
       print("filepanel: couldn't hand over the file: " .. tostring(answer.given))
@@ -156,6 +158,27 @@ end
 -- A place a person's documents go is made the first time one is saved.
 if q.mode == "save" and q.start == "/Home/Documents" and not fs.getattr(q.start) then
   fs.send(q.start, { type = "mkdir" })
+end
+
+-- Asks whether the program may change the folder a file is in. Only one that
+-- steps through folders may ask.
+if q.mode == "allow" then
+  local folder = fs.beside(q.program, tostring(q.start))
+  local win
+
+  if folder and not (q.start .. "/"):find("/%.%.?/") then
+    local short = folder:match("([^/]+)$")
+    local title = (fs.getattr(q.program) or {}).title or q.program:match("([^/]+)%.lua$") or q.program
+
+    win = use("/Kosmos/Libraries/question.lua").show(title, ("Let %s change %s?"):format(title, short),
+      ("%s can read the files in this folder. If you allow it, it can also change, add and delete files "
+       .. "there, and in the folders inside it, until you close %s."):format(title, title),
+      function(on) if on then hand(folder:sub(2)) end end, "filepanel")
+  end
+
+  if win then win:run() end
+  if not answered then fs.send(WM, { type = "panel_answer" }) end
+  return
 end
 
 local start = type(q.start) == "string" and q.start:sub(1, 1) == "/" and fs.getattr(q.start) and q.start

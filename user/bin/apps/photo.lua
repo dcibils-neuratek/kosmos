@@ -7,6 +7,7 @@
 -- kosmos: about Your pictures, one at a time
 -- kosmos: opens png jpg jpeg gif webp
 -- kosmos: image media optional
+-- kosmos: folders Photos, Desktop/Trash, neighbours
 -- Photo Viewer: a picture, its folder, and its facts (`docs/photos.md`,
 -- the window `docs/photos.html`, agreed by Diego on 6 December 2026).
 --
@@ -867,6 +868,8 @@ local function to_trash()
     return
   end
 
+  if not panel.change(current) then return end
+
   local from = current
   local to, why = files.to_trash(from)
 
@@ -1272,7 +1275,7 @@ local function turn(how)
     return
   end
 
-  if marking or not turnable() then return end
+  if marking or not turnable() or not panel.change(current) then return end
 
   local path = current
   local recipe = photos.recipe(fs.getattr(path))
@@ -1337,6 +1340,9 @@ local function edited_from(path)
 
   local original = recipe.original:find("/", 1, true) and recipe.original
                    or files.join(dir_of(path), recipe.original)
+
+  panel.again(original)
+
   local now = fs.getattr(original)
 
   if not now then return nil, "The original isn't there. This edits the copy." end
@@ -1437,6 +1443,8 @@ end
 local function write_edit(source, args, done)
   local frame = edit.change.frame
 
+  panel.keep(edit.from)
+
   args.from, args.frame = edit.from, frame:cut()
   args.look = use("/Kosmos/Libraries/develop.lua").line(edit.change.recipe)
   args.w, args.h, args.orientation = frame.was_w, frame.was_h, edit.orientation
@@ -1472,17 +1480,6 @@ local function save_to(to)
   end)
 end
 
--- Save, on an edited copy; Save Copy, on any other picture.
-local function save_edit()
-  if not edit or saving or asking or not edit.change:changed() then return end
-  if edit.copy then return save_to(edit.copy) end
-
-  local dir = dir_of(edit.from)
-  local free, why = files.free_name(dir, photos.edited_name(base(edit.from)))
-
-  if free then save_to(files.join(dir, free)) else notice("Couldn't save a copy: " .. tostring(why)) end
-end
-
 local function can_save_as() return edit and not saving and not asking and edit.change:edited() end
 
 local function save_as()
@@ -1514,8 +1511,25 @@ local function save_as()
   if chooser then chooser:run() end
 end
 
+-- Save, on an edited copy; Save Copy, on any other picture. Where Photo
+-- Viewer may not write beside the picture, it asks where the copy goes.
+local function save_edit()
+  if not edit or saving or asking or not edit.change:changed() then return end
+
+  local dir = dir_of(edit.from)
+  local free, why = nil, nil
+
+  if not edit.copy then free, why = files.free_name(dir, photos.edited_name(base(edit.from))) end
+
+  local to = edit.copy or free and files.join(dir, free)
+
+  if not to then return notice("Couldn't save a copy: " .. tostring(why)) end
+  if panel.change(to) then save_to(to) else save_as() end
+end
+
 local function replace_original()
-  if not can_save_as() then return end
+  if not can_save_as() or not panel.change(edit.from) then return end
+  if edit.copy and not panel.change(edit.copy) then return end
 
   write_edit(REPLACE, { copy = edit.copy }, function(to)
     print(("photo: replaced %s"):format(to))

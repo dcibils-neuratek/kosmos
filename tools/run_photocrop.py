@@ -46,8 +46,8 @@ import installed                    # noqa: E402
 from run_photos import CLOSE, LAUNCH, LUA, chunk, rgb   # noqa: E402
 
 W, H = 600, 400
-SCENE, COPY = "/Home/scene.png", "/Home/scene (edited).png"
-CAMERA, CAMERA_COPY = "/Home/camera.jpg", "/Home/camera (edited).jpg"
+SCENE, COPY = "/Home/Photos/scene.png", "/Home/Photos/scene (edited).png"
+CAMERA, CAMERA_COPY = "/Home/Photos/camera.jpg", "/Home/Photos/camera (edited).jpg"
 MENU_REPLACE = (985, 232)      # its row, in the window's menu
 PICTURE = re.compile(r"photo: picture at (\d+),(\d+) (\d+)x(\d+) from 0,0")
 FRAME = re.compile(r"cropview: frame (-?\d+),(-?\d+) (\d+)x(\d+)")
@@ -237,7 +237,7 @@ def main():
         press(855, 410)
         wait(r"photo: edit closed", mark, "the crop left by Discard")
         close()
-        listing = script("for _, e in ipairs(use('/Kosmos/Libraries/files.lua').entries('/Home')) do "
+        listing = script("for _, e in ipairs(use('/Kosmos/Libraries/files.lua').entries('/Home/Photos')) do "
                          "print('HAS', e.name) end")
         check(listing.count("(edited)") == 1, "what is in /Home after Escape: %r" % listing[-300:])
 
@@ -307,15 +307,15 @@ def main():
             time.sleep(0.05)
         mark = len(guest.seen)
         guest.sendkey("ret")
-        wait(r"photo: saved /Home/other\.jpg", mark, "the other copy")
-        wait(r"photo: showing /Home/other\.jpg, ", mark, "the other copy shown")
-        check(session.get("/Home/other.jpg")[:2] == b"\xff\xd8", "other.jpg is no JPEG")
+        wait(r"photo: saved /Home/Photos/other\.jpg", mark, "the other copy")
+        wait(r"photo: showing /Home/Photos/other\.jpg, ", mark, "the other copy shown")
+        check(session.get("/Home/Photos/other.jpg")[:2] == b"\xff\xd8", "other.jpg is no JPEG")
 
         # Replace Original, from its own copy.
         script("fs.setattr('%s', { ['user:note'] = 'kept' })" % SCENE)
         mark = len(guest.seen)
         guest.sendkey("c")
-        wait(r"photo: cropping %s again, for /Home/other\.jpg" % re.escape(SCENE), mark, "other.jpg cropped")
+        wait(r"photo: cropping %s again, for /Home/Photos/other\.jpg" % re.escape(SCENE), mark, "other.jpg cropped")
         x, y, w, h = frame(mark, "its frame")
         press(1186, 92)
         time.sleep(0.8)
@@ -328,8 +328,8 @@ def main():
               "the replaced original is not the frame's pixels")
         check(session.get("/Home/Desktop/Trash/scene.png") == scene, "the original is not in the Trash, whole")
         after = script("local a = fs.getattr('%s') print('NOTE', a['user:note'], a['photo:original'], "
-                       "fs.getattr('/Home/other.jpg') == nil)\n"
-                       "for _, e in ipairs(use('/Kosmos/Libraries/files.lua').entries('/Home')) do "
+                       "fs.getattr('/Home/Photos/other.jpg') == nil)\n"
+                       "for _, e in ipairs(use('/Kosmos/Libraries/files.lua').entries('/Home/Photos')) do "
                        "print('HAS', e.name) end" % SCENE)
         check(re.search(r"NOTE\s+kept\s+nil\s+true", after), "after Replace Original: %r" % after[-400:])
         check(".saving" not in after, "a file was left behind: %r" % after[-400:])
@@ -342,6 +342,45 @@ def main():
         wait(r"photo: picture at", mark, "the copy opened again")
         guest.sendkey("c")
         wait(r"photo: cropping %s\r?\n" % re.escape(COPY), mark, "the copy cropped as itself")
+        close()
+
+        # ---- A picture in /Home itself: only it, by a path
+        # longer than 63 characters, and where a copy goes is asked
+        root = "/Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all.png"
+        session.put(scene, root)
+        mark = len(guest.seen)
+        x, y, w, h = crop(root)
+        guest.sendkey("esc")
+        wait(r"photo: edit closed", mark, "the edit left")
+        guest.sendkey("ctrl-bracket_right")
+        wait(r"photo: turned /Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all\.png right", mark, "it turned")
+        time.sleep(1)
+        guest.sendkey("ctrl-bracket_left")
+        wait(r"photo: turned /Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all\.png left", mark, "it turned back")
+        time.sleep(1)
+        mark = len(guest.seen)
+        guest.sendkey("c")
+        x, y, w, h = frame(mark, "its frame")
+        drag(x + w, y + h, x + w - 100, y + h - 60)
+        guest.sendkey("ctrl-s")
+        wait(r"panel: save at ", mark, "the Save window for its copy")
+        time.sleep(1)
+        guest.sendkey("ret")
+        wait(r"photo: saved /Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all \(edited\)\.png", mark, "its copy saved")
+        time.sleep(1.5)
+        mark = len(guest.seen)
+        guest.sendkey("c")
+        wait(r"photo: cropping /Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all\.png again, for /Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all \(edited\)\.png", mark, "its copy cropped")
+        frame(mark, "the copy's frame")
+        press(1186, 92)
+        time.sleep(0.8)
+        mark = len(guest.seen)
+        press(*MENU_REPLACE)
+        wait(r"photo: replaced /Home/root-of-a-path-that-is-longer-than-sixty-three-characters-in-all\.png", mark, "the one in /Home replaced")
+        left = script("for _, at in ipairs({ '/Home', '/Home/Library/photo' }) do "
+                      "print('LEFT', table.concat(fs.list(at) or {}, ' ')) end")
+        check("root-of-a-path-that-is-longer-than-sixty-three-characters-in-all.png" in left and "(edited)" not in left and ".saving" not in left and ".turning" not in left,
+              "after replacing it: %r" % left[-300:])
         close()
 
         # ---- A photograph, turned and straightened -----------------------------

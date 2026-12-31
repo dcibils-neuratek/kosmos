@@ -621,6 +621,24 @@ function files.free_name(dir, name)
   return nil, "no free name for " .. name .. " in " .. dir
 end
 
+-- A name for a file written on the way to `path`: beside it with `ending` on,
+-- or in the program's own library when it may not write beside it. Nil and
+-- why when a file has that name.
+function files.spare(path, ending)
+  local spare = path .. ending
+
+  if fs.confined and spare:lower():match("^/home/") and fs.reaches(fs.confined, spare) ~= "w" then
+    for _, p in ipairs(fs.confined) do
+      local own = p:match("^w(/Home/Library/[^/]+)$")
+
+      if own then spare = files.join(own, spare:match("([^/]+)$")) end
+    end
+  end
+
+  if fs.getattr(spare) then return nil, "there is a " .. spare:match("([^/]+)$") .. " in the way" end
+  return spare
+end
+
 --
 -- **Into the Trash**, under a name free there: the one door to it. The
 -- Trash is made if it is not there yet - it is Tracker's to make, and a

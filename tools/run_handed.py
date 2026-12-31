@@ -97,11 +97,16 @@ local root = ui.view{ x = 0, y = 0, w = 260, h = 160 }
 function root:mouse(action)
   if action ~= "press" then return false end
 
+  local READ = [[ return tostring(fs.read(...)) ]]
+
+  win:ask(READ, "/Home/Private/a 1.txt", function(before)
   use("/Kosmos/Libraries/panel.lua").open{ start = "/Home/Private", title = "Step", on_choose = function(path)
     print("STEPS " .. path .. ", beside it " .. tostring(fs.read("/Home/Private/a2.txt")) .. ", "
           .. (fs.write("/Home/Private/a2.txt", "x") and "changed" or "not changed") .. ", elsewhere "
           .. tostring(fs.read("/Home/Papers/mine1.txt")))
+    win:ask(READ, path, function(after) print("STEPS worker " .. before .. ", then " .. after) end)
   end }:run()
+  end)
   return true
 end
 
@@ -199,11 +204,13 @@ def main():
         guest.wait_for("panel: open at ", "the panel", since)
         time.sleep(1)
         guest.sendkey("ret")
-        guest.wait_for("STEPS ", "the file chosen", since)
+        guest.wait_for("STEPS worker ", "what its worker reads", since)
         time.sleep(0.5)
         guest._read_available()
         if "STEPS /Home/Private/a 1.txt, beside it drop, not changed, elsewhere nil" not in guest.seen:
             failed.append("a program that steps through folders: " + guest.wait_for_line("STEPS ", "its line", since))
+        if "STEPS worker nil, then drop" not in guest.seen:
+            failed.append("its worker: " + guest.wait_for_line("STEPS worker ", "its line", since))
     except R.Failure as e:
         failed.append(str(e)[:600])
     finally:

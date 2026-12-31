@@ -14263,6 +14263,9 @@ while true do
 
   if job == nil then return end           -- the window let go
 
+  -- Files a person gave the program since this worker started.
+  for _, g in ipairs(job.given or {}) do fs.mount_given(g.cap, g.given) end
+
   local fn, why = compiled[job.source], nil
 
   if not fn then
@@ -14371,8 +14374,13 @@ function window:ask_next()
   if not a or a.busy or #a.queue == 0 then return end
 
   local job = table.remove(a.queue, 1)
+  local handed = fs.handed or {}
   local sent, why = a.worker:send({ id = job.id, source = job.source, args = job.args,
-                                    name = job.name, window = self.title })
+                                    name = job.name, window = self.title,
+                                    given = a.handed < #handed and table.move(handed, a.handed + 1, #handed, 1, {})
+                                            or nil })
+
+  if sent then a.handed = #handed end
 
   if not sent then
     -- Its args could not cross: answered so, on the next pass, and the
@@ -14424,7 +14432,8 @@ local function asker(self)
   end
 
   -- The door is the kit's from here: it is dropped with the worker.
-  self.asking = { worker = worker, code = code, queue = {}, busy = nil, next_id = 1 }
+  self.asking = { worker = worker, code = code, queue = {}, busy = nil, next_id = 1,
+                  handed = #(fs.handed or {}) }
   return self.asking
 end
 

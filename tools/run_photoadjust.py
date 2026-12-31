@@ -48,8 +48,8 @@ from run_controls import FIND, WRITE            # noqa: E402
 from run_photos import CLOSE, LAUNCH, LUA, chunk, rgb   # noqa: E402
 
 W, H = 600, 400
-SCENE, COPY = "/Home/scene.png", "/Home/scene (edited).png"
-HALVES = "/Home/halves.png"
+SCENE, COPY = "/Home/Photos/scene.png", "/Home/Photos/scene (edited).png"
+HALVES = "/Home/Photos/halves.png"
 AT = re.compile(r"adjustview: picture (-?\d+),(-?\d+) (\d+)x(\d+), panel (-?\d+),(-?\d+)")
 LOW, HIGH = (0x6a, 0xa8, 0xff), (0xff, 0x7a, 0x6a)     # the marks of clipped pixels
 HIST = (24, 22, 252, 96)            # the histogram, from the panel's corner

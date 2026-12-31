@@ -71,15 +71,6 @@ local function put_in_place(from, to)
   return true
 end
 
--- A name beside `path` for a file being written, that no folder shows as a
--- picture.
-local function beside(path)
-  local spare = path .. ".saving"
-
-  if fs.getattr(spare) then return nil, "there is a " .. select(2, split(spare)) .. " in the way" end
-  return spare
-end
-
 -- The picture `a.from` as edited, written to `a.to`: a new file, or over
 -- one that is there. True, or nil and why.
 function save.copy(a)
@@ -99,7 +90,7 @@ function save.copy(a)
   else
     local spare
 
-    spare, why = beside(a.to)
+    spare, why = files.spare(a.to, ".saving")
 
     if spare then
       ok, why = write(a, spare, { kind = kind })
@@ -129,7 +120,7 @@ function save.replace(a)
 
   local ext = name:match("%.(%a+)$")
   local to = KINDS[tostring(ext):lower()] and name or (name:match("^(.+)%.[^.]+$") or name) .. ".png"
-  local spare, why = beside(a.from)
+  local spare, why = files.spare(a.from, ".saving")
 
   if not spare then return nil, why end
 

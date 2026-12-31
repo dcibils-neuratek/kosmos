@@ -388,9 +388,9 @@ end
 -- A PNG's samples moved and written back as they were. The file is written
 -- beside itself first, and that copy is left when the second write fails.
 local function turn_png(path, orientation)
-  local spare = path .. ".turning"
+  local spare, taken = use("/Kosmos/Libraries/files.lua").spare(path, ".turning")
 
-  if fs.getattr(spare) then return nil, "there is a " .. spare:match("[^/]+$") .. " in the way" end
+  if not spare then return nil, taken end
 
   local ok, why, broken = use("/Kosmos/Kits/picture").turn(path, spare, orientation)
 

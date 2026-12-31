@@ -83,6 +83,23 @@ function panel.again(path)
   return got
 end
 
+-- Whether the program may change `path`. One that steps through folders and
+-- may only read this one asks the person first.
+function panel.change(path)
+  local function may()
+    return not fs.confined or not path:lower():match("^/home/")
+           or fs.reaches(fs.confined, path) == "w"
+  end
+
+  if not may() then
+    local asked = ask({ start = path }, "allow")
+
+    if asked then asked:run() end
+  end
+
+  return may()
+end
+
 -- The files a person just dropped on this program or pasted into it.
 -- `wmproto` calls it before the program hears of them.
 function panel.given()

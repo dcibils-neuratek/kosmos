@@ -4248,13 +4248,14 @@ local function new_namespace()
   -- send them. Handed over once, by the runner, with `sys.storage_start`.
   -- `/Network` goes with them when this program was given one: what a
   -- ported library's `socket` reaches (W3e), and nothing else; and
-  -- `/Devices/audio`, which a film's sound plays through from C (M4).
+  -- `/Devices/audio`, which a film's sound plays through from C (M4). What
+  -- `mount_given` mounts went to the kit there.
   --
   function ns.storage_mounts()
     local out = {}
     for _, m in ipairs(mounts) do
       if math.type(m.cap) == "integer"
-         and (m.proto == "disk" or m.proto == "ram" or m.proto == "bin"
+         and (m.proto == "disk" and not (ns.confined and m.root == m.prefix) or m.proto == "ram" or m.proto == "bin"
               or (m.proto == "net" and m.prefix == "/Network")
               or (m.proto == "audio" and m.prefix == "/Devices/audio")) then
         out[#out + 1] = { prefix = m.prefix, cap = m.cap, root = m.root, proto = m.proto }
@@ -4280,7 +4281,7 @@ local function new_namespace()
   -- which the worker asks again.
   --
   function ns.for_worker()
-    local out = { mounts = {}, autos = {}, doors = {
+    local out = { mounts = {}, autos = {}, confined = ns.confined, doors = {
       keyring = keyring_cap, mail_keys = mail_keys_cap, irc_keys = irc_keys_cap,
       wifi_keys = wifi_keys.cap, model_keys = wifi_keys.models,
       sharing = sharing_cap, tunnel = tunnel_cap } }
@@ -4410,10 +4411,13 @@ local function new_namespace()
   -- person chose for it (`panel.lua`).
   function ns.mount_given(cap, given)
     ns.confined = ns.confined or {}
+    ns.handed = ns.handed or {}
+    ns.handed[#ns.handed + 1] = { cap = cap, given = given }
 
     for how, path in given:gmatch("([rw])([^%z]+)") do
       ns.confined[#ns.confined + 1] = how .. path
       ns.mount(path, cap, path, "disk", nil, how == "r" and "given" or nil)
+      sys.storage_give(path, cap)
     end
   end
 
@@ -9758,6 +9762,8 @@ if role == "worker" then
     for _, a in ipairs(copy.autos or {}) do
       ns.mount_registry(a.prefix, a.cap, protos[a.prefix])
     end
+
+    ns.confined = copy.confined
 
     local doors = copy.doors or {}
 

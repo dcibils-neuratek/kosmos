@@ -40,8 +40,8 @@ from run_controls import ASK, FIND, WRITE            # noqa: E402
 from run_photoadjust import H, W, apart, developed, pixel, png     # noqa: E402
 from run_photos import CLOSE, LAUNCH, LUA, chunk, rgb       # noqa: E402
 
-WIDE = "/Home/wide.png"
-SCENE, PHOTO = "/Home/scene.png", "/Home/harbour.jpg"
+WIDE = "/Home/Photos/wide.png"
+SCENE, PHOTO = "/Home/Photos/scene.png", "/Home/Photos/harbour.jpg"
 PLACE = struct.pack("<6I", 48, 1, 25, 1, 1596, 100)        # the latitude `exif_fixtures` writes
 
 
@@ -150,7 +150,7 @@ def main():
             press(name, "segment/50%")
         set_to(name, "field/Name", "small")
         shot("sheet")
-        got = export(name, "/Home/small.png")
+        got = export(name, "/Home/Photos/small.png")
         size = struct.unpack(">II", got[16:24])
         said["small"] = size
         check(size == (W // 2, H // 2), "50%% of the picture is %dx%d" % size)
@@ -173,7 +173,7 @@ def main():
         shot("taken")
         out = script(ASK, "%s|read|field/Name" % name)
         check("ok small" in out, "the sheet did not stay for a name that is taken: %r" % out[-200:])
-        check(session.get("/Home/small.png") == got, "a file that was there was written over")
+        check(session.get("/Home/Photos/small.png") == got, "a file that was there was written over")
         guest.sendkey("esc")
         time.sleep(1)
         out = script(ASK, "%s|read|field/Name" % name)
@@ -188,7 +188,7 @@ def main():
         press(name, "segment/PNG", "segment/Full size")
         set_to(name, "field/Name", "lit")
         shot("edit")
-        px = rgb(export(name, "/Home/lit.png"))
+        px = rgb(export(name, "/Home/Photos/lit.png"))
         worst = max(apart(px[3 * (y * W + x):][:3], developed(pixel(x, y), 1))
                     for y in range(0, H, 5) for x in range(0, W, 3)) if len(px) == 3 * W * H else 999
         said["lit"] = round(worst, 2)
@@ -206,7 +206,7 @@ def main():
             set_to(name, "checkbox/Location", "on" if ticked else "off")
             if not ticked:
                 shot("photo")
-            got = export(name, "/Home/%s.webp" % file)
+            got = export(name, "/Home/Photos/%s.webp" % file)
             check(got[:4] == b"RIFF" and got[8:12] == b"WEBP", "%s is no WebP" % file)
             check(b"X-T5" in got, "%s.webp does not name its camera" % file)
             check((PLACE in got) == (file == "placed"), "%s.webp: the place is %s" %
@@ -220,16 +220,16 @@ def main():
             check(webp[12:16] == b"VP8X", "the WebP has no VP8X chunk")
             return tuple(1 + int.from_bytes(webp[at:at + 3], "little") for at in (24, 27))
 
-        name = launch("/Home/placed.webp")
+        name = launch("/Home/Photos/placed.webp")
         mark = len(guest.seen)
         guest.sendkey("ctrl-bracket_right")
-        wait(r"photo: cropping /Home/placed\.webp", mark, "the turn as an edit")
+        wait(r"photo: cropping /Home/Photos/placed\.webp", mark, "the turn as an edit")
         guest.sendkey("ctrl-s")
-        wait(r"photo: saved /Home/placed \(edited\)\.webp", mark, "the turned copy saved")
-        turned = session.get('"/Home/placed (edited).webp"')
+        wait(r"photo: saved /Home/Photos/placed \(edited\)\.webp", mark, "the turned copy saved")
+        turned = session.get('"/Home/Photos/placed (edited).webp"')
         said["turned"] = (sides(got), sides(turned))
         check(sides(turned) == sides(got)[::-1], "turned, %r became %r" % said["turned"])
-        check(session.get("/Home/placed.webp") == got, "the WebP itself was written over")
+        check(session.get("/Home/Photos/placed.webp") == got, "the WebP itself was written over")
         close()
 
         # ---- Sixteen bits ------------------------------------------------------------
