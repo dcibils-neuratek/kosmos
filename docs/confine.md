@@ -311,6 +311,32 @@ expects it in its Recents today. `panels` keeps, per program, the files
 it handed out, and hands them again when the program starts. A Privacy
 page in Preferences can list and remove them later.
 
+**How it is built, from the code as it is on 31 December 2026.** The panel
+is one function, `open(spec, mode)` in `user/lib/panel.lua`, and every caller
+goes through `panel.open`, `panel.save` or `panel.folder`. So the callers
+keep their line and the library becomes the asking half:
+
+1. **The drawing half becomes a program of the image**, started by the window
+   manager for the process that asks, and handed all of `/Home`. It knows
+   who asks from the kernel (`sys.sender`), never from the message.
+2. **The answer is a path and a capability**, narrowed to that path
+   (`ns.narrow`) and made the asker's (`ns.narrow_for`). The library mounts
+   it and then calls `on_choose`, so the application opens the path as today.
+3. **`filter` and `opens_folder` are functions, and cannot cross.** They
+   become a list of name endings in the request. Each caller's is read and
+   changed; one that is more than a list of endings is written down here.
+4. **`start` is a wish.** The panel opens there without telling the asker
+   whether the folder exists.
+5. **The asker's window waits as it does now** (`chooser:run()`), and a
+   panel whose asker has ended closes itself.
+6. **An application that keeps writing beside its file** - the Text Editor's
+   copy before a save, the IDE's project folder - has to be found first, by
+   `tools/touched.py`: a door to one file does not reach its folder.
+
+Order: the request and the program with one caller (the Text Editor), its
+suite, then the rest, then `folders` lines for the applications this lets be
+held. Recents last.
+
 ### C7. The rest of what every program is handed
 
 The same pass over `SPAWN_ALWAYS`: `/Devices/disks` and `/Devices/blocks`
