@@ -1,3 +1,10 @@
+0.12.548  31 December 2026
+Security: no way around a program's folders
+    A program held to its folders cannot have another program, a Terminal or
+    a notification's button open a file for it. To press another
+    application's buttons it has to ask you first.
+Screenshots: held to Captures, Desktop and Photos
+
 0.12.547  31 December 2026
 Security: eight more programs held to their own folders
     Mail's settings, Firewall, Shortcuts, the screen recorder, ssh and three

@@ -5242,6 +5242,24 @@ handlers.updating = function(req)
            more = last < #rows and last + 1 or nil }
 end
 
+-- The folders of the program that asks for another, when it is held to some
+-- (`docs/confine.md` C5b): what it starts may reach no more. False when it is
+-- not held, or nil and why. A press on a notification asks for its poster.
+function D.asker(from, req)
+  if not from then return nil, "the program that asked has ended" end
+
+  if from.from == "/Kosmos/Apps/notifications.lua" and req.poster ~= nil then
+    return req.poster ~= "" and fs.folders_of(tostring(req.poster))
+  end
+
+  local list, why = fs.held(from.id)
+
+  -- One that has ended meanwhile is no longer known to the disk server.
+  if list == false and not (sys.sender() or {}).id then return nil, "the program that asked has ended" end
+
+  return list, why
+end
+
 handlers.launch = function(req, who)
   local name = tostring(req.program or "")
 
@@ -5251,6 +5269,12 @@ handlers.launch = function(req, who)
     local from = sys.sender()
 
     req.driver, req.tell = from and OUT.consent.driver(from.id) or nil, nil
+
+    local list, why = D.asker(from, req)
+
+    if list == nil then return { ok = false, error = tostring(why) } end
+
+    req.asker = list or nil
   end
 
   --
@@ -5456,7 +5480,7 @@ handlers.launch = function(req, who)
   end
 
   l.co = coroutine.create(function()
-    return run(path, req.args or "", true, shares, nil, coroutine.yield)
+    return run(path, req.args or "", true, shares, nil, coroutine.yield, { asker = req.asker })
   end)
 
   launching[#launching + 1] = l
@@ -9368,6 +9392,7 @@ OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
 --
 -- Whether one program may use another's window (`docs/automations.md` A5).
 OUT.consent = use("/Kosmos/Libraries/wm/consent.lua"){
+  held = function(pid) return fs.held(pid) ~= false end,
   prefs = prefs, counter_hz = COUNTER_HZ,
   launch = function(program, tell)
     handlers.launch({ program = program, wait = false, quiet = true, tell = tell })

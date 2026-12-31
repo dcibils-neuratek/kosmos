@@ -5,7 +5,6 @@
 -- kosmos: name Notifications
 -- kosmos: section none
 -- kosmos: needs screen
--- kosmos: folders none
 --
 -- notifications: what applications have said, shown (`roadmap.md`,
 -- *Notifications*, step 2; the drawing is `docs/notifications.html`).
@@ -145,18 +144,19 @@ local function act(e)
   end
 
   fs.send("/Running/wm", { type = "launch", program = program,
-                           args = files.quote(path) })
+                           args = files.quote(path), poster = e.from })
   print(("notifications: opened %s with %s"):format(path, program))
 end
 
 -- A button's press: the program it names started, with its words, as at
 -- the prompt - `systemapps`, `packages`.
-local function start(action)
+local function start(action, poster)
   local program, words = tostring(action[2] or ""):match("^%s*(%S+)%s*(.-)%s*$")
 
   if not program then return end
 
-  fs.send("/Running/wm", { type = "launch", program = program, args = words, wait = false })
+  fs.send("/Running/wm", { type = "launch", program = program, args = words, wait = false,
+                           poster = poster })
   print(("notifications: %s started %s"):format(tostring(action[1]), tostring(action[2])))
 end
 
@@ -593,7 +593,7 @@ local function banners()
       -- is still under way.
       if button then
         return "button:" .. tostring(s.e.id) .. ":" .. button[1], function()
-          start(button)
+          start(button, s.e.from)
 
           if not s.e.progress then
             for k, each in ipairs(stack) do

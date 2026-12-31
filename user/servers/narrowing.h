@@ -56,6 +56,13 @@ uint32_t narrowing_make(struct narrowings *all, const char *root, uint64_t badge
  * maker may say so, and once. */
 bool narrowing_give(struct narrowings *all, uint64_t badge, uint32_t maker, uint32_t owner);
 
+/*
+ * The paths `process` was given by the one that started it, into `out`, as
+ * `narrowing_make` takes them. Returns the bytes, 0 when it was given none,
+ * or -1 when they do not fit in `room`.
+ */
+long narrowing_held(const struct narrowings *all, uint32_t process, char *out, size_t room);
+
 /* Whether a request that came with `badge`, which is not 0, may be answered. */
 enum narrowing_answer narrowing_allows(const struct narrowings *all, uint64_t badge,
                                        const struct disk_request *rq);

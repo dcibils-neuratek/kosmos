@@ -56196,3 +56196,19 @@ cannot reach itself (`docs/confine.md` C4, *Still open*).
   slower than half a second does not say. `arm-sandboxwin` read a prompt where
   the first line of the new start was due, and passed alone: it is one of the
   suites that fail under load, and its cause is not known.
+
+## 18.1460 What a held program asks of others (0.12.548, 31 December 2026)
+
+`x86-confine` has 118 checks, 20 of them new. A held program and one that
+declares nothing each ask the window manager for nine starts and post a
+notification whose button copies a private file. The held one is refused the
+seven that reach outside its folders and the button; the other gets all ten,
+which shows the refusals come from the folders. The refused ones include a
+path in small letters, one through `..` and one inside another word.
+
+`test_narrowing.c` holds what `DISK_OP_HELD` answers, `x86-diskwire` that a
+held program is refused it, and `test_consent.lua`, new, whom the person is
+asked about before a press.
+
+The first build stopped the shell at its start: a new function took the name
+of one that finds a program's image. The suite failed at the prompt.

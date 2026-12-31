@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs desktop
+-- kosmos: folders Captures, Desktop, Photos
 -- screenshot: the whole screen, as a PNG in /Home/Captures.
 --
 --   Print Screen, Control Alt 1, or Super Shift 3 - or `screenshot` at the

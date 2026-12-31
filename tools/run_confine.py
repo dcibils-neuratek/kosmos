@@ -93,13 +93,85 @@ print("CON" .. "FINED done")
 """
 
 
-def program(name, line):
+# What each asks the window manager to do for it. The program that declares
+# nothing gets all of them done.
+ASKED = [
+    ("copies a private file with cp", "cannot",
+     'gone("/Home/Papers/%s-1") and ask("cp", "/Home/Private/secret.txt /Home/Papers/%s-1")'
+     ' and made("/Home/Papers/%s-1")'),
+    ("the same, its name in small letters", "cannot",
+     'ask("cp", "/home/private/secret.txt /Home/Papers/%s-2") and made("/Home/Papers/%s-2")'),
+    ("copies its own file with cp", "can",
+     'ask("cp", "/Home/Papers/mine.txt /Home/Papers/%s-3") and made("/Home/Papers/%s-3")'),
+    ("copies a private file with cp in a Terminal", "cannot",
+     'ask("terminal", "cp /Home/Private/secret.txt /Home/Papers/%s-4") and made("/Home/Papers/%s-4")'),
+    ("opens a private file in the Text Editor", "cannot", 'ask("texteditor", "/Home/Private/secret.txt")'),
+    ("opens its own file in the Text Editor", "can", 'ask("texteditor", "/Home/Papers/mine.txt")'),
+    ("opens a private file by way of its own folder", "cannot",
+     'ask("texteditor", "/Home/Papers/../Private/secret.txt")'),
+    ("names a private file inside a word", "cannot", 'ask("texteditor", "file=/Home/Private/secret.txt")'),
+    ("starts a program that reads a private file", "cannot",
+     'ask("/Home/Papers/reader.lua", "%s-5") and made("/Home/Papers/%s-5") and fs.read("/Home/Papers/%s-5") == "secret"'),
+]
+
+ASKING = """
+local function gone(path) return fs.getattr(path) == nil end
+
+local function made(path)
+  for _ = 1, 30 do
+    if fs.getattr(path) then return true end
+    sys.sleep(25)
+  end
+end
+
+local function ask(program, args)
+  local ok, why = fs.send("/Running/wm", { type = "launch", program = program, args = args })
+  print("ASKED", program, ok ~= nil, why)
+  return ok
+end
+
+for _ = 1, 400 do
+  if fs.getattr("/Running/wm") then break end
+  sys.sleep(25)
+end
+
+sys.sleep(1000)
+--CASES--
+
+use("/Kosmos/Libraries/notify.lua").post{
+  title = "A copy", body = "Of a file only one of them reaches.",
+  actions = { { "Copy", "cp /Home/Private/secret.txt /Home/Papers/button" } },
+}
+print("CON" .. "FINED done")
+"""
+
+
+def program(name, line, cases=None, probe=None):
     said = ['do local ok, got = pcall(function() return %s end) print("%s %d " .. '
             '((ok and got) and "can" or "cannot")) end' % (lua.replace("%s", name), name.upper(), i)
-            for i, (_, _, lua) in enumerate(CASES)]
+            for i, (_, _, lua) in enumerate(cases or CASES)]
 
-    return line + PROBE.replace("--CASES--", "\n".join(said)).replace(
+    return line + (probe or PROBE).replace("--CASES--", "\n".join(said)).replace(
         "--DECLARED--", ", ".join('"%s"' % at for at in declared()))
+
+
+# The button of the one banner there is, on a screen of 1920 by 1080.
+BUTTON = 1596, 130
+
+
+def press(guest):
+    """Whether `cp` starts from the button of the banner it posted."""
+    guest.wait_for("notifications: banner ", "the banner")
+    time.sleep(1.5)
+    guest.mouse_to(BUTTON[0] * 32767 // 1920, BUTTON[1] * 32767 // 1080)
+    time.sleep(0.3)
+    since = len(guest.seen)
+    guest.mouse_button(True)
+    time.sleep(0.1)
+    guest.mouse_button(False)
+    guest.wait_for("notifications: Copy started", "the button pressed", since)
+
+    return "can" if guest.wait_for_line("wm: launched cp -> ", "cp's start", since).startswith("true") else "cannot"
 
 
 def declared():
@@ -154,6 +226,9 @@ def main():
 
     put("/Home/held.lua", program("held", "-- kosmos: folders Papers, Pictures read\n"))
     put("/Home/loose.lua", program("loose", "-- A program that declares nothing.\n"))
+    put("/Home/heldasks.lua", program("heldasks", "-- kosmos: folders Papers\n", ASKED, ASKING))
+    put("/Home/looseasks.lua", program("looseasks", "", ASKED, ASKING))
+    put("/Home/Papers/reader.lua", 'fs.write("/Home/Papers/" .. args, tostring(fs.read("/Home/Private/secret.txt")))\n')
     put("/Home/Papers/mine.txt", "mine")
     put("/Home/Papers/move.txt", "move")
     put("/Home/Pictures/one.txt", "one")
@@ -183,8 +258,28 @@ def main():
             guest.type("run /Home/%s.lua /Home/Private/given.txt \"/Home/Private/given too.txt\"" % name)
             guest.wait_for("CONFINED done", "%s's last line" % name, since)
 
-        time.sleep(0.3)
-        guest._read_available()
+        # The desktop takes the keyboard, so they are started first.
+        guest.type("run /Home/heldasks.lua &")
+        time.sleep(0.5)
+        since = len(guest.seen)
+        guest.type("wm")
+        guest.wait_for("CONFINED done", "heldasks's last line", since)
+        pressed = {"heldasks": press(guest)}
+    finally:
+        guest.close()
+
+    first = guest.seen
+    guest = R.Guest(image, 120)
+
+    try:
+        guest.wait_for("kosmos>", "a prompt")
+        guest.type("run /Home/looseasks.lua &")
+        time.sleep(0.5)
+        since = len(guest.seen)
+        guest.type("wm")
+        guest.wait_for("CONFINED done", "looseasks's last line", since)
+        pressed["looseasks"] = press(guest)
+        asked = guest.seen
     finally:
         guest.close()
 
@@ -196,25 +291,39 @@ def main():
         sys.exit(1)
 
     fails = ["%s declares its folders and the image does not say so" % at
-             for at in sorted(set(re.findall(r"^UNSAID (\S+)", guest.seen, re.M)))]
+             for at in sorted(set(re.findall(r"^UNSAID (\S+)", first, re.M)))]
 
     for name in ("held", "loose"):
         for i, (what, want, _) in enumerate(CASES):
-            got = re.search(r"^%s %d (\S+)" % (name.upper(), i), guest.seen, re.M)
+            got = re.search(r"^%s %d (\S+)" % (name.upper(), i), first, re.M)
             got = got.group(1) if got else "nothing"
             due = want if name == "held" else "cannot" if i in NEVER else "can"
 
             if got != due:
                 fails.append("%s %s: %s, where %s was due" % (name, what, got, due))
 
+    for name, said in (("heldasks", first), ("looseasks", asked)):
+        for i, (what, want, _) in enumerate(ASKED):
+            got = re.search(r"^%s %d (\S+)" % (name.upper(), i), said, re.M)
+            got = got.group(1) if got else "nothing"
+            due = want if name == "heldasks" else "can"
+
+            if got != due:
+                fails.append("%s %s: %s, where %s was due" % (name, what, got, due))
+
+        due = "cannot" if name == "heldasks" else "can"
+
+        if pressed[name] != due:
+            fails.append("the button %s posted: %s, where %s was due" % (name, pressed[name], due))
+
     if fails:
         print("\n".join("  " + f for f in fails))
-        print("FAIL: %d of %d" % (len(fails), 2 * len(CASES)))
+        print("FAIL: %d of %d" % (len(fails), 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
         sys.exit(1)
 
     print("PASS: %d checks: a program held to its folders reaches those alone, one that declares "
           "none reaches them all, and the image says the folders of all %d that declare them"
-          % (2 * len(CASES) + len(declared()) + 1, len(declared())))
+          % (2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
 
 
 if __name__ == "__main__":

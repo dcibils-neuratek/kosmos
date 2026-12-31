@@ -212,13 +212,8 @@ disk server says every program's folders, once each, and `tools/touched.py`
 gathers them over a run of the suites. `tools/touched.py --check` names what a
 program used outside its line.
 
-**Still open.** A held program can ask the window manager to start a program
-with a file it cannot reach itself, and the one started is given that file. If
-it asks for its own name, it gets the file. The window manager has to refuse a
-file its asker does not hold. A console program with no line is the same way
-out, since `cp` asked for through the window manager copies anything, and so is
-pressing another application's buttons through `automate.lua`. That goes with C6, which moves the choosing of
-files out of the program.
+**Still open: what a held program can ask others to do for it.** Until C5b, a
+held program is not a boundary for one that has been broken into.
 
 The rest of this section is the design as drawn.
 
@@ -245,6 +240,52 @@ dropped paths, read and write, and the drop carries that capability. The
 window manager passes it on with the `drop` event, and the window mounts
 it. The paths in the event stay the same, so `windows.lua`'s `copy_in`
 and Mail's attach work unchanged.
+
+### C5b. What a held program may ask of others - built 0.12.548
+
+A held program reaches its folders alone, and could still ask a program that
+reaches everything. Three did as they were asked:
+
+| Asked | How a held program used it |
+|---|---|
+| The window manager, to start a program | `cp /Home/Private/x /Home/Chat/x`, or itself with a private file named |
+| A notification's button, which starts a program with a line of arguments | The same, once a person pressed it |
+| Another application's controls (`automate.lua`) | Pressed Tracker's buttons, or typed in a Terminal |
+
+The rule: **what a held program asks for is done with what it holds.**
+
+1. **`diskfs` says what a process was given.** `DISK_OP_HELD` with a process's
+   id answers its paths, to a caller that reaches all of `/Home`. It knows
+   them from `DISK_OP_NARROW_FOR` (`ns.held`).
+2. **A child of a held program is held under its own process**, also when it
+   declares nothing: it is given its starter's list, narrowed again.
+3. **The window manager starts a program with what its asker holds**
+   (`IMAGES.home`, `D.asker` in `wm.lua`).
+   - A file of `/Home` named in the arguments has to be one the asker reaches.
+     Otherwise the start is refused and names the file. A path with `..`, or
+     one inside another word, is refused as well.
+   - A program with a `folders` line starts with its own folders.
+   - A console program without one starts with the asker's, so `cp` copies
+     inside them. So does a Terminal that is told what to run.
+   - Another window without a line keeps `/Home`: the person drives it.
+4. **A notification's button acts for the program that posted it**, by the
+   folders its line gives it.
+5. **Pressing another application's controls asks the person**, once for each
+   application, as for a program from outside `/Kosmos` (`wm/consent.lua`).
+   The design had a permission in the header for this. The question existed
+   already, and the person decides rather than the program's author.
+
+What is given up: a held program cannot show a file in Tracker that it does
+not reach.
+
+Still open: a window without a `folders` line reads its own arguments, and one
+that acts on them without a person would act with all of `/Home`. That ends
+when every program has a line (C4). `show = true`, which hands words to a
+window already open, is not checked: the applications that listen take the
+name of a page.
+
+`x86-confine` tries each of these from a held program and from one that
+declares nothing, the notification's button pressed with the mouse.
 
 ### C6. The Open and Save panel in a process of its own
 

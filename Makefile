@@ -7524,6 +7524,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# Welcome's What's new: the changes library and the tree's own files
 	@# (`docs/welcome.md` 2.3, W1).
 	$(HOSTDIR)/lua tools/test_changes.lua
+	$(HOSTDIR)/lua tools/test_consent.lua
 	@# The words of Network's Connections page (`docs/netadapters.html`).
 	$(HOSTDIR)/lua tools/test_connections.lua
 	@# A time server's packet and arithmetic (`docs/timesync.md` T1).

@@ -68,7 +68,7 @@ One application and the rings around it: `security-rings.png`, from
 
 | | What |
 |---|---|
-| X6 | **Each program in its own folders**: `confine.md` C1 to C8, designed and parked on 14 December. Raw blocks, sandboxes and models only to who declares them (its C7) |
+| X6 | **Each program in its own folders**: `confine.md` C1 to C8, C1 to C3 built and 43 programs held (0.12.547); C5b, 0.12.548, holds what they ask others to do to the same folders. Raw blocks, sandboxes and models only to who declares them (its C7) |
 | X8 | **What a program may connect to**: `firewall.md` F4 and F5. With X6, a hacked application cannot send away what it was not given |
 
 **After Release 1, in this order**

@@ -112,6 +112,11 @@
  * process `offset`'s from now on, and ends with it instead of with the asker. */
 #define DISK_OP_NARROW_FOR 22u
 
+/* The paths process `offset` was given that way, as DISK_OP_NARROW takes
+ * them, `length` bytes: none when it was given no part. Answered only to who
+ * reaches the whole disk. */
+#define DISK_OP_HELD     23u
+
 /* The badges init puts on `/Home`'s capability itself, for the three servers
  * whose folders `diskfs` knows: the keyring's `/Keyring`, the map tiles'
  * `/Home/Cache/Maps`, and the LLM server's `/Home/Models`. */

@@ -167,6 +167,17 @@ int main(void)
     check(!narrowing_give(&all, music, 8, 20) && !narrowing_give(&all, 1, 0, 20), "given by a stranger");
     check(narrowing_give(&all, music, 9, 20) && !narrowing_give(&all, music, 9, 21), "given once");
 
+    /* What a process was given, and nothing for one that made it itself. */
+    {
+        char held[64], small[8];
+        long n = narrowing_held(&all, 20, held, sizeof held);
+
+        check(n == 32 && memcmp(held, "wHome/Library/Music\0rHome/Music", 31) == 0, "what it holds");
+        check(narrowing_held(&all, 9, held, sizeof held) == 0 && narrowing_held(&all, 0, held, sizeof held) == 0,
+              "what its maker holds");
+        check(narrowing_held(&all, 20, small, sizeof small) == -1, "what does not fit");
+    }
+
     one = music;
     for (i = 0; i < 1000; i++) {
         last = make(0, "r/Home/Music", 13, 30, NULL);

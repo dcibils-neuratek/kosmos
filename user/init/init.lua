@@ -4360,12 +4360,43 @@ local function new_namespace()
     return cap ~= nil and proto == "disk"
   end
 
+  -- The folders process `id` was given, as `ns.narrow` takes them; false when
+  -- it is not held to any; or nil and why. For a program that reaches all of
+  -- `/Home`.
+  function ns.held(id)
+    local cap, _, _, proto = resolve("/Home")
+
+    if not cap or proto ~= "disk" then return false end
+
+    local r, why = disk_call(cap, 23, "/Home", id)
+
+    if not r then return nil, why end
+    if r.length == 0 then return false end
+
+    local list = {}
+
+    for how, path in r.blob:sub(1, r.length):gmatch("([rw])([^%z]+)") do
+      list[#list + 1] = how .. "/" .. path
+    end
+
+    return list
+  end
+
+  -- The same for a program's file: the folders its own line gives it, or
+  -- false when it has none.
+  function ns.folders_of(program)
+    local line = IMAGES.declared(ns, program, ns.getattr(program))
+
+    return line and IMAGES.folders(program, line) or false
+  end
+
   -- What `ns.narrow` made, mounted path by path. A folder above one of them
   -- is made up by this table, and lists only what is mounted below it.
   function ns.mount_narrowed(cap, given)
-    ns.confined = true
+    ns.confined = {}
 
     for how, path in given:gmatch("([rw])([^%z]+)") do
+      ns.confined[#ns.confined + 1] = how .. path
       ns.mount(path, cap, path, "disk", nil, how == "r" and "given" or nil)
     end
   end
@@ -5662,73 +5693,47 @@ function IMAGES.stale(ns, folder)
   return built and built ~= sys.protostamp
 end
 
---
--- **What of `/Home` a program is given** (`docs/confine.md` C4), by its line
--- `kosmos: folders Chat, Maps read, Preferences/servers read`: those, the
--- program itself to read, its own folder `/Home/Library/<name>`, its settings,
--- the settings everything reads, and the file or folder it was started with.
--- Returns a capability to them and the list; nothing for a program with no
--- such line, which is given what its starter has; or nil and why.
---
 IMAGES.SHARED = { "appearance", "clock", "keyboard", "filetypes", "Themes", "Authorities" }
 
-function IMAGES.home(ns, path, attrs, args, cwd)
-  local declared = attrs and attrs.folders
-  local name = tostring(path):match("([^/]+)%.lua$")
-  local paths, at = {}, {}
+-- A program's `kosmos: folders` line, and whether it opens a window. One on
+-- the disk says both in its own header, which is read here.
+function IMAGES.declared(ns, path, attrs)
+  local folders, windowed = attrs and attrs.folders, attrs and attrs.section ~= nil
 
-  -- One on the disk says it in its own header, which is read here.
-  if attrs and attrs.kind ~= "program" and name then
+  if attrs and attrs.kind ~= "program" then
     local source = ns.read(path)
 
     for line in (type(source) == "string" and source .. "\n" or ""):gmatch("(.-)\n") do
       if line ~= "" and not line:match("^%-%-") then break end
 
-      declared = declared or line:match("^%-%- kosmos: folders (.+)$")
+      folders = folders or line:match("^%-%- kosmos: folders (.+)$")
+      windowed = windowed or line:match("^%-%- kosmos: application") ~= nil
     end
   end
 
-  if not declared or not name then return nil end
+  return folders, windowed
+end
 
-  -- `/Home` in memory is `/Temporary`'s server, which every program has.
-  if not ns.confined and not ns.on_disk("/Home") then return nil end
+-- The paths of `/Home` a line `kosmos: folders Chat, Maps read` gives the
+-- program at `path`: those, the program itself to read, its own folder
+-- `/Home/Library/<name>`, its settings, and the settings everything reads.
+function IMAGES.folders(path, line)
+  local name = tostring(path):match("([^/]+)%.lua$") or "program"
+  local paths = {}
 
-  -- A path once, to change where any of its lines says so.
-  local function give(how, whole)
-    if not at[whole] then at[whole] = #paths + 1 end
-    if how == "w" or not paths[at[whole]] then paths[at[whole]] = how .. whole end
-  end
+  local function add(how, under) paths[#paths + 1] = how .. "/Home/" .. under end
 
-  local function add(how, under)
-    give(how, "/Home/" .. under)
-
-    -- The folders above one it may make, which it could not make itself.
-    local above = how == "w" and under:match("^(.*)/[^/]+$")
-
-    if above and not ns.getattr("/Home/" .. above) then
-      local at = "/Home"
-
-      for part in above:gmatch("[^/]+") do
-        at = at .. "/" .. part
-        if not ns.getattr(at) then ns.send(at, { type = "mkdir" }) end
-      end
-    end
-  end
-
-  -- The program itself, and the rest of an installed one's folder.
+  -- An installed one with the rest of its folder.
   if path:match("^/Home/.") then
-    give("r", path:match("^/Home/Apps/[^/]+") or path)
+    paths[1] = "r" .. (path:match("^/Home/Apps/[^/]+") or path)
   end
 
   add("w", "Library/" .. name)
-  if not ns.getattr("/Home/Library/" .. name) then
-    ns.send("/Home/Library/" .. name, { type = "mkdir" })
-  end
   add("w", "Preferences/" .. name)
 
   for _, shared in ipairs(IMAGES.SHARED) do add("r", "Preferences/" .. shared) end
 
-  for folder in declared:gmatch("[^,]+") do
+  for folder in line:gmatch("[^,]+") do
     folder = folder:match("^%s*(.-)%s*$")
 
     local read = folder:match("^(.-)%s+read$")
@@ -5736,33 +5741,135 @@ function IMAGES.home(ns, path, attrs, args, cwd)
     if folder ~= "none" and folder ~= "" then add(read and "r" or "w", read or folder) end
   end
 
-  -- What it was started with: the whole line, or a word of it.
-  local function named(word)
+  return paths
+end
+
+-- Whether `list` reaches `path`: "w", "r" or nil.
+function IMAGES.reaches(list, path)
+  local best
+
+  path = path:lower()
+
+  for _, p in ipairs(list) do
+    local under = p:sub(2):lower()
+
+    if path == under or path:sub(1, #under + 1) == under .. "/" then
+      if p:sub(1, 1) == "w" then return "w" end
+      best = "r"
+    end
+  end
+
+  return best
+end
+
+-- The files of `/Home` an argument string names, the whole of it or a word
+-- of it, quoted or not (`files.quote`): those that are there, or `any`.
+function IMAGES.files_in(ns, args, cwd, any)
+  local found = {}
+
+  local function look(word)
     word = tostring(word)
-
     if word:sub(1, 1) ~= "/" then word = tostring(cwd or "/") .. "/" .. word end
-
     word = word:gsub("//+", "/")
 
-    if word:match("^/Home/.") and ns.getattr(word) then
-      give("w", word)
+    -- The disk tells no capitals apart.
+    if word:lower():match("^/home/.") then word = "/Home" .. word:sub(6) else return end
+
+    if any and not word:find("%s") or ns.getattr(word) then
+      found[#found + 1] = word
       return true
     end
   end
 
   args = tostring(args or "")
 
-  if args ~= "" and #args < 512 and not named(args) then
-    -- A quoted word as `files.quote` writes it.
-    local from = args:find("%S")
+  if args == "" or #args >= 512 or look(args) then return found end
 
-    while from do
-      local quoted = args:match('^"(.-[^\\])"', from)
-      local last = quoted and from + #quoted + 1 or args:find("%s", from) or #args + 1
+  local from = args:find("%S")
 
-      named(quoted and quoted:gsub('\\([\\"])', "%1") or args:sub(from, last - 1))
-      from = args:find("%S", last + 1)
+  while from do
+    local quoted = args:match('^"(.-[^\\])"', from)
+    local last = quoted and from + #quoted + 1 or args:find("%s", from) or #args + 1
+
+    look(quoted and quoted:gsub('\\([\\"])', "%1") or args:sub(from, last - 1))
+    from = args:find("%S", last + 1)
+  end
+
+  return found
+end
+
+--
+-- **What of `/Home` a program is started with** (`docs/confine.md` C4, C5b):
+-- the folders its line gives it and the files it was started with. Returns a
+-- capability to them and the list; nothing for a program with no line, which
+-- is given what its starter has; or nil and why.
+--
+-- `asker` is the list of the held program this one is started for, when it is
+-- not the caller. It may name only files it reaches. A console program with
+-- no line gets its folders, and a window with none is driven by a person and
+-- keeps `/Home` - but for a Terminal told what to run.
+--
+IMAGES.RUNS_ITS_WORDS = { ["/Kosmos/Apps/terminal.lua"] = true }
+
+function IMAGES.home(ns, path, attrs, args, cwd, asker)
+  path = tostring(path)
+
+  if not ns.confined and not ns.on_disk("/Home") then return nil end
+
+  local line, windowed = IMAGES.declared(ns, path, attrs)
+  local files = IMAGES.files_in(ns, args, cwd, asker)
+  local paths, at = {}, {}
+
+  if asker then
+    local _, said = tostring(args or ""):lower():gsub("/+home/", "")
+
+    -- Each path said has to be one of `files`, so none is passed over.
+    if said > #files then return nil, "the program that asked for it names a file unclearly" end
+
+    for _, file in ipairs(files) do
+      if (file .. "/"):find("/%.%.?/") or not IMAGES.reaches(asker, file) then
+        return nil, "the program that asked for it was not given " .. file
+      end
     end
+  end
+
+  if not line and not ns.confined
+     and (not asker or windowed and not (IMAGES.RUNS_ITS_WORDS[path] and tostring(args or "") ~= "")) then
+    return nil
+  end
+
+  -- A path once, to change where any of its lines says so.
+  local function give(p)
+    local whole = p:sub(2)
+
+    if not at[whole] then at[whole] = #paths + 1 end
+    if p:sub(1, 1) == "w" or not paths[at[whole]] then paths[at[whole]] = p end
+  end
+
+  if line then
+    for _, p in ipairs(IMAGES.folders(path, line)) do
+      give(p)
+
+      -- The folders above one it may make, and its library, made for it.
+      local under = p:match("^w/Home/(.+)$")
+      local make = under and (under:match("^Library/.+$") or under:match("^(.*)/[^/]+$"))
+
+      if make and not ns.getattr("/Home/" .. make) then
+        local whole = "/Home"
+
+        for part in make:gmatch("[^/]+") do
+          whole = whole .. "/" .. part
+          if not ns.getattr(whole) then ns.send(whole, { type = "mkdir" }) end
+        end
+      end
+    end
+  else
+    for _, p in ipairs(asker or ns.confined) do give(p) end
+    if path:match("^/Home/.") then give("r" .. path) end
+  end
+
+  for _, file in ipairs(files) do
+    give((asker and IMAGES.reaches(asker, file) or "w") .. file)
   end
 
   return ns.narrow(paths, true)
@@ -9918,7 +10025,7 @@ if role == ROLE_RUNNER then
     -- after it means something different.
     -- The folders it declared, or this program's own `/Home` (`IMAGES.home`).
     local home, folders = IMAGES.home(ns, path, ns.getattr(path), argument,
-                                      where or req.cwd or "/")
+                                      where or req.cwd or "/", opts and opts.asker)
 
     if not home and folders then
       sys.destroy(ep)

@@ -2,8 +2,9 @@
 -- consent: whether one program may use another's window
 -- (`docs/automations.md` A5). A window asks before it presses, types or
 -- closes for another process. What a person does with the system's own
--- programs is allowed at once. The automations' runner, and any program
--- from outside /Kosmos, needs the person's yes, once for each application.
+-- programs is allowed at once. The automations' runner, any program from
+-- outside /Kosmos, and one held to its folders (`docs/confine.md` C5b) need
+-- the person's yes, once for each application.
 --
 -- The answers are kept in /Home/Preferences/automation, a list of
 -- `{ driver, driver_name, app, app_name, on }`, and read again each time,
@@ -59,7 +60,7 @@ return function(env)
       if not p then return UNKNOWN end
       if p.from == RUNNER then return { id = "automations", name = "Automations" } end
 
-      if p.from and p.from:sub(1, 8) ~= "/Kosmos/" then
+      if p.from and (p.from:sub(1, 8) ~= "/Kosmos/" or env.held(pid)) then
         return { id = p.from, name = title_of(p.from) }
       end
 

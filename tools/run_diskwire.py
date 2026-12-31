@@ -147,6 +147,7 @@ NARROWED = [
     ("asks who uses it", 1, 'ask(music, 13, "/Home/N/Mine")'),
     ("asks for more than it has", DENIED, 'ask(music, 21, "", "r/Home/N\\0")'),
     ("asks to change what it reads", DENIED, 'ask(music, 21, "", "w/Home/N/Music\\0")'),
+    ("asks what another holds", 1, 'ask(music, 23, "/Home")'),
     ("a narrower one reads its folder", 0, 'ask(album, 2, "/Home/N/Music/Album/b", nil, 0, 100)'),
     ("a narrower one reads the wider", NOT_THERE, 'ask(album, 2, "/Home/N/Music/a", nil, 0, 100)'),
     ("a narrower one asks for the wider", DENIED, 'ask(album, 21, "", "r/Home/N/Music\\0")'),

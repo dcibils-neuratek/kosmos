@@ -2269,7 +2269,7 @@ static long op_narrow(const struct disk_request *rq, struct disk_reply *rp, uint
 static uint32_t refused(const struct disk_request *rq, uint64_t badge)
 {
     if (badge == 0) {
-        return rq->op == DISK_OP_NARROW || disk_door_allows(rq, drive.root, false)
+        return rq->op == DISK_OP_NARROW || rq->op == DISK_OP_HELD || disk_door_allows(rq, drive.root, false)
              ? 0 : kfs_error(KFS_E_NO_FILE);
     }
 
@@ -2386,6 +2386,11 @@ static void answer(const struct message *msg, uint64_t sender)
         if (!narrowing_give(&narrowings, msg->badge, asker(), (uint32_t)rq->offset)) {
             rp->error = DISK_ERR_DENIED;
         }
+    } else if (rq->op == DISK_OP_HELD) {
+        long held = narrowing_held(&narrowings, (uint32_t)rq->offset, rp->u.data, sizeof rp->u.data);
+
+        rp->error = held < 0 ? DISK_ERR_NO_ROOM : DISK_OK;
+        rp->length = held < 0 ? 0 : (uint32_t)held;
     } else if (rq->op == DISK_OP_SUPER) {
         op_super(rp);
     } else if (rq->op == DISK_OP_DEVICE) {
