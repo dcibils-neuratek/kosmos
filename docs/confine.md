@@ -440,6 +440,17 @@ puts a format's reader; Preview had lost it in 0.12.557.
 and Super Nintendo, whose saves go to its library when it may not write beside
 the ROM.
 
+**JetSki is held since 0.12.564**, to `Downloads`, `Favorites`, its settings and
+the filters', and the folder of a page opened from the disk. Its web processes
+get nothing of `/Home`, as before. Its network process had all of it; it gets a
+capability of its own for each of a few folders (`networkFolders` in
+`ProcessLauncherKosmos.cpp`: JetSki's settings, the filters, the site icons and
+Downloads, with POSIX's settings and the authorities to read) and one for each
+page a person opens from the disk. One opened while it runs arrives on an
+endpoint, and the load waits until the network process has it. A private
+window's still gets nothing. A path typed in the address field that JetSki may
+not read brings up the Open window in that folder.
+
 A held program may read `/Home/.super`: the disk's size and free space, with no
 name in it. `.device` and `.programs` stay refused; System Monitor reads both,
 so it is not held yet. Init makes a program's own library folder and only the

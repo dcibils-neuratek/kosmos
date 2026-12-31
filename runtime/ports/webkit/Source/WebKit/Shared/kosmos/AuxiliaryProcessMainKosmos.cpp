@@ -56,6 +56,26 @@ void AuxiliaryProcess::platformInitialize(const AuxiliaryProcessInitializationPa
 // (`CurlSSLHandleKosmos.cpp`), which reads them in place of `/Home`'s.
 extern "C" void kosmos_curl_added_certificates(const void* bytes, unsigned long size);
 
+// The pages opened from the disk while this process runs (`KosmosShare`).
+static void takeShares(unsigned long endpoint)
+{
+    for (;;) {
+        struct message ask, answer { };
+        uint64_t sender = 0;
+        if (kosmos_receive(static_cast<long>(endpoint), &ask, &sender, 0, 0) < 0)
+            break;
+        WebKit::KosmosShare share;
+        if (ask.length == sizeof share && ask.cap_plus_one) {
+            memcpy(&share, ask.data, sizeof share);
+            share.path[sizeof share.path - 1] = '\0';
+            storage_give(share.path, static_cast<long>(ask.cap_plus_one) - 1);
+        } else
+            kosmos_cap_refuse(&ask);
+        kosmos_reply(sender, &answer);
+    }
+    kosmos_thread_exit(0);
+}
+
 extern "C" int kosmos_webkit_role(unsigned long role)
 {
     using namespace WebKit;
@@ -66,10 +86,16 @@ extern "C" int kosmos_webkit_role(unsigned long role)
         return 1;
     KosmosLaunch launch;
     memcpy(&launch, reinterpret_cast<const void*>(address), sizeof launch);
+    size_t room = (static_cast<size_t>(pages) * KOSMOS_PAGE_SIZE - kosmosLaunchShares) / sizeof(KosmosShare);
+    if (launch.magic != kosmosLaunchMagic || launch.mounts > STORAGE_MOUNTS_MAX || launch.shared > room)
+        return 1;
+    auto* shared = reinterpret_cast<const KosmosShare*>(address + kosmosLaunchShares);
+    for (uint32_t i = 0; i < launch.shared; ++i)
+        storage_give(shared[i].path, shared[i].cap);
     kosmos_share_unmap(static_cast<unsigned long>(address), static_cast<unsigned long>(pages));
     kosmos_cap_drop(kosmosLaunchPage);
-    if (launch.magic != kosmosLaunchMagic || launch.mounts > STORAGE_MOUNTS_MAX)
-        return 1;
+    if (launch.shares >= 0)
+        kosmos_thread_start(takeShares, static_cast<unsigned long>(launch.shares));
 
     if (launch.console >= 0)
         posix_console(launch.console);

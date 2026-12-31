@@ -1,3 +1,7 @@
+0.12.564  31 December 2026
+JetSki: reaches only your downloads, your favorites and its own files
+    Type the address of any other file and JetSki asks you to choose it. The part that talks to the internet reaches even less.
+
 0.12.563  31 December 2026
 Security: Preferences, Music, Video, Paint and the games reach only their own files
     Super Nintendo saves a game beside its file in roms/snes, and in its own folder when the file is anywhere else.

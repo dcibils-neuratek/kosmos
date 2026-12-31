@@ -72,6 +72,11 @@ int storage_start(const struct storage_mount *mounts, unsigned count, const char
  * used. STORAGE_OK, or STORAGE_ERR_FULL with no memory for it. */
 int storage_give(const char *path, long cap);
 
+/* A new capability to `path` and what is in it, and to nothing else, for
+ * another process: to change when `write`, or to read. Only for a path
+ * `storage_give` covers. Negative when there is none. */
+long storage_narrowed(const char *path, int write);
+
 /* The mount table that was handed over, up to `max` of it, and how many
  * there are: for a process starting another to hand on what it may reach,
  * or less (`docs/w7.md` W7a's launcher). Reading it changes nothing, and

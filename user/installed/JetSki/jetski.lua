@@ -11,6 +11,7 @@
 -- kosmos: image webkit
 -- kosmos: depends webkit
 -- kosmos: opens html htm mhtml mht favorite
+-- kosmos: folders neighbours, Downloads, Favorites, Desktop/Trash, Settings/JetSki, Settings/Filters, Settings/Site Icons, Settings/POSIX read, Preferences/filterlists
 --
 --   wm jetski                              the start page
 --   wm jetski:https://en.wikipedia.org/    that page
@@ -1717,6 +1718,15 @@ local function visit(text)
   if PRIVATE.start and PRIVATE.start.is(text) then
     where = text
   elseif text:match("^%s*/") then
+    local path = text:match("^%s*(.-)%s*$")
+
+    -- One this program may not read: the Open window asks the person for it.
+    if fs.confined and path:lower():match("^/home/") and not fs.reaches(fs.confined, path) then
+      print("jetski: asking for " .. path)
+      MENU.open_file(path:match("^(.*)/[^/]*$"))
+      return
+    end
+
     where = "file://" .. text:match("^%s*(.-)%s*$"):gsub(" ", "%%20")
   else
     where = prefs.destination(text, setting.search)

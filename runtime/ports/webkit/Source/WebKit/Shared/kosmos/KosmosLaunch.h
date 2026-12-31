@@ -40,7 +40,18 @@ struct KosmosLaunch {
     uint32_t certificatesBytes;
     char cwd[STORAGE_PATH_MAX];
     struct storage_mount mount[STORAGE_MOUNTS_MAX];
+    int32_t shares;     // an endpoint more shares arrive on, or -1
+    uint32_t shared;    // how many `KosmosShare` follow, at `kosmosLaunchShares`
 };
+
+// A file or folder of `/Home` a network process may reach, when the program
+// is held to its folders (`docs/confine.md`). Sent to `shares` as the first
+// bytes of a message, its capability with it.
+struct KosmosShare {
+    int32_t cap;
+    char path[STORAGE_PATH_MAX];
+};
+constexpr size_t kosmosLaunchShares = (sizeof(KosmosLaunch) + 15) & ~static_cast<size_t>(15);
 
 /*
  * **A private window's process** (`docs/private.md` P1): set in the UI
@@ -51,5 +62,9 @@ struct KosmosLaunch {
  * live in `/Home`, travel in a region of their own instead.
  */
 extern bool kosmosPrivate;
+
+// The network process may read the page at `path`, and its folder where this
+// program may. Nothing for a program that reaches all of `/Home`.
+void kosmosShareFile(const char* path);
 
 } // namespace WebKit

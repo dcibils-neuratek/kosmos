@@ -1033,6 +1033,29 @@ static bool above_given(const char *path)
     return false;
 }
 
+long storage_narrowed(const char *path, int write)
+{
+    char list[STORAGE_PATH_MAX + 2];
+    struct diskask d;
+    struct where w;
+    long cap = -1;
+
+    if (resolve(path, &w) != STORAGE_OK || w.m->proto != STORAGE_DISK || w.m->prefix[0] != '\0') {
+        return -1;
+    }
+
+    snprintf(list, sizeof(list), "%c%s", write ? 'w' : 'r', w.path);
+    memset(&d, 0, sizeof(d));
+    d.ep = w.m->cap;
+
+    if (diskask(&d, DISK_OP_NARROW, "", 0, 0, 0, -1, list, (uint32_t)strlen(list) + 1) == DISK_OK
+        && d.rep.cap_plus_one != 0) {
+        cap = (long)d.rep.cap_plus_one - 1;
+    }
+
+    return cap;
+}
+
 int storage_stat(const char *path, struct storage_stat *out)
 {
     struct where w;

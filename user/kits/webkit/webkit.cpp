@@ -2161,11 +2161,32 @@ void releaseHeld()
 
 } // namespace
 
+// A page of the disk: its path, out of its address, for its network process.
+static void shareFile(const char* address)
+{
+    char path[1024];
+    size_t n = 0;
+
+    if (strncasecmp(address, "file:///", 8))
+        return;
+    for (const char* c = address + 7; *c && *c != '?' && *c != '#' && n + 1 < sizeof path; c++) {
+        if (*c == '%' && isxdigit(static_cast<unsigned char>(c[1])) && isxdigit(static_cast<unsigned char>(c[2]))) {
+            char hex[3] = { c[1], c[2], 0 };
+            path[n++] = static_cast<char>(strtoul(hex, nullptr, 16));
+            c += 2;
+        } else
+            path[n++] = *c;
+    }
+    path[n] = '\0';
+    WKKosmosShareFile(path);
+}
+
 extern "C" void webkit_load(int id, const char* address)
 {
     auto page = pageOf(id);
     if (!page || !address)
         return;
+    shareFile(address);
     // A view without scripts shows the pages it is given, and no other:
     // a page fetched would run with nothing sandboxing it.
     if (auto* view = views.find(id); view && !view->options.scripts) {

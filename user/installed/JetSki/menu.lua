@@ -91,10 +91,10 @@ return function(J)
   end
 
   -- Control-O's: an HTML file, chosen in the system's Open window.
-  function MENU.open_file()
+  function MENU.open_file(folder)
     local chooser = use("/Kosmos/Libraries/panel.lua").open{
       -- Where the page shown is, when it is a file; /Home otherwise.
-      start = (J.page.address or ""):match("^file://(/.*)/[^/]*$") or "/Home",
+      start = folder or (J.page.address or ""):match("^file://(/.*)/[^/]*$") or "/Home",
       title = "Open File",
       endings = { "html", "htm", "mhtml", "mht" },
       on_choose = function(path) J.win:focus_on(J.view) J.web.focus(true) J.visit(path) end,
@@ -146,7 +146,7 @@ return function(J)
       row("New Tab", "Ctrl T", J.new_tab),
       row("New Private Window", "Ctrl Shift N", function() J.PRIVATE.open() end),
       row("Close Tab", "Super W", function() J.close_tab(J.web.shown_id()) end),
-      row("Open File\u{2026}", "Ctrl O", MENU.open_file),
+      row("Open File\u{2026}", "Ctrl O", function() MENU.open_file() end),
       row("Save Page As\u{2026}", "Ctrl S", save_page),
       row("Print\u{2026}", "Ctrl P", function() J.PRINT.open() end),
       sep, heading("Edit"),

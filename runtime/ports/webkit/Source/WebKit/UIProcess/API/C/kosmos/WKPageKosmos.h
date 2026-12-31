@@ -177,6 +177,9 @@ WK_EXPORT void WKKosmosSetStoreForgets(bool);
  * handed no `/Home` (`KosmosLaunch.h`). */
 WK_EXPORT void WKKosmosSetPrivate(bool);
 
+// A page of the disk about to be loaded, by its path: its network process may read it.
+WK_EXPORT void WKKosmosShareFile(const char* path);
+
 /*
  * **Find on the page, with which match is shown** (`docs/webkit.html`,
  * *Find on the page*). The C API's find client says how many matches there

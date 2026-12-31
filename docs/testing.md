@@ -56389,3 +56389,14 @@ Music writes a file.
 By hand in QEMU, with a person's own ROM: Super Nintendo kept and continued a
 game beside a ROM in `roms/snes`, and in `/Home/Library/snes` for one in
 `/Home/Downloads`. No suite covers this, since the tree carries no ROM.
+
+## 18.1476 JetSki held to its folders (0.12.564)
+
+With only its `folders` line, six of eleven suites failed: the network process
+copied the Storage Kit's mount table, which leaves out what a held program was
+given, so it had no cookies, no downloads and no authorities. It is given
+narrowed capabilities now (`storage_narrowed`).
+
+`x86-jetski` types the path of a page JetSki may not read, expects the Open
+window in that folder, chooses the page and expects its script to have run: the
+file beside it came through the network process's share.

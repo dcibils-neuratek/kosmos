@@ -390,6 +390,11 @@ void WKKosmosSetPrivate(bool privately)
     WebKit::kosmosPrivate = privately;
 }
 
+void WKKosmosShareFile(const char* path)
+{
+    WebKit::kosmosShareFile(path);
+}
+
 namespace {
 
 class KosmosFindClient final : public API::FindClient {

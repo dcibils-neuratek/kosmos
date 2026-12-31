@@ -1069,6 +1069,16 @@ def from_disk(guest, R, window, sw, sh):
     # A path, as a person types one: JetSki makes it `file:`.
     for key in keys_for("/Home/Pages/local.html\n"):
         guest.sendkey(key)
+    # JetSki may not read there yet: the Open window comes up in that folder,
+    # and the third web page in it is this one.
+    if not said(guest, since, "jetski: asking for /Home/Pages/local.html", 20) \
+            or not said(guest, since, "panel: open at ", 20):
+        return ["the path of a file JetSki may not read did not bring up the Open window: %s"
+                % (re.findall(r"(?:jetski|panel): [^\r\n]*", guest.seen[since:])[-4:] or "nothing said")]
+    time.sleep(1.0)
+    for key in ("down", "down", "ret"):
+        guest.sendkey(key)
+        time.sleep(0.3)
     if not said(guest, since, "jetski: title " + LOCAL_TITLE, 30):
         return ["a file from /Home did not load with its script: %s"
                 % (re.findall(r"jetski: [^\r\n]*", guest.seen[since:])[-4:] or "nothing said")]
