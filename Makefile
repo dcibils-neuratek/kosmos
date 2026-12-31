@@ -4197,6 +4197,8 @@ BOOK_FILES := $(if $(BOOK),$(sort $(shell find book -type f ! -name '*.md' ! -na
 # one too: a few kilobytes, and What's new is how a person learns what an
 # update brought.
 CHANGES_FILES := $(sort $(wildcard user/changes/*.txt))
+# The translations of what Kosmos says (docs/languages.md).
+LANGUAGE_FILES := $(sort $(wildcard user/languages/*/*.txt))
 WELCOME_FILES := $(sort $(wildcard user/welcome/*.txt))
 
 
@@ -4236,7 +4238,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
                  $(ASSET_FILES) $(ASSET_LIST) LICENSE \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
                  $(WRITE_TEMPLATE_FILES) \
-                 $(IDE_TUTORIAL_FILES) $(BOOK_FILES) $(CHANGES_FILES) $(WELCOME_FILES) \
+                 $(IDE_TUTORIAL_FILES) $(BOOK_FILES) $(CHANGES_FILES) $(WELCOME_FILES) $(LANGUAGE_FILES) \
                  $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES) \
                  $(SPELL_DICTS) $(TZ_ZONES) assets/tzdata/zone1970.tab
 	@mkdir -p $(dir $@)
@@ -4255,6 +4257,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=tutorial/book/ --root=book $(BOOK_FILES) --root= \
 	        --prefix=tutorial/changes/ $(CHANGES_FILES) \
 	        --prefix=tutorial/welcome/ $(WELCOME_FILES) \
+	        --prefix=tutorial/languages/ --root=user/languages $(LANGUAGE_FILES) --root= \
 	        --prefix=hyphenation/ $(HYPH_FILES) \
 	        --prefix=dictionaries/ $(SPELL_DICTS) \
 	        --prefix=zoneinfo/ $(TZ_ZONES) assets/tzdata/zone1970.tab \
@@ -7717,6 +7720,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	        user/installed user/desktops -name '*.lua'))
 	@# No message in the passive voice (`hig.md` 11, rule 9).
 	python3 tools/test_voice.py
+	$(HOSTDIR)/lua tools/test_words.lua
+	python3 tools/messages.py es --check
 	@# The dock's arithmetic (roadmap, a dock at the bottom): its cells for
 	@# what is pinned and what runs, where each goes, what a press does.
 	$(HOSTDIR)/lua tools/test_dock.lua

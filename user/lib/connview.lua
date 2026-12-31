@@ -8,6 +8,7 @@
 --
 -- `open(id)` is called with the page a row leads to, and `order(kinds)` when a
 -- row is dragged to another place or Use First is chosen.
+-- kosmos: words network
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local connections = use("/Kosmos/Libraries/connections.lua")

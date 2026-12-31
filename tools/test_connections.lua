@@ -2,6 +2,8 @@
 -- `user/lib/connections.lua`'s words, for what the network stack may say.
 
 use = function(path)
+  if path == "/Kosmos/Libraries/words.lua" then return dofile("user/lib/words.lua") end
+  if path == "/Kosmos/Libraries/prefs.lua" then return { read = function() return {} end } end
   local name = path:match("([^/]+)$")
 
   if name == "wifi.lua" then

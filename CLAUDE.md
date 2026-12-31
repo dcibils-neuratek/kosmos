@@ -165,7 +165,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Kosmos Write as drawn: `docs/write.html`; its kits - the document, its file, pages, PDF - written before they were built, and built by 5 October: `docs/write.md`
 - What a target is, and what a new machine costs: `docs/targets.md`
 - **The Kosmos Human Interface Guidelines** - every window's header, menus, controls and words in one place, Tracker's one row the model, every command behind the three dots, the kit and the window manager drawing every standard piece - agreed 4 December 2026, and every mockup and application follows it: `docs/hig.md`, `docs/hig.html`
-- Kosmos in other languages - a text file of sentences per application, the English sentence as the key, the kit translating labels by itself - agreed 31 December 2026, T1 and T2 for Release 1, not built: `docs/languages.md`
+- Kosmos in other languages - a text file of sentences per application, the English sentence as the key, the kit translating labels by itself - agreed 31 December 2026, T1 and T2 for Release 1, built: `docs/languages.md`
 - The UI in plain words - every window's labels, buttons and menus reviewed, eight rules, agreed 1 December 2026 and being built: `docs/uireview.md`
 - UI kit and window manager: `docs/ui.md`
 - The path pixels take: `docs/gfx.md`

@@ -1,0 +1,892 @@
+# Kosmos in es. Write each translation after "es".
+# Keep the names in braces. tools/messages.py writes this list.
+counts  one-other
+
+# user/bin/apps/network.lua
+
+en  {kind}, password not saved
+es  {kind}, contraseña sin guardar
+
+en  No link
+es  Sin enlace
+
+en  full duplex
+es  dúplex completo
+
+en  half duplex
+es  medio dúplex
+
+en  Network
+es  Red
+
+en  Pages
+es  Páginas
+
+en  Connections
+es  Conexiones
+
+en  Ethernet
+es  Ethernet
+
+en  Wi-Fi
+es  Wi-Fi
+
+en  VPN
+es  VPN
+
+en  Firewall…
+es  Firewall…
+
+en  In use
+es  En uso
+
+en  Everything goes through this cable.
+es  Todo pasa por este cable.
+
+en  Everything goes through Wi-Fi.
+es  Todo pasa por Wi-Fi.
+
+en  No internet
+es  Sin internet
+
+en  The cable is connected, but it can't reach the internet. Kosmos uses it again when it can.
+es  El cable está conectado, pero no llega a internet. Kosmos vuelve a usarlo cuando llegue.
+
+en  Wi-Fi is connected, but it can't reach the internet. Kosmos uses it again when it can.
+es  El Wi-Fi está conectado, pero no llega a internet. Kosmos vuelve a usarlo cuando llegue.
+
+en  Ready
+es  Listo
+
+en  Wi-Fi is in use. The cable takes over if Wi-Fi loses its network.
+es  El Wi-Fi está en uso. El cable lo reemplaza si el Wi-Fi pierde su red.
+
+en  The cable is in use. Wi-Fi takes over if you unplug it.
+es  El cable está en uso. El Wi-Fi lo reemplaza si lo desconectas.
+
+en  No driver for {card}
+es  No hay driver para {card}
+
+en  No network card found
+es  No hay ninguna tarjeta de red
+
+en  At {place}, so nothing below will do anything
+es  En {place}. Lo de abajo no tendrá efecto
+
+en  Nothing below will do anything
+es  Lo de abajo no tendrá efecto
+
+en  A card the bus did not list
+es  Una tarjeta que el bus no nombra
+
+en  Address
+es  Dirección
+
+en  Netmask
+es  Máscara de red
+
+en  Router
+es  Router
+
+en  DNS servers
+es  Servidores DNS
+
+en  It works now, but Kosmos couldn't save it: {why}
+es  Ya funciona, pero Kosmos no pudo guardarlo: {why}
+
+en  Asking for an address…
+es  Pidiendo una dirección…
+
+en  Applying…
+es  Aplicando…
+
+en  Couldn't apply it: {why}
+es  No se pudo aplicar: {why}
+
+en  Type it, then Apply
+es  Escríbela y elige Aplicar
+
+en  Automatically (DHCP)
+es  Automática (DHCP)
+
+en  Manually
+es  Manual
+
+en  Configure IPv4
+es  Configurar IPv4
+
+en  From DHCP
+es  De DHCP
+
+en  Your own
+es  Propio
+
+en  There is no router to test
+es  No hay un router para probar
+
+en  Asking the router…
+es  Preguntando al router…
+
+en  The router answered in {ms} ms
+es  El router respondió en {ms} ms
+
+en  No answer from the router: {why}
+es  El router no responde: {why}
+
+en  Couldn't renew the lease: {why}
+es  No se pudo renovar la dirección: {why}
+
+en  Renew Lease
+es  Renovar la dirección
+
+en  Test Router
+es  Probar el router
+
+en  Apply
+es  Aplicar
+
+en  Couldn't turn Ethernet on: {why}
+es  No se pudo encender Ethernet: {why}
+
+en  Couldn't turn Ethernet off: {why}
+es  No se pudo apagar Ethernet: {why}
+
+en  Ended
+es  Terminó
+
+en  Ends in {n} seconds
+es  Termina en {n} segundos
+
+en  Ends in {n} min
+es  Termina en {n} min
+
+en  Ends in {h} h {n} min
+es  Termina en {h} h {n} min
+
+en  Off
+es  Apagado
+
+en  No card
+es  Sin tarjeta
+
+en  This computer has no network card, so these settings do nothing
+es  Esta computadora no tiene tarjeta de red, así que estos ajustes no hacen nada
+
+en  Ethernet is off. The cable sends and receives nothing. This machine uses Wi-Fi while it is connected.
+es  Ethernet está apagado. El cable no envía ni recibe nada. Esta computadora usa Wi-Fi mientras esté conectado.
+
+en  None: Ethernet is off
+es  Ninguna: Ethernet está apagado
+
+en  Asking…
+es  Preguntando…
+
+en  None
+es  Ninguno
+
+en  Link
+es  Enlace
+
+en  Device
+es  Dispositivo
+
+en  Lease
+es  Préstamo
+
+en  From {router}
+es  De {router}
+
+en  IPv4
+es  IPv4
+
+en  Your router
+es  Tu router
+
+en  Servers
+es  Servidores
+
+en  Up to four, with commas between them. Kosmos asks the first.
+es  Hasta cuatro, separados por comas. Kosmos le pregunta al primero.
+
+en  {n} seconds
+es  {n} segundos
+
+en  {n} min
+es  {n} min
+
+en  {h} h {n} min
+es  {h} h {n} min
+
+en  Everything
+es  Todo
+
+en  Only {networks}
+es  Solo {networks}
+
+en  Connected, {time}
+es  Conectado, {time}
+
+en  Connected
+es  Conectado
+
+en  Down - blocked
+es  Caído: tráfico bloqueado
+
+en  Connecting
+es  Conectando
+
+en  Turning on {name}
+es  Encendiendo {name}
+
+en  {name} is off
+es  {name} está apagado
+
+en  Couldn't save it: {why}
+es  No se pudo guardar: {why}
+
+en  That file has no PrivateKey. Use New… to make one for your own server
+es  Ese archivo no tiene PrivateKey. Usa Nueva… para crear una para tu propio servidor
+
+en  Add from file
+es  Agregar desde un archivo
+
+en  From {file}. You can delete the file once you add it.
+es  De {file}. Puedes borrar el archivo después de agregarla.
+
+en  Name
+es  Nombre
+
+en  Private key
+es  Clave privada
+
+en  Kept in the keyring
+es  Guardada en el llavero
+
+en  DNS
+es  DNS
+
+en  The network's own
+es  El de la red
+
+en  Server's key
+es  Clave del servidor
+
+en  Server
+es  Servidor
+
+en  Through it
+es  Pasa por ella
+
+en  Keepalive
+es  Mantener activa
+
+en  Every {n} seconds
+es  Cada {n} segundos
+
+en  Left out: {list}
+es  Sin usar: {list}
+
+en  There is a VPN called {name} already
+es  Ya hay una VPN llamada {name}
+
+en  Added {name}. Its private key is in the keyring
+es  {name} agregada. Su clave privada está en el llavero
+
+en  Couldn't add it: {why}
+es  No se pudo agregar: {why}
+
+en  Add
+es  Agregar
+
+en  Cancel
+es  Cancelar
+
+en  Add a VPN from its file
+es  Agregar una VPN desde su archivo
+
+en  New VPN
+es  Nueva VPN
+
+en  For your own server. This machine makes a key pair when you add it.
+es  Para tu propio servidor. Esta computadora crea un par de claves al agregarla.
+
+en  Home
+es  Casa
+
+en  From the server's wg show
+es  De wg show en el servidor
+
+en  Give the server this machine's public key: {key}
+es  Dale al servidor la clave pública de esta computadora: {key}
+
+en  Removed {name} and its key
+es  {name} y su clave, borradas
+
+en  New…
+es  Nueva…
+
+en  Remove {name}
+es  Quitar {name}
+
+en  There is no VPN to turn on
+es  No hay ninguna VPN para encender
+
+en  The VPN is off
+es  La VPN está apagada
+
+en  Add from file…
+es  Agregar desde un archivo…
+
+en  One VPN on at a time
+es  Una VPN encendida a la vez
+
+en  This window has no access to the VPN
+es  Esta ventana no tiene acceso a la VPN
+
+en  The VPN is not answering
+es  La VPN no responde
+
+en  Couldn't read its file: {why}
+es  No se pudo leer su archivo: {why}
+
+en  {what}, through {server} · {state}
+es  {what}, por {server} · {state}
+
+en  No VPN yet
+es  Todavía no hay ninguna VPN
+
+en  Add from file… takes the .conf a provider gives you; New… is for your own server
+es  Agregar desde un archivo… usa el .conf que te da un proveedor; Nueva… es para tu propio servidor
+
+en  VPNs
+es  VPN
+
+en  {address}, port {port}
+es  {address}, puerto {port}
+
+en  This machine in it
+es  Esta computadora en ella
+
+en  DNS server
+es  Servidor DNS
+
+en  {address}, through it
+es  {address}, a través de ella
+
+en  Last handshake
+es  Último saludo
+
+en  {time} ago
+es  Hace {time}
+
+en  Not yet
+es  Todavía no
+
+en  Sent
+es  Enviado
+
+en  Received
+es  Recibido
+
+en  What goes through it
+es  Qué pasa por ella
+
+en  Every address except the VPN server's
+es  Todas las direcciones menos la del servidor de la VPN
+
+en  Other traffic goes as before
+es  El resto del tráfico sigue como antes
+
+en  Block traffic when the VPN is down
+es  Bloquear el tráfico si la VPN se cae
+
+en  Nothing leaves this machine, except to the VPN's server, until it is back.
+es  Nada sale de esta computadora, salvo hacia el servidor de la VPN, hasta que vuelva.
+
+en  On again when Kosmos starts
+es  Encenderla de nuevo al iniciar Kosmos
+
+en  If it was on when the machine went down.
+es  Si estaba encendida cuando se apagó la computadora.
+
+en  Kosmos is blocking traffic because the VPN is down. This machine sends only handshakes to the VPN's server. {n} packets blocked.
+es  Kosmos bloquea el tráfico porque la VPN está caída. Esta computadora solo envía saludos al servidor de la VPN. {n} paquetes bloqueados.
+
+en  Connections opened before the VPN came on stay outside it until they close.
+es  Las conexiones abiertas antes de encender la VPN siguen por fuera hasta que se cierren.
+
+en  Joining
+es  Conectando
+
+en  Couldn't turn Wi-Fi on: {why}
+es  No se pudo encender el Wi-Fi: {why}
+
+en  Couldn't turn Wi-Fi off: {why}
+es  No se pudo apagar el Wi-Fi: {why}
+
+en  Join a Hidden Network…
+es  Conectar a una red oculta…
+
+en  Look Again
+es  Buscar de nuevo
+
+en  WPA2
+es  WPA2
+
+en  Joined {name}.
+es  Conectado a {name}.
+
+en  Joined {name}. Kosmos remembers it.
+es  Conectado a {name}. Kosmos la recuerda.
+
+en  Joined {name}. Its password is in the keyring.
+es  Conectado a {name}. Su contraseña está en el llavero.
+
+en  Joined {name}, but couldn't save it: {why}
+es  Conectado a {name}, pero no se pudo guardar: {why}
+
+en  Couldn't leave: {why}
+es  No se pudo desconectar: {why}
+
+en  Left {name}.
+es  Desconectado de {name}.
+
+en  Forgot {name} and deleted its password.
+es  Kosmos olvidó {name} y borró su contraseña.
+
+en  Couldn't forget {name}: {why}
+es  No se pudo olvidar {name}: {why}
+
+en  Forget “{name}”?
+es  ¿Olvidar “{name}”?
+
+en  Kosmos won't join it again.
+es  Kosmos no volverá a conectarse a ella.
+
+en  This deletes its password, and Kosmos won't join it again.
+es  Esto borra su contraseña, y Kosmos no volverá a conectarse a ella.
+
+en  Forget
+es  Olvidar
+
+en  Addresses from the router
+es  Direcciones del router
+
+en  Applied
+es  Aplicado
+
+en  Addresses on “{name}”
+es  Direcciones en “{name}”
+
+en  Kept for this network, and used whenever Kosmos joins it.
+es  Kosmos las guarda para esta red y las usa cada vez que se conecta a ella.
+
+en  Automatically
+es  Automática
+
+en  Subnet mask
+es  Máscara de red
+
+en  Router's address
+es  Dirección del router
+
+en  Up to four, with commas between them. Kosmos asks the first
+es  Hasta cuatro, separados por comas. Kosmos le pregunta al primero
+
+en  DNS addresses
+es  Direcciones DNS
+
+en  Join “{name}”
+es  Conectar a “{name}”
+
+en  This network needs its password.
+es  Esta red necesita su contraseña.
+
+en  Password
+es  Contraseña
+
+en  Show the password
+es  Mostrar la contraseña
+
+en  Join when Kosmos starts
+es  Conectar al iniciar Kosmos
+
+en  A WPA2 password is 8 to 63 characters.
+es  Una contraseña WPA2 tiene de 8 a 63 caracteres.
+
+en  Join
+es  Conectar
+
+en  Joining…
+es  Conectando…
+
+en  Join a hidden network
+es  Conectar a una red oculta
+
+en  This network hides its name. Type the name exactly as the router has it.
+es  Esta red oculta su nombre. Escríbelo exactamente como lo tiene el router.
+
+en  Security
+es  Seguridad
+
+en  No password
+es  Sin contraseña
+
+en  A network's name is 1 to 32 characters.
+es  El nombre de una red tiene de 1 a 32 caracteres.
+
+en  Networks
+es  Redes
+
+en  No Wi-Fi radio found. Kosmos works with Intel's AX201 and with Realtek USB adapters (RTL8188EU, RTL8192EU, RTL8192FU).
+es  No hay ninguna radio Wi-Fi. Kosmos funciona con la AX201 de Intel y con adaptadores USB de Realtek (RTL8188EU, RTL8192EU, RTL8192FU).
+
+en  The Wi-Fi station is not answering.
+es  El Wi-Fi no responde.
+
+en  Asking the Wi-Fi station…
+es  Preguntando al Wi-Fi…
+
+en  Wi-Fi is off. The radio sends nothing until it is on again.
+es  El Wi-Fi está apagado. La radio no envía nada hasta que lo enciendas.
+
+en  Kosmos joins your networks again when it starts.
+es  Kosmos se conecta de nuevo a tus redes al iniciar.
+
+en  Checking the password…
+es  Comprobando la contraseña…
+
+en  Leaving…
+es  Desconectando…
+
+en  WPA2 (WPA2/WPA3 router)
+es  WPA2 (router WPA2/WPA3)
+
+en  Joined. {security}, {channel}, {strength} signal
+es  Conectada. {security}, {channel}, señal {strength}
+
+en  Open: nothing sent is encrypted
+es  Sin contraseña: nada de lo que envías va cifrado
+
+en  {kind}, password in the keyring
+es  {kind}, contraseña en el llavero
+
+en  WPA2 (the router offers WPA3 too)
+es  WPA2 (el router también ofrece WPA3)
+
+en  This machine
+es  Esta computadora
+
+en  Signal
+es  Señal
+
+en  Speed
+es  Velocidad
+
+en  Leave
+es  Desconectar
+
+en  Forget this network
+es  Olvidar esta red
+
+en  Addresses…
+es  Direcciones…
+
+en  Addresses
+es  Direcciones
+
+en  Looking…
+es  Buscando…
+
+en  No other network answered.
+es  Ninguna otra red respondió.
+
+en  Join a hidden network…
+es  Conectar a una red oculta…
+
+en  Looked just now
+es  Búsqueda recién hecha
+
+en  Looked {n} seconds ago
+es  Búsqueda hace {n} segundos
+
+en  Looked {n} minutes ago
+es  Búsqueda hace {n} minutos
+
+en  Leaving
+es  Desconectando
+
+en  Joined
+es  Conectada
+
+en  Not joined
+es  Sin conectar
+
+en  Choose a network below to join it.
+es  Elige una red de abajo para conectarte.
+
+en  THIS NETWORK
+es  ESTA RED
+
+en  Kosmos picks the strongest network you know.
+es  Kosmos elige la red conocida con mejor señal.
+
+en  Other networks
+es  Otras redes
+
+en  Not nearby, remembered
+es  Fuera de alcance, recordada
+
+en  {n} more, weaker
+es  {n} más, con menos señal
+
+en  No radio
+es  Sin radio
+
+en  Couldn't change the order: {why}
+es  No se pudo cambiar el orden: {why}
+
+en  Network Monitor
+es  Monitor de red
+
+en  Online
+es  En línea
+
+en  Not online
+es  Sin conexión
+
+# user/lib/connections.lua
+
+en  Built-in Ethernet
+es  Ethernet integrado
+
+en  USB Ethernet adapter
+es  Adaptador Ethernet USB
+
+en  Asking for an address
+es  Pidiendo una dirección
+
+en  Turned off
+es  Apagado
+
+en  Not plugged in
+es  Sin enchufar
+
+en  Its driver is not answering
+es  Su driver no responde
+
+en  Not connected
+es  Sin conectar
+
+en  No cable
+es  Sin cable
+
+en  Joining {name}
+es  Conectando a {name}
+
+en  Not joined to a network
+es  Sin conectar a ninguna red
+
+en  Joined to {name}
+es  Conectado a {name}
+
+en  {strength} signal
+es  Señal {strength}
+
+en  You are not online yet.
+es  Todavía no estás en línea.
+
+en  Asking for an address.
+es  Pidiendo una dirección.
+
+en  You are not online.
+es  No estás en línea.
+
+en  Plug in a cable or join a Wi-Fi network.
+es  Enchufa un cable o conéctate a una red Wi-Fi.
+
+en  This computer has no network adapter that Kosmos can use.
+es  Esta computadora no tiene un adaptador de red que Kosmos pueda usar.
+
+en  Plug in a cable.
+es  Enchufa un cable.
+
+en  Asking for an address through the cable.
+es  Pidiendo una dirección por el cable.
+
+en  Asking for an address through Wi-Fi.
+es  Pidiendo una dirección por Wi-Fi.
+
+en  You are online through the cable.
+es  Estás en línea por el cable.
+
+en  You are online through Wi-Fi.
+es  Estás en línea por Wi-Fi.
+
+en  The cable is connected, but nothing on the internet answers through it.
+es  El cable está conectado, pero nada en internet responde por él.
+
+en  Wi-Fi is connected, but nothing on the internet answers through it.
+es  El Wi-Fi está conectado, pero nada en internet responde por él.
+
+en  Moving to the cable.
+es  Pasando al cable.
+
+en  Moving to Wi-Fi.
+es  Pasando a Wi-Fi.
+
+en  The Ethernet adapter disconnected
+es  El adaptador Ethernet se desconectó
+
+en  The Ethernet driver stopped answering
+es  El driver de Ethernet dejó de responder
+
+en  The cable disconnected
+es  El cable se desconectó
+
+en  {what} at {time}.
+es  {what} a las {time}.
+
+en  Wi-Fi is connected and takes over if you unplug the cable.
+es  El Wi-Fi está conectado y reemplaza al cable si lo desconectas.
+
+en  The other cable is connected and takes over if you unplug this one.
+es  El otro cable está conectado y reemplaza a este si lo desconectas.
+
+en  The cable is connected and takes over if Wi-Fi loses its network.
+es  El cable está conectado y reemplaza al Wi-Fi si pierde su red.
+
+en  Nothing else is connected.
+es  No hay nada más conectado.
+
+en  On, through {name}
+es  Encendida, por {name}
+
+en  Connecting to {name}
+es  Conectando con {name}
+
+en  Not running
+es  No está en marcha
+
+en  On, Home network
+es  Encendido, red de casa
+
+en  On, Public network: only answers come in
+es  Encendido, red pública: solo entran respuestas
+
+en  Wi-Fi lost its network
+es  El Wi-Fi perdió su red
+
+# user/lib/connview.lua
+
+en  Use First
+es  Usar primero
+
+en  Open
+es  Abrir
+
+en  Firewall
+es  Firewall
+
+en  Used in this order
+es  Kosmos los usa en este orden
+
+en  Kosmos uses the first one that works. Drag to change the order.
+es  Kosmos usa el primero que funciona. Arrastra para cambiar el orden.
+
+en  Plug in another adapter to see it here.
+es  Enchufa otro adaptador para verlo aquí.
+
+en  On top of the one in use
+es  Por encima del que está en uso
+
+en  Looking
+es  Buscando
+
+# user/lib/ipv4.lua
+
+en  the address is not four numbers and three dots
+es  la dirección no son cuatro números y tres puntos
+
+en  the netmask is not four numbers and three dots
+es  la máscara no son cuatro números y tres puntos
+
+en  the gateway is not four numbers and three dots
+es  el router no son cuatro números y tres puntos
+
+en  no DNS server
+es  falta un servidor DNS
+
+# user/lib/wifi.lua
+
+en  weak
+es  débil
+
+en  fair
+es  regular
+
+en  good
+es  buena
+
+en  strong
+es  fuerte
+
+en  WPA3
+es  WPA3
+
+en  Wi-Fi is off
+es  El Wi-Fi está apagado
+
+en  channel {n}, {band}
+es  canal {n}, {band}
+
+en  WPA3 only: not yet in Kosmos
+es  Solo WPA3: Kosmos todavía no lo usa
+
+en  Older or company security Kosmos doesn't support
+es  Seguridad antigua o de empresa que Kosmos no usa
+
+en  Open: others nearby can read what you send
+es  Abierta: otros ven lo que envías
+
+en  WPA2/WPA3, uses WPA2
+es  WPA2/WPA3, usa WPA2
+
+en  remembered
+es  recordada
+
+en  No network with that name answered. It may be out of range.
+es  Ninguna red con ese nombre respondió. Puede estar fuera de alcance.
+
+en  This network is open: it needs no password.
+es  Esta red no necesita contraseña.
+
+en  This network uses security Kosmos doesn't support yet.
+es  Esta red usa una seguridad que Kosmos todavía no conoce.
+
+en  The router refused to let this computer in.
+es  El router no dejó entrar a esta computadora.
+
+en  The router did not answer. It may be out of range.
+es  El router no respondió. Puede estar fuera de alcance.
+
+en  The router never started checking the password. Try again.
+es  El router no empezó a comprobar la contraseña. Prueba de nuevo.
+
+en  Wrong password. Check it and try again.
+es  Contraseña incorrecta. Revísala y prueba de nuevo.
+
+en  The router and this computer could not agree on the keys. Try again.
+es  El router y esta computadora no se pusieron de acuerdo con las claves. Prueba de nuevo.
+
+en  The router sent this computer away.
+es  El router desconectó a esta computadora.
+
+en  The Wi-Fi station did not answer.
+es  El Wi-Fi no respondió.
+
+en  Wi-Fi is off.
+es  El Wi-Fi está apagado.
+
+en  It joined another network.
+es  Se conectó a otra red.

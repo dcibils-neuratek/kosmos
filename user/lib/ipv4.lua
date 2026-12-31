@@ -1,5 +1,8 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- An IPv4 address, between the four bytes the network carries and the
+-- kosmos: words network
+-- kosmos: says the address is not four numbers and three dots | the netmask is not four numbers and three dots
+-- kosmos: says the gateway is not four numbers and three dots | no DNS server
 -- four numbers a person writes.
 --
 --   local ipv4 = use("/Kosmos/Libraries/ipv4.lua")

@@ -23,7 +23,7 @@ LINE = re.compile(r"touched: (\S+) ([rw]) (/[^\r\n]*)")
 
 # What every program that declares its folders is given (`init.lua`,
 # `IMAGES.home`), and the disk's own folders a listing passes through.
-SHARED = ["appearance", "clock", "keyboard", "filetypes", "Themes", "Authorities"]
+SHARED = ["appearance", "clock", "keyboard", "language", "filetypes", "Themes", "Authorities"]
 
 
 def outside(program, used):

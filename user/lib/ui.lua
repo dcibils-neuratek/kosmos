@@ -32,6 +32,33 @@ local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local ui = { theme = theme }
 
 --
+-- **A window in the person's language** (`docs/languages.md`). An
+-- application calls `ui.words("network")` once and gets its `tr`. From then
+-- on the kit looks up each text as it measures and draws it, so a label is
+-- written in English and keeps its English name for scripts. `plain_measure`
+-- measures a text as it is, for what a person types.
+--
+local plain_measure = gfx.plain_measure or gfx.measure
+local spoken
+
+local function in_words(text)
+  if spoken and type(text) == "string" then return spoken(text) end
+  return text
+end
+
+function ui.words(name)
+  local tr = use("/Kosmos/Libraries/words.lua").of(name)
+
+  if tr.language ~= "en" then
+    spoken = tr
+    gfx.plain_measure = plain_measure
+    gfx.measure = function(text, face) return plain_measure(in_words(text), face) end
+  end
+
+  return tr
+end
+
+--
 -- The two clock rates, asked once.
 --
 -- `sys.ticks()` is the counter and every timeout is in scheduler ticks, so
@@ -355,13 +382,13 @@ local function fits(s, face, budget)
     local stop = utf8.offset(s, mid + 1)
     local head = stop and s:sub(1, stop - 1) or s
 
-    if gfx.measure(head, face) <= budget then lo = mid else hi = mid - 1 end
+    if plain_measure(head, face) <= budget then lo = mid else hi = mid - 1 end
   end
 
   local stop = utf8.offset(s, lo + 1)
   local bytes = stop and (stop - 1) or #s
 
-  return bytes, gfx.measure(s:sub(1, bytes), face)
+  return bytes, plain_measure(s:sub(1, bytes), face)
 end
 
 --
@@ -395,6 +422,8 @@ local sized_back = {}
 -- becomes an op, so whatever a caller holds, what crosses is a size.
 function gc:text(x, y, s, color, bg, role, px)
   color, bg = shade(color), shade(bg)
+  if not self.plain then s = in_words(s) end
+
   local ax, ay = self.ox + x, self.oy + y
   local variant = nil
 
@@ -414,7 +443,7 @@ function gc:text(x, y, s, color, bg, role, px)
 
   if ay + GH <= self.cy or ay >= self.cy + self.ch then return end
 
-  if self.noted then self:note("words", s, ax, ay, gfx.measure(s, face), GH) end
+  if self.noted then self:note("words", s, ax, ay, plain_measure(s, face), GH) end
 
   --
   -- **Clipped by measuring, which it did by counting cells.**
@@ -453,7 +482,7 @@ function gc:text(x, y, s, color, bg, role, px)
       -- Not valid UTF-8, which a browser will hand over on purpose. The
       -- old cell arithmetic is wrong in the same old way rather than in a
       -- new one.
-      local cell = math.max(1, gfx.measure("0", face))
+      local cell = math.max(1, plain_measure("0", face))
       local skip = (want + cell - 1) // cell
 
       ax = ax + skip * cell
@@ -466,7 +495,7 @@ function gc:text(x, y, s, color, bg, role, px)
 
       if stop == nil then return end
 
-      ax = ax + gfx.measure(s:sub(1, stop - 1), face)
+      ax = ax + plain_measure(s:sub(1, stop - 1), face)
       shown = s:sub(stop)
       room = self.cx + self.cw - ax
     end
@@ -476,12 +505,12 @@ function gc:text(x, y, s, color, bg, role, px)
 
   -- And the right edge, which is one measurement when the whole string
   -- fits and a search when it does not.
-  if gfx.measure(shown, face) > room then
+  if plain_measure(shown, face) > room then
     local bytes = fits(shown, face, room)
 
     shown = bytes and shown:sub(1, bytes)
             or shown:sub(1, math.max(0, room //
-                                        math.max(1, gfx.measure("0", face))))
+                                        math.max(1, plain_measure("0", face))))
   end
 
   if shown == "" then return end
@@ -3030,6 +3059,8 @@ function ui.field(spec)
 
     local ty = centred(self.h)
 
+    -- What a person typed is never translated.
+    g.plain = true
     g:text(inset, ty, at.shown, theme.text, theme.sunken)
 
     -- The selection over it, in the caret's own colours, for the reason
@@ -3040,6 +3071,8 @@ function ui.field(spec)
       g:fill(inset + at.sel_x0, ty, at.sel_x1 - at.sel_x0, gfx.height(), theme.ring)
       g:text(inset + at.sel_x0, ty, at.sel_text, theme.sunken, theme.ring)
     end
+
+    g.plain = nil
 
     if self.focused then
       g:fill(inset + at.caret_x, ty, 1, gfx.height(), theme.ring)
@@ -5507,7 +5540,7 @@ end
 -- one was more than a byte, so a name could lose a letter it had room for.
 --
 function ui.fitted(text, room, role, keep_end)
-  text = tostring(text or "")
+  text = in_words(tostring(text or ""))
 
   if text == "" or gfx.measure(text, role) <= room then return text end
 
@@ -5565,7 +5598,7 @@ end
 function ui.wrapped(text, room, role, most)
   local lines, line = {}, ""
 
-  for word in tostring(text or ""):gmatch("%S+") do
+  for word in in_words(tostring(text or "")):gmatch("%S+") do
     local try = (line == "") and word or (line .. " " .. word)
 
     if line == "" or gfx.measure(try, role) <= room then

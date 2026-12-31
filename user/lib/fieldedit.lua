@@ -93,7 +93,7 @@ function M:masked(text)
 end
 
 function M:measured(text)
-  return (self.measure or gfx.measure)(self:masked(text))
+  return (self.measure or gfx.plain_measure or gfx.measure)(self:masked(text))
 end
 
 --

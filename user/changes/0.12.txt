@@ -1,3 +1,9 @@
+0.12.551  31 December 2026
+Network: ready for other languages
+    Kosmos can now show its windows in another language. Network is the first
+    one, in Spanish. The other applications follow, and then a choice in
+    Preferences.
+
 0.12.550  31 December 2026
 Kosmos: every message in plain words
     Windows, notifications, errors and commands now say who does what, in

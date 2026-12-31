@@ -569,8 +569,8 @@ static unsigned against(const char *path, int initiator, int use_psk, int wrong_
     struct wg_io io = {0, real_to_peer, real_to_tunnel, random_bytes};
     static struct wg wg;
     struct real r;
-    int our_port, port = free_port();
-    pid_t pid;
+    int our_port, tries;
+    pid_t pid = -1;
     uint64_t t0, t1;
     unsigned i;
 
@@ -582,11 +582,17 @@ static unsigned against(const char *path, int initiator, int use_psk, int wrong_
     memset(&r, 0, sizeof(r));
     r.fd = bound_socket(&our_port);
     r.peer.sin_family = AF_INET;
-    r.peer.sin_port = htons((uint16_t)port);
     r.peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-    pid = start_peer(path, port, peer_priv, wrong_key ? x_pub : our_pub,
-                     use_psk ? psk : NULL, initiator ? 0 : our_port);
+    /* Another program may take the free port before wgpeer does. */
+    for (tries = 0; pid < 0 && tries < 5; tries++) {
+        int port = free_port();
+
+        r.peer.sin_port = htons((uint16_t)port);
+        pid = start_peer(path, port, peer_priv, wrong_key ? x_pub : our_pub,
+                         use_psk ? psk : NULL, initiator ? 0 : our_port);
+    }
+
     if (pid < 0) {
         check(0, "wgpeer started");
         close(r.fd);

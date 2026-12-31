@@ -5693,7 +5693,7 @@ function IMAGES.stale(ns, folder)
   return built and built ~= sys.protostamp
 end
 
-IMAGES.SHARED = { "appearance", "clock", "keyboard", "filetypes", "Themes", "Authorities" }
+IMAGES.SHARED = { "appearance", "clock", "keyboard", "language", "filetypes", "Themes", "Authorities" }
 
 -- A program's `kosmos: folders` line, and whether it opens a window. One on
 -- the disk says both in its own header, which is read here.

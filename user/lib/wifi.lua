@@ -1,4 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: words network
+-- kosmos: says weak | fair | good | strong
 -- Wi-Fi, from Lua: `/Devices/wifi`, the station `wifid` serves
 -- (`docs/wifi.md`). The one door to it - the `wifi` program, the Network
 -- window's Wi-Fi page, quick settings' list and the Deskbar's arcs (W9a).
@@ -203,8 +205,10 @@ function wifi.band(channel)
 end
 
 -- A channel with its band, as "channel 6, 2.4 GHz".
-function wifi.where(channel)
+function wifi.where(channel, tr)
   local band = wifi.band(channel)
+
+  if band and tr then return tr("channel {n}, {band}", { n = channel, band = band }) end
   return band and ("channel %d, %s"):format(channel, band) or "channel ?"
 end
 
@@ -224,22 +228,24 @@ end
 -- nearby", or why it cannot be joined; and ", remembered" when the keyring
 -- has it.
 --
-function wifi.describe(n, known)
+function wifi.describe(n, known, tr)
+  tr = tr or function(text) return text end
+
   local ok, why = wifi.joinable(n)
 
-  if not ok then return why end
+  if not ok then return tr(why) end
 
   local words
 
   if n.security == "open" then
-    words = "Open: others nearby can read what you send"
+    words = tr("Open: others nearby can read what you send")
   elseif n.mixed then
-    words = "WPA2/WPA3, uses WPA2"
+    words = tr("WPA2/WPA3, uses WPA2")
   else
     words = n.security
   end
 
-  if known then words = words .. ", remembered" end
+  if known then words = words .. ", " .. tr("remembered") end
   return words
 end
 

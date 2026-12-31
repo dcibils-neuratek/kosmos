@@ -11,8 +11,10 @@
 --
 -- `look` asks servers, so a window calls it from its worker (`win:ask`). The
 -- rest only works on what `look` returned, and is tested on its own.
+-- kosmos: words network
 
 local M = {}
+local tr = use("/Kosmos/Libraries/words.lua").of("network")
 
 M.NAMES = { ethernet = "Built-in Ethernet", usb = "USB Ethernet adapter", wifi = "Wi-Fi" }
 M.ICONS = { ethernet = "wired", usb = "wired", wifi = "wifi" }
@@ -101,7 +103,7 @@ local function row_of(l, a)
   local r = { kind = a.kind, name = M.NAMES[a.kind], icon = M.ICONS[a.kind],
               page = M.PAGES[a.kind], ink = "text_dim" }
   local info, wifi = l.info or {}, l.wifi
-  local address = a.in_use and (dotted(info.address) or "Asking for an address") or nil
+  local address = a.in_use and (dotted(info.address) or tr("Asking for an address")) or nil
 
   if cable(a.kind) then
     if a.off then r.line, r.word = "Turned off", "Off"
@@ -119,14 +121,15 @@ local function row_of(l, a)
 
     if wifi and wifi.state == "off" then r.line, r.word = "Turned off", "Off"
     elseif not on then
-      r.line, r.word = wifi and wifi.joined and "Joining " .. wifi.joined.ssid or "Not joined to a network",
+      r.line, r.word = wifi and wifi.joined and tr("Joining {name}", { name = wifi.joined.ssid }) or "Not joined to a network",
                        "Not connected"
     elseif a.in_use then
       r.line, r.word = joined{ n = 3, address, on.ssid, speed(wifi.mbps) }, "In use"
     else
       local arcs = use("/Kosmos/Libraries/wifi.lua")
 
-      r.line, r.word = joined{ n = 2, "Joined to " .. on.ssid, arcs.strength(on.rssi) .. " signal" }, "Ready"
+      r.line, r.word = joined{ n = 2, tr("Joined to {name}", { name = on.ssid }),
+                                tr("{strength} signal", { strength = tr(arcs.strength(on.rssi)) }) }, "Ready"
     end
   end
 
@@ -170,15 +173,15 @@ local function said(l, list, rows)
 
   if not dotted((l.info or {}).address) then
     return "You are not online yet.",
-           "Asking for an address through " .. (cable(used.kind) and "the cable." or "Wi-Fi.")
+           cable(used.kind) and "Asking for an address through the cable."
+                                or "Asking for an address through Wi-Fi."
   end
 
-  local through = cable(used.kind) and "the cable" or "Wi-Fi"
-  local say = "You are online through " .. through .. "."
+  local say = cable(used.kind) and "You are online through the cable." or "You are online through Wi-Fi."
 
   local function silent(a)
-    return (cable(a.kind) and "The cable is connected" or "Wi-Fi is connected")
-           .. ", but nothing on the internet answers through it."
+    return cable(a.kind) and "The cable is connected, but nothing on the internet answers through it."
+           or "Wi-Fi is connected, but nothing on the internet answers through it."
   end
 
   if used.silent then return "You are not online.", silent(used) end
@@ -188,7 +191,7 @@ local function said(l, list, rows)
     if rows[i].word == "No internet" then return say, silent(list[i]) end
 
     if rows[i].word == "Ready" then
-      return say, "Moving to " .. (cable(list[i].kind) and "the cable." or "Wi-Fi.")
+      return say, cable(list[i].kind) and "Moving to the cable." or "Moving to Wi-Fi."
     end
 
     if cable(list[i].kind) and list[i].link == "down" and list[i].changed and not list[i].off then
@@ -197,20 +200,18 @@ local function said(l, list, rows)
                    or list[i].gone and "The Ethernet driver stopped answering"
                    or "The cable disconnected"
 
-      return say, what .. (when and " at " .. when or "") .. "."
+      return say, when and tr("{what} at {time}.", { what = tr(what), time = when }) or tr(what) .. "."
     end
   end
 
   for i = at + 1, #rows do
     if rows[i].word == "Ready" then
-      local goes = cable(used.kind) and "you unplug the cable" or "Wi-Fi loses its network"
-
-      if cable(list[i].kind) then
-        return say, cable(used.kind) and "The other cable is connected and takes over if you unplug this one."
-                    or "The cable is connected and takes over if " .. goes .. "."
+      if not cable(list[i].kind) then
+        return say, "Wi-Fi is connected and takes over if you unplug the cable."
       end
 
-      return say, "Wi-Fi is connected and takes over if " .. goes .. "."
+      return say, cable(used.kind) and "The other cable is connected and takes over if you unplug this one."
+                  or "The cable is connected and takes over if Wi-Fi loses its network."
     end
   end
 
@@ -219,8 +220,8 @@ end
 
 local function vpn_line(v)
   if not v or v.state == "off" then return "Off" end
-  if v.state == "up" then return "On, through " .. (v.name or "?") end
-  return "Connecting to " .. (v.name or "?")
+  if v.state == "up" then return tr("On, through {name}", { name = v.name or "?" }) end
+  return tr("Connecting to {name}", { name = v.name or "?" })
 end
 
 local function firewall_line(f)

@@ -510,6 +510,11 @@ suite("x86-handover", "core", [NET, "files:user/servers/netprobe.c", "files:user
                                "files:tools/run_handover.py"],
       "run_handover.py: a cable that reaches no internet hands over to Wi-Fi, is asked again, and takes "
       "over when it answers")
+suite("x86-language", "app", [WM, "app:network", "lib:words.lua", "lib:connections.lua", "lib:connview.lua",
+                              "lib:wifi.lua", "lib:ipv4.lua", "files:user/languages/es/network.txt",
+                              "files:tools/run_language.py", "files:tools/run_wifi.py"],
+      "run_language.py: Network in Spanish, in a pretend language that finds what has no translation, and "
+      "back in English")
 suite("x86-connections", "app", [NET, WM, "app:network", "app:deskbar", "lib:connections.lua", "lib:connview.lua",
                                  "lib:indicators.lua", "lib:wifi.lua", "driver:net/e1000",
                                  "files:tools/run_connections.py", "files:tools/run_wifi.py"],

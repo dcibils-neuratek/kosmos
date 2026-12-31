@@ -566,10 +566,10 @@ def window_main():
         check("kosmos-wifi" not in guest.seen, "the password was printed")
 
         # N5. In the keyring: the page says so, and Passwords lists it.
-        o = step("N5", 'show("page", has("password kept in the keyring"))\n')
+        o = step("N5", 'show("page", has("password in the keyring"))\n')
         page = "\n".join(o.get("page", []))
         check("Speed: 54 Mb/s" in page, "the page does not say how fast it is joined", page)
-        check("Security: WPA2, password kept in the keyring" in page
+        check("Security: WPA2, password in the keyring" in page
               and "Join when Kosmos starts: on" in page,
               "the page does not say the password is kept, joined at start", page)
         listed = passwords_list(len(guest.seen))

@@ -56228,7 +56228,7 @@ was not in the form the test reads. Another server's line in the middle of it
 is likely and not confirmed: the text was not kept. The check now prints the
 report when it fails.
 
-### 18.1462 Every message in the active voice (0.12.550)
+## 18.1462 Every message in the active voice (0.12.550)
 
 Diego saw passive messages all over the screen, although the rule had been
 agreed. The rule was half a line in `hig.md` and nothing held it.
@@ -56245,3 +56245,17 @@ passed alone.
 
 What it does not see: a sentence that is active and still hard to read, and
 words put together from pieces with a verb in one and "be" in another.
+
+## 18.1463 Kosmos in another language, and Network in Spanish (0.12.551)
+
+`tools/test_words.lua` checks the library: a file read, values that change
+places, the plural forms of Spanish, Russian and Polish, and English where a
+translation is missing. `tools/messages.py es --check` checks the Spanish.
+
+`x86-language` opens Network three times. In Spanish a script still finds every
+page by its English name. In the pretend language the window prints each text it
+draws that has no translation; the first run found "full duplex". A VPN called
+"Router" keeps its name. Then English comes back.
+
+Not checked: the sheets (a password, a new VPN, addresses), the menus, and the
+errors a real adapter gives. A person who speaks Spanish has not read it yet.
