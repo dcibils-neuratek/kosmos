@@ -8,6 +8,7 @@
 -- kosmos: about Your mail: mailboxes, conversations, and writing back
 -- kosmos: needs keyring-mail
 -- kosmos: image webkit optional
+-- kosmos: folders Mail, People, Desktop/Trash, Preferences/mail, Preferences/mailrules read, Preferences/spelling, Settings/Filters
 --
 -- Kosmos Mail: mailboxes down the side, the messages in the middle, the one
 -- chosen on the right (`docs/mail.md` M4; the windows `docs/mail.html`,

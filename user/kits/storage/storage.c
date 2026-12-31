@@ -1011,10 +1011,38 @@ static long bin_list(const struct where *w, uint64_t *cursor, char *names, size_
  * The doors, by protocol.
  */
 
+/* Whether a path no mount answers for is a folder above one this program
+ * was given, as `/Home/Settings` is above `/Home/Settings/Filters`. */
+static bool above_given(const char *path)
+{
+    char whole[STORAGE_PATH_MAX];
+    size_t len;
+
+    if (storage_absolute(path, whole) != STORAGE_OK) {
+        return false;
+    }
+
+    len = strlen(whole);
+
+    for (const struct given *g = __atomic_load_n(&given, __ATOMIC_ACQUIRE); g != NULL; g = g->next) {
+        if (g->len > len && g->path[len] == '/' && strncasecmp(whole, g->path, len) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 int storage_stat(const char *path, struct storage_stat *out)
 {
     struct where w;
     int r = resolve(path, &w);
+
+    if (r == STORAGE_ERR_NO_MOUNT && above_given(path)) {
+        memset(out, 0, sizeof(*out));
+        out->kind = STORAGE_KIND_DIR;
+        return STORAGE_OK;
+    }
 
     if (r != STORAGE_OK) {
         return r;
@@ -1102,6 +1130,10 @@ int storage_mkdir(const char *path)
 {
     struct where w;
     int r = resolve(path, &w);
+
+    if (r == STORAGE_ERR_NO_MOUNT && above_given(path)) {
+        return STORAGE_ERR_EXISTS;
+    }
 
     if (r != STORAGE_OK) {
         return r;

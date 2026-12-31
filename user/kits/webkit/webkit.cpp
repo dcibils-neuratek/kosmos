@@ -177,6 +177,7 @@ struct View {
     // have, and the one that blocks the network while `holding`.
     WKUserContentControllerRef controller = nullptr;
     bool holding = false;
+    bool heldByPolicy = false;      // its page carries the policy (`wrapped`)
     unsigned width = 0, height = 0; // its size, which WebKit's C API does not say
     unsigned happened = 0;
     int error = 0;
@@ -2195,15 +2196,21 @@ namespace {
  * policy that reports it rather than being dropped by the sandbox. No
  * `allow-scripts`, no `allow-forms`: nothing in the page runs, and nothing
  * is sent. The frame is the view's size and scrolls itself.
+ *
+ * `held` is for a view that holds the network when the rule for it did not
+ * compile. The page then begins with a policy that lets it load only what
+ * came inside it.
  */
-String wrapped(const String& page, uint32_t given)
+String wrapped(const String& page, uint32_t given, bool held)
 {
     StringBuilder out;
     out.append("<!DOCTYPE html><html id=given"_s, given, "><head><meta charset=\"utf-8\"><style>"
         "html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #fff }"
         " iframe { display: block; border: 0; width: 100%; height: 100% }"
         "</style></head><body><iframe sandbox=\"allow-same-origin allow-popups "
-        "allow-top-navigation-by-user-activation\" srcdoc=\""_s);
+        "allow-top-navigation-by-user-activation\" srcdoc=\""_s,
+        held ? "<meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; "
+            "img-src data:; font-src data:; media-src data:; style-src 'unsafe-inline'&quot;>"_s : ""_s);
     for (unsigned i = 0; i < page.length(); i++) {
         auto c = page[i];
         if (c == '&')
@@ -2229,7 +2236,8 @@ void givePage(View* view)
     view->given++;
     view->begun = false;
     WKPageSetPageZoomFactor(view->page, zoomFactor);
-    String text = view->wrapped ? wrapped(view->pageText, view->given) : view->pageText;
+    view->heldByPolicy = view->wrapped && view->holding && !holdFilter;
+    String text = view->wrapped ? wrapped(view->pageText, view->given, view->heldByPolicy) : view->pageText;
     auto html = adoptWK(WKStringCreateWithUTF8CString(text.utf8().data()));
     auto base = view->pageBase.isEmpty() ? nullptr
         : adoptWK(WKURLCreateWithUTF8CString(view->pageBase.utf8().data()));
@@ -2928,7 +2936,9 @@ extern "C" int webkit_state(int id, struct webkit_state* out)
     out->progress = WKPageGetEstimatedProgress(view->page);
     out->can_back = WKPageCanGoBack(view->page);
     out->can_forward = WKPageCanGoForward(view->page);
-    out->blocked = view->blocked;
+    // A page held by its own policy reports no count, so it says one when it
+    // names an address.
+    out->blocked = !view->blocked && view->heldByPolicy && view->pageText.contains("http"_s) ? 1 : view->blocked;
     out->cookies_blocked = view->cookiesBlocked;
     out->unblocked = view->unblocked;
     if (view->refused) {

@@ -3419,7 +3419,7 @@ def keep_window(w, name):
     V.png(os.path.join(keep, name), ww, len(rows_), b"".join(rows_))
 
 
-def part12(image):
+def part12(image, broken=None):
     """Mail in WebKit's image: the page laid out by WebKit, checked by its
     pixels; nothing fetched before Load Pictures and the picture fetched
     after, on this Mac's log; no script run, even with the network let
@@ -3428,13 +3428,14 @@ def part12(image):
     leaves WebKit off the disk, so Mail shows the text and every place must
     fail; `trusted` keeps the sender's pictures always loading, so the
     network is not held and this Mac sees the fetch before anything is
-    pressed."""
+    pressed. `norule`, part 19, puts a file where the rule that holds the
+    network is kept, so it never compiles; the same checks must pass."""
     import http.server
     import re
     import threading
     import time
 
-    broken = os.environ.get("KOSMOS_MAIL_BREAK", "")
+    broken = broken or os.environ.get("KOSMOS_MAIL_BREAK", "")
     arch = "x86_64" if "x86_64" in image else "aarch64"
     built = os.path.join(ROOT, "build", "user-x86_64-test" if arch == "x86_64" else "user-test",
                          "apps", "webkit.elf")
@@ -3471,6 +3472,11 @@ def part12(image):
             stripped = os.path.join(work, "webkit.elf")
             subprocess.run([arch + "-elf-objcopy", "--strip-debug", built, stripped], check=True)
             out.append((stripped, "/Home/System/WebKit/webkit.elf"))
+        if broken == "norule":
+            wall = os.path.join(work, "wall")
+            with open(wall, "w") as f:
+                f.write("a file where the folder of rules goes\n")
+            out.append((wall, "/Home/Settings/Filters/Rules"))
         if broken == "trusted":
             kept = os.path.join(work, "mail-prefs")
             with open(kept, "w") as f:
@@ -3740,7 +3746,9 @@ def part12(image):
         fails.append("this Mac was asked before Load Pictures: %r" % said.get("asked_before"))
     # Two held: the picture on the network and the one whose `onerror`
     # would run a script.
-    if not re.search(r"fitted at 100%, 1 sent inside, 2 held", said.get("shown", "")):
+    # A page held by its own policy has no count, and says one.
+    held = 1 if broken == "norule" else 2
+    if not re.search(r"fitted at 100%%, 1 sent inside, %d held" % held, said.get("shown", "")):
         fails.append("the page shown, its two pictures on the network held: %r" % said.get("shown"))
     if said.get("over") != ["https://rides.example.net/whole-route"]:
         fails.append("the link's address in the status line under the pointer: %r" % said.get("over"))
@@ -3789,7 +3797,10 @@ def part12(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 29 + len(WEB_PLACES) - 1
+    if ("webkit: the network hold refused" in seen) != (broken == "norule"):
+        fails.append("the rule that holds the network: %r" % re.findall(r"webkit: the network hold[^\r\n]*", seen))
+
+    checks = 30 + len(WEB_PLACES) - 1
     if fails:
         print("FAIL: %d of %d checks on Mail's page in WebKit%s:" % (len(fails), checks,
               " (control %s)" % broken if broken else ""))
@@ -5364,5 +5375,5 @@ def part18(image):
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part18(image) if part == "18" else part17(image) if part == "17" else part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part12(image, "norule") if part == "19" else part18(image) if part == "18" else part17(image) if part == "17" else part16(image) if part == "16" else part15(image) if part == "15" else part14(image) if part == "14" else part13(image) if part == "13" else part12(image) if part == "12" else part11(image) if part == "11" else part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

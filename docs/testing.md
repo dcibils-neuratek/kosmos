@@ -56351,3 +56351,18 @@ Xavier's four suites, `x86-llmmon` and `x86-confine` pass with Xavier and
 
 Passwords, Network, Backlog, Quick Settings, Automations, Welcome, Servers and
 Sandboxes have their `folders` line. Each one's own suites pass with it.
+
+## 18.1473 Mail held, and pictures held without the rule (0.12.561)
+
+With Mail held, `x86-mail-12` failed: the rule that holds the network did not
+compile, WebKit went on without it, and the message fetched its pictures
+before Load Pictures. Two changes followed.
+
+- A page whose view holds the network, with no rule for it, begins with a
+  Content-Security-Policy: only what came inside the message loads. With this
+  change alone, 36 of the 37 checks passed; the count of held pictures says 1.
+- The Storage Kit answers for the folders above what a program was given
+  (`above_given`), and the rule compiles: 37 of 37.
+
+`x86-mail-19` is part 12 again on a disk with a file where the rules' folder
+goes, so the rule never compiles.

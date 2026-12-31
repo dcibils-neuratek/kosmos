@@ -1,3 +1,7 @@
+0.12.561  31 December 2026
+Mail: reaches only your mail, your contacts and its own settings
+    You still choose which files to attach and where to save. Pictures from the internet stay blocked even if Mail can't load its blocking rule.
+
 0.12.560  31 December 2026
 Eight more apps: each reaches only its own files
     Passwords, Network, Backlog, Quick Settings, Automations, Welcome, Servers and Sandboxes can't read your documents or pictures.

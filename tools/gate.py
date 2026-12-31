@@ -784,6 +784,7 @@ SUITES = [
     Suite("x86-mail-17", ["python3", "tools/run_mail.py", X86, "--part", "17"], x86=True),
     Suite("x86-mail-18", ["python3", "tools/run_mail.py", X86, "--part", "18"], x86=True),
     Suite("x86-mail-12", ["python3", "tools/run_mail.py", X86, "--part", "12"], x86=True),
+    Suite("x86-mail-19", ["python3", "tools/run_mail.py", X86, "--part", "19"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),
     # in one machine on ten Samba peers run as the user on this Mac: 3.1.1

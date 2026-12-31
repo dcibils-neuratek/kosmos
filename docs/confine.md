@@ -423,6 +423,12 @@ Servers to `smbd`, Sandboxes to `sandbox`, Automations to `autod`. A fault in
 one of those three could still name any folder, so D7's record of what a
 person allowed has to cover the folders they share too.
 
+**Mail is held since 0.12.561**, with its settings window: the mail, the
+contacts, the Trash, its settings and the filter lists. WebKit makes the
+folders above its rules one by one, and `/Home/Settings` did not exist for a
+held program, so it kept no rules. The Storage Kit now answers that a folder
+above one the program was given is a folder.
+
 A window's worker copies the program's mounts when it starts. `window:ask`
 now tells it of the files given since, with the next job.
 

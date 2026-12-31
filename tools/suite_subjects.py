@@ -743,6 +743,8 @@ suite("x86-mail-11", "app", [MAIL, "lib:addresses.lua"],
       "run_mail.py --part 11: R0 against the server - 10,000 served, Load Older, the window, addresses on the worker")
 suite("x86-mail-12", "app", [MAIL, "kit:webkit", "lib:weblink.lua", "program:wm"],
       "run_mail.py --part 12: a message in WebKit - flex, grid, cid:, Load Pictures, no scripts, links")
+suite("x86-mail-19", "app", [MAIL, "kit:webkit", "lib:weblink.lua", "program:wm"],
+      "run_mail.py --part 19: part 12 with the rule that holds the network unable to compile")
 suite("x86-mail-13", "app", [MAIL],
       "run_mail.py --part 13: Mail's folders - a message dragged onto one, made, renamed, moved to the Trash")
 suite("x86-mail-14", "app", [MAIL, "kit:spell", "lib:spelling.lua", "lib:docview.lua", "app:mailsettings"],
