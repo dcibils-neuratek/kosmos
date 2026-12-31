@@ -16,13 +16,13 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import installed as I                                         # noqa: E402
 import packages as P                                          # noqa: E402
+import scratch                                                # noqa: E402
 
 ROOT = P.ROOT
 OUT = os.path.join(ROOT, "build", "release")
@@ -78,18 +78,19 @@ def home_files(arch, work):
 
 
 def disk(arch, path):
-    with tempfile.TemporaryDirectory(dir=OUT) as work:
-        files = home_files(arch, work)
-        size = sum(os.path.getsize(here) for here, _ in files)
-        image = os.path.join(work, "home.img")
-        subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
-                        os.path.join(ROOT, "tools", "kfs.lua"), "create", image,
-                        str((size >> 20) + SPARE_MB)] + ["%s:%s" % f for f in files],
-                       cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    work = scratch.directory("release-" + arch)
+    files = home_files(arch, work)
+    size = sum(os.path.getsize(here) for here, _ in files)
+    image = os.path.join(work, "home.img")
+    subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
+                    os.path.join(ROOT, "tools", "kfs.lua"), "create", image,
+                    str((size >> 20) + SPARE_MB)] + ["%s:%s" % f for f in files],
+                   cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
-        with open(image, "rb") as f, gzip.open(path, "wb", 6) as z:
-            shutil.copyfileobj(f, z, 1 << 20)
+    with open(image, "rb") as f, gzip.open(path, "wb", 6) as z:
+        shutil.copyfileobj(f, z, 1 << 20)
 
+    shutil.rmtree(work)
     print("release: %-8s %d files, %d MB" % (arch, len(files), size >> 20), flush=True)
 
 
