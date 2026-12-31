@@ -7,6 +7,7 @@
 -- kosmos: section Work
 -- kosmos: about Xavier answers your questions, in a window and aloud
 -- kosmos: needs network keyring-models
+-- kosmos: folders Xavier, Models, Desktop/Trash, Preferences/modellist, Preferences/modelprices, Preferences/modelservices
 --
 -- **Xavier, in a window** (`docs/xavier.md` X4; drawn in `docs/xavier.html`,
 -- *As it opens*). Ask a question and the answer is written as the model

@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network
+-- kosmos: folders Models
 -- **Models at the prompt** (`docs/xavier.md`, *Models*): what is in the
 -- models folder, what Hugging Face has, and a model brought from there.
 --

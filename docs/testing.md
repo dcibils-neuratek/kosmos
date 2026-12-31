@@ -56341,3 +56341,8 @@ before a person chooses it and after: nil, then the file.
 `x86-photocrop` turns, crops, copies and replaces a picture in `/Home` itself,
 whose path has more than 63 characters. The first run of it found the Storage
 Kit's table full: "there is no room to write it".
+
+## 18.1471 Xavier held to its folders (0.12.559)
+
+Xavier's four suites, `x86-llmmon` and `x86-confine` pass with Xavier and
+`models` held. `x86-xavierasks` covers Export, through the Save panel.

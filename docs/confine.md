@@ -412,6 +412,10 @@ program ends. Only a program whose line says `neighbours` may ask, and never
 for `/Home` itself: there it asks where a copy goes, and writes its spare file
 in its own library.
 
+**Xavier is held since 0.12.559**, to its conversations, the models, the
+Trash and the three settings files of its services. `models`, which it starts
+to search and download, is held to the models folder.
+
 A window's worker copies the program's mounts when it starts. `window:ask`
 now tells it of the files given since, with the next job.
 
