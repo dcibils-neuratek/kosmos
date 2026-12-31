@@ -814,7 +814,7 @@ function OUT.glass_wallpaper()
 
   if not ok then
     glass:free()
-    print("wm: the wallpaper's glass was not made: " .. tostring(why))
+    print("wm: couldn't make the wallpaper's glass: " .. tostring(why))
     return
   end
 
@@ -2439,8 +2439,8 @@ do
   OUT.arrow = picture
   OUT.has_cursor_plane = OUT.hw_cursor
   OUT.cursor_picture = (not OUT.hw_cursor) and picture or nil
-  print(OUT.hw_cursor and "wm: the pointer drawn by the display"
-        or "wm: the pointer composited")
+  print(OUT.hw_cursor and "wm: the display draws the pointer"
+        or "wm: the compositor draws the pointer")
 end
 
 --
@@ -2690,7 +2690,7 @@ local function unwatch(number, why)
   watcher.surface = nil
   sys.release(watcher.cap)
   watchers[number] = nil
-  print(("wm: the screen is no longer watched (%s) by %d"):format(why, number))
+  print(("wm: stopped sharing the screen (%s) with viewer %d"):format(why, number))
 end
 
 -- After a rectangle is composed: into every watcher's copy as well.
@@ -3782,12 +3782,12 @@ remote.handlers.watch = function(req, who, cap)
   for _ in pairs(watchers) do count = count + 1 end
 
   if count >= 4 then
-    return refuse(("the screen is lent to %d already"):format(count))
+    return refuse(("%d viewers already share the screen"):format(count))
   end
 
   local at, why = sys.memory_map(cap)
 
-  if not at then return refuse("could not map it: " .. tostring(why)) end
+  if not at then return refuse("couldn't map it: " .. tostring(why)) end
 
   remote.watch_number = (remote.watch_number or 0) + 1
 
@@ -3810,7 +3810,7 @@ remote.handlers.watch = function(req, who, cap)
     add_damage(PT.x, PT.y, CURSOR_W, CURSOR_H)
   end
 
-  print(("wm: the screen is watched by %d, %dx%d"):format(number, W, H))
+  print(("wm: sharing the screen with viewer %d, %dx%d"):format(number, W, H))
 
   return { ok = true, w = W, h = H, number = number, clean = watcher.clean }
 end
@@ -3822,7 +3822,7 @@ end
 remote.handlers.watched = function(req)
   local watcher = watchers[tonumber(req.number) or -1]
 
-  if not watcher then return { ok = false, error = "nothing is watched" } end
+  if not watcher then return { ok = false, error = "nobody is watching" } end
 
   local parts = {}
 
@@ -3850,7 +3850,7 @@ end
 remote.handlers.unwatch = function(req)
   local number = tonumber(req.number) or -1
 
-  if not watchers[number] then return { ok = false, error = "nothing is watched" } end
+  if not watchers[number] then return { ok = false, error = "nobody is watching" } end
 
   unwatch(number, "let go")
   return { ok = true }
@@ -3898,7 +3898,7 @@ local function remember(win)
   local ok, why = prefs.write(recent.NAME, recent.format(list))
 
   if not ok then
-    print(("wm: recently used not kept: %s"):format(tostring(why)))
+    print(("wm: couldn't save recently used: %s"):format(tostring(why)))
   end
 end
 
@@ -4145,8 +4145,8 @@ handlers.open = function(req, who, cap)
   --
   if cap and cap >= 0
      and (sys.memory_size(cap) or 0) * 4096 < gfx.bytes(src_w, src_h) * 2 then
-    print(("wm: %s's region does not hold two %dx%d pictures, so it is not "
-           .. "shown"):format(tostring(req.title), src_w, src_h))
+    print(("wm: %s's region does not hold two %dx%d pictures, so wm can't "
+           .. "show it"):format(tostring(req.title), src_w, src_h))
     sys.release(cap)
     cap = nil
   end
@@ -4927,7 +4927,7 @@ D.INSTALL_QUIET_S = 120      -- seconds of a report not moving before it is give
 function D.install(p, program, req, who)
   for _, s in ipairs(starting) do
     if s.install and s.install.name == p.name and not s.failed then
-      print(("wm: %s is already being brought"):format(p.name))
+      print(("wm: %s is already on its way"):format(p.name))
       return { ok = true, starting = true }
     end
   end
@@ -4966,7 +4966,7 @@ function D.install(p, program, req, who)
   end)
 
   launching[#launching + 1] = l
-  print(("wm: %s is offered, not here: bringing %s from %s first"):format(tostring(req.program),
+  print(("wm: %s is not installed: bringing %s from %s first"):format(tostring(req.program),
         p.name, tostring(D.pkgs().server())))
 
   return (who and req.wait ~= false) and DEFER or { ok = true, starting = true }
@@ -4974,7 +4974,7 @@ end
 
 function D.install_failed(s, why)
   s.installing, s.failed, s.since = nil, tostring(why), sys.ticks()
-  print(("wm: %s was not brought: %s"):format(s.install.name, s.failed))
+  print(("wm: couldn't bring %s: %s"):format(s.install.name, s.failed))
   if s.person then D.tell_failure(s.path, "install", s.failed) end
 end
 
@@ -5152,7 +5152,7 @@ function D.follow_installs()
         print(("wm: %s brought, launching %s"):format(job.name, tostring(job.req.program)))
         handlers.launch(job.req)
       elseif text:find("done failed", 1, true) then
-        D.install_failed(s, last or "it was not installed")
+        D.install_failed(s, last or "it did not install")
       elseif now - job.heard > D.INSTALL_QUIET_S * COUNTER_HZ then
         D.install_failed(s, ("nothing from pkg for %d s"):format(D.INSTALL_QUIET_S))
       end
@@ -5704,11 +5704,11 @@ end
 
 handlers.desktop = function(req)
   if type(req.name) ~= "string" then
-    return { ok = false, error = "a desktop is named" }
+    return { ok = false, error = "a desktop needs a name" }
   end
 
   -- Once a session: a second start would open a second Deskbar and Tracker.
-  if D.loading then return { ok = false, error = "the desktop is already started" } end
+  if D.loading then return { ok = false, error = "the desktop is already running" } end
 
   local d, why = D.start(req.name, by_handle[tonumber(req.watch) or -1])
 
@@ -6157,7 +6157,7 @@ handlers.game = function(req)
       end
     end
 
-    return { ok = false, error = "no application with a window is that one" }
+    return { ok = false, error = "no app with a window has that name" }
   elseif op == "stop" then
     OUT.game.stop()
   end
@@ -6203,7 +6203,7 @@ handlers.minimise = function(req)
   end
 
   if win.backdrop or win.strip or win.popup or win.tip then
-    return { ok = false, error = "the desktop, the bar and a popup do not minimise" }
+    return { ok = false, error = "you can't minimise the desktop, the bar or a popup" }
   end
 
   return { ok = minimise(win) }
@@ -6253,7 +6253,7 @@ handlers.now_playing = function(req)
   local words = type(req.words) == "string" and req.words or ""
 
   -- Short, since it travels in the `windows` page.
-  if #words > 96 then return { ok = false, error = "at most 96 bytes of words" } end
+  if #words > 96 then return { ok = false, error = "the words are over 96 bytes" } end
 
   win.playing = words ~= "" and words or nil
   win.paused = win.playing and req.paused == true or nil
@@ -6268,7 +6268,7 @@ handlers.media = function(req)
   if not (win and win.playing) then return { ok = false, error = "that window plays nothing" } end
 
   if req.action ~= "play" and req.action ~= "next" and req.action ~= "previous" then
-    return { ok = false, error = "play, next or previous" }
+    return { ok = false, error = "the action must be play, next or previous" }
   end
 
   post(win, { type = "media", action = req.action })
@@ -6507,7 +6507,7 @@ handlers.surface = function(req, _, cap)
 
   local at, why = sys.memory_map(cap)
 
-  if not at then return refuse("it could not be mapped: " .. tostring(why)) end
+  if not at then return refuse("couldn't map it: " .. tostring(why)) end
 
   -- One handed over before this and never drawn in goes; this replaces it.
   if win.shared_next then OUT.let_go_buffers(win.shared_next) end
@@ -6580,7 +6580,7 @@ handlers.inset = function(req, _, cap)
 
   local at, why = sys.memory_map(cap)
 
-  if not at then return refuse("it could not be mapped: " .. tostring(why)) end
+  if not at then return refuse("couldn't map it: " .. tostring(why)) end
 
   let_go_inset(win)
 
@@ -6637,8 +6637,8 @@ handlers.resize = function(req)
   --
   if (win.shared ~= nil and not win.resizes_itself) or win.backdrop then
     return { ok = false,
-             error = "a window that draws its own pixels and did not say it "
-                     .. "can make another region cannot be resized" }
+             error = "you can't resize a window that draws its own pixels unless "
+                     .. "it says it can make another region" }
   end
 
   local pct = win.pct or 100
@@ -6827,7 +6827,7 @@ handlers.lights = function(req)
   local x, y = tonumber(req.x), tonumber(req.y)
 
   if not (x and y) then
-    return { ok = false, error = "the three need an x and a y" }
+    return { ok = false, error = "the three buttons need an x and a y" }
   end
 
   local pct = win.pct or 100
@@ -6862,11 +6862,11 @@ handlers.move_begin = function(req)
   if not win then return { ok = false, error = "no such window" } end
 
   if not win.headed then
-    return { ok = false, error = "this window is moved by its title bar" }
+    return { ok = false, error = "you move this window by its title bar" }
   end
 
   if ((PT.buttons or 0) & 1) == 0 or PT.grabbed ~= win or PT.dragging then
-    return { ok = false, error = "no press is held on this window" }
+    return { ok = false, error = "there is no press on this window" }
   end
 
   local pct = win.pct or 100
@@ -6908,7 +6908,7 @@ handlers.maximise = function(req)
   if not win then return { ok = false, error = "no such window" } end
 
   if not resizable(win) then
-    return { ok = false, error = "this window cannot be resized" }
+    return { ok = false, error = "you can't resize this window" }
   end
 
   local done = maximise(win)
@@ -6983,8 +6983,8 @@ local function events_for(win)
         out[#out] = nil
 
         if #out == 0 then
-          print(("wm: an event for %s would not fit in a message and is "
-                 .. "dropped: %s"):format(tostring(win.title),
+          print(("wm: dropped an event for %s that does not fit in a "
+                 .. "message: %s"):format(tostring(win.title),
                                           tostring(ev.type)))
         else
           rest[#rest + 1] = ev
@@ -7062,7 +7062,7 @@ CLIP.MOST = 16384                        -- a picture's side, at most
 CLIP.SECRET_FOR = 30 * COUNTER_HZ       -- how long a copied password is held
 
 if CLIP.test then
-  print("wm: the clipboard may be read by every process (opt/kosmos/cliptest)")
+  print("wm: every process may read the clipboard (opt/kosmos/cliptest)")
 end
 
 -- The windows a request names that are still windows; at most 64.
@@ -7142,7 +7142,7 @@ function CLIP.expire()
   sys.release(CLIP.cap)
   CLIP.cap, CLIP.kinds, CLIP.leaves_at, CLIP.serial = nil, {}, nil, CLIP.serial + 1
   CLIP.tell()
-  print("wm: the copied password was taken off the clipboard")
+  print("wm: took the copied password off the clipboard")
 end
 
 --
@@ -7159,11 +7159,11 @@ function CLIP.put(req, cap, trusted)
   end
 
   if not cap or cap < 0 then
-    return done({ ok = false, error = "a copy is a region passed with the message" })
+    return done({ ok = false, error = "a copy needs a region with the message" })
   end
 
   if not trusted and not CLIP.may(req, true) then
-    return done({ ok = false, error = "only the window a person is using may copy" })
+    return done({ ok = false, error = "only the window you are using may copy" })
   end
 
   local pages = sys.memory_size(cap)
@@ -7186,7 +7186,7 @@ function CLIP.put(req, cap, trusted)
 
     if not CLIP.KINDS[kind] or kinds[kind] then
       return done({ ok = false, error = ("%s is not a kind the clipboard holds, "
-                                         .. "or was given twice"):format(tostring(kind)) })
+                                         .. "or came twice"):format(tostring(kind)) })
     end
 
     if not at or not bytes or at < 0 or bytes < 0 or at > room or bytes > room - at then
@@ -7260,7 +7260,7 @@ function CLIP.get(req, cap, trusted)
 
   if not trusted and not CLIP.may(req, false) then
     return done({ ok = false, refused = true,
-                  error = "the clipboard is read on a paste a person made" })
+                  error = "this program can read the clipboard only when you paste" })
   end
 
   local kind = tostring(req.kind or "text")
@@ -7269,7 +7269,7 @@ function CLIP.get(req, cap, trusted)
   if not k then return done({ ok = true, kind = kind, bytes = 0, serial = CLIP.serial }) end
 
   if not cap or cap < 0 then
-    return done({ ok = false, error = "a paste is a region passed with the message" })
+    return done({ ok = false, error = "a paste needs a region with the message" })
   end
 
   local pages = sys.memory_size(cap)
@@ -7327,7 +7327,7 @@ CLIP.handlers.clip_watch = function(req, _, cap)
 
   if not code or not cap or cap < 0 then
     if cap and cap >= 0 then sys.release(cap) end
-    return { ok = false, error = "a watch is a code and an endpoint passed with it" }
+    return { ok = false, error = "a watch needs a code and an endpoint" }
   end
 
   local count = 0
@@ -7336,7 +7336,7 @@ CLIP.handlers.clip_watch = function(req, _, cap)
 
   if count >= 16 then
     sys.release(cap)
-    return { ok = false, error = "the clipboard is watched by sixteen already" }
+    return { ok = false, error = "sixteen programs already watch the clipboard" }
   end
 
   CLIP.watchers[cap] = code
@@ -7616,7 +7616,7 @@ end
 --
 handlers.dropped = function(req)
   if not (PT.answering and PT.answering.to == req.window) then
-    return { ok = false, error = "nothing was dropped on you" }
+    return { ok = false, error = "there is no drop for this window" }
   end
 
   post(by_handle[PT.answering.from], {
@@ -8113,7 +8113,7 @@ handlers.keyboard = function(req)
   local delay, interval = req.delay, req.interval
 
   if math.type(delay) ~= "integer" or math.type(interval) ~= "integer" then
-    return { ok = false, error = "a layout, or a delay and an interval" }
+    return { ok = false, error = "send a layout, or a delay and an interval" }
   end
 
   local ok, why = keyboard.set_repeat(delay, interval)
@@ -8126,12 +8126,12 @@ end
 handlers.wallpaper_fit = function(req)
   local fit = (req.fit == "fill" or req.fit == "centre") and req.fit or nil
 
-  if not fit then return { ok = false, error = "a wallpaper fills or is centred" } end
+  if not fit then return { ok = false, error = "a wallpaper needs fill or centre" } end
 
   wall_fit = fit
   wallpaper_place()
   add_damage(0, 0, W, H)
-  print("wm: the wallpaper " .. (fit == "fill" and "fills the screen" or "is centred"))
+  print("wm: the wallpaper " .. (fit == "fill" and "fills the screen" or "sits in the centre"))
 
   return { ok = true }
 end
@@ -8285,7 +8285,7 @@ handlers.keys = function(req)
     local win = req.listen and by_handle[req.listen]
 
     if req.listen and win ~= focused_window() then
-      print(("wm: listening refused for %s, which does not have the keyboard"):format(
+      print(("wm: refused to let %s listen, since it does not have the keyboard"):format(
             tostring(win and win.title)))
       return { ok = false, error = "only the window with the keyboard may listen" }
     end
@@ -8709,7 +8709,7 @@ local function volume_key(code, down)
                               after.master_muted)
 
     if not drawn then
-      print("wm: the level bar could not be drawn: " .. tostring(oops))
+      print("wm: couldn't draw the level bar: " .. tostring(oops))
     end
   end
 
@@ -8788,7 +8788,7 @@ do
     end
 
     if not target then
-      print("wm: media " .. action .. " - no window to take it")
+      print("wm: media " .. action .. " - no window plays anything")
       return true
     end
 
@@ -8854,7 +8854,7 @@ function machine_keys.brightness(up)
   local drawn, oops = pcall(osd.show, "display", after / 256, false)
 
   if not drawn then
-    print("wm: the level bar could not be drawn: " .. tostring(oops))
+    print("wm: couldn't draw the level bar: " .. tostring(oops))
   end
 end
 
@@ -9117,8 +9117,8 @@ local function collect_closing()
       --
       pcall(function()
         use("/Kosmos/Libraries/notify.lua").post{
-          title = tostring(win.title) .. " was not responding",
-          body = "It was closed.",
+          title = ("%s was not responding"):format(tostring(win.title)),
+          body = "Kosmos closed it.",
           alert = true }
       end)
     end
@@ -9406,7 +9406,7 @@ handlers.may_drive = function(req)
 
   local target = sys.sender()
 
-  if not target then return { ok = false, error = "the window that asks has gone" } end
+  if not target then return { ok = false, error = "the window that asked has gone" } end
 
   return OUT.consent.may(target, math.tointeger(req.pid) or -1, tostring(req.what),
                          req.control and tostring(req.control):sub(1, 200),
@@ -9648,7 +9648,7 @@ remote.handlers.pointer = function(req)
   local buttons = math.floor(tonumber(req.buttons) or 0)
 
   if x < 0 or y < 0 or x >= W or y >= H or buttons < 0 or buttons > 7 then
-    return { ok = false, error = "a pointer is inside the screen, with three buttons" }
+    return { ok = false, error = "a pointer must be inside the screen, with three buttons" }
   end
 
   pointer_pass({ x = x, y = y, buttons = buttons, dx = 0, dy = 0,
@@ -9666,7 +9666,7 @@ remote.handlers.key = function(req)
   local chars = type(req.chars) == "string" and req.chars or ""
 
   if code < 0 or code > 0x3FF or #chars > 16 then
-    return { ok = false, error = "a key is a code to 1023 and a few characters" }
+    return { ok = false, error = "a key needs a code up to 1023 and a few characters" }
   end
 
   local ev = scale.EMPTY

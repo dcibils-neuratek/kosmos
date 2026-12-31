@@ -785,7 +785,8 @@ bool x86_boot(uint8_t *ram, uint64_t ram_bytes, uint64_t image_at, uint64_t imag
     if (X86_BOOT_KERNEL + init_size > ram_bytes
         || (initrd_bytes != 0 && (initrd_at < X86_BOOT_KERNEL + init_size
                                   || initrd_at + initrd_bytes > ram_bytes))) {
-        *why = "the RAM is not room for the kernel to unpack itself and the initramfs";
+        *why = "not enough RAM for the kernel to unpack itself and the "
+               "initramfs";
         return false;
     }
 

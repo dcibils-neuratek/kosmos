@@ -90,7 +90,7 @@ def main():
 
             mark = len(guest.seen)
             session.run("/Temporary/launch.lua " + folder)
-            told = line(r"tracker: %s (tells when it changes|is looked at as before[^\r\n]*)" % re.escape(folder),
+            told = line(r"tracker: %s (tells when it changes|can't tell when it changes[^\r\n]*)" % re.escape(folder),
                         mark, 30)
             check(told is not None and told.group(1) == "tells when it changes",
                   "%s did not say it tells: %r" % (folder, told and told.group(0)))

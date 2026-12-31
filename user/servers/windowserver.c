@@ -1835,7 +1835,8 @@ static void manager_gone(void)
         struct say_line line;
 
         say_begin(&line);
-        say_text(&line, "windowserver: the window manager is gone; the screen is the console's");
+        say_text(&line, "windowserver: the window manager stopped; the console "
+                        "has the screen");
         say_send(console, &line);
     }
 }

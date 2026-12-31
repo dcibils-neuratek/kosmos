@@ -336,7 +336,7 @@ refused("void main() {\n  break;\n}\n", 2, "outside a loop")
 refused("void f(inout int v) { v = 1; }\nvoid main() {\n  f(3);\n}\n", 3, "give it a variable")
 refused("void f(inout int v) { v = 1; }\nvoid main() {\n  float a = 0.0;\n  f(a);\n}\n", 4, "not of one type")
 refused("void main() {\n  int x = 1\n}\n", 3, "; expected")
-refused("const float a;\nvoid main() {\n  a = 2.0;\n}\n", 3, "cannot be assigned")
+refused("const float a;\nvoid main() {\n  a = 2.0;\n}\n", 3, "can't assign")
 refused("int f(int v) { return f(v); }\nvoid main() { int a = f(1); }\n", 1, "calls itself")
 refused("void main() {\n  int v = lane;\n  int a = ubyte(v, 4);\n}\n", 3, "constant from 0 to 3")
 refused("void main() {\n  int a = ubyte(lane + 1, 0);\n}\n", 2, "not a value worked out in place")
@@ -393,7 +393,7 @@ void main() {
 
   local _, why = kc.compile("table tab;\nvoid main() {\n  store(tab, 0, 1);\n}\n", { simd = 8 })
 
-  check(tostring(why):match("line 3: tab is a table, which is only read") ~= nil,
+  check(tostring(why):match("line 3: tab is a read%-only table") ~= nil,
         "a store to a table was not refused: " .. tostring(why))
 
   local _, info = kc.compile("buffer a;\ntable b;\nbuffer c;\nvoid main() { }\n", { simd = 8 })

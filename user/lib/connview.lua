@@ -233,10 +233,10 @@ function M.new(spec)
       g:text(PADX + 2, self.order_at, "Used in this order", theme.text_dim, nil, "ui")
       g:text(PADX + 2, self.hint_y, #self.rows > 1
              and "Kosmos uses the first one that works. Drag to change the order."
-             or "Another adapter shows here when it is plugged in.", theme.text_dim, nil, "ui")
+             or "Plug in another adapter to see it here.", theme.text_dim, nil, "ui")
     end
 
-    g:text(PADX + 2, self.also_at, "On top of whichever is in use", theme.text_dim, nil, "ui")
+    g:text(PADX + 2, self.also_at, "On top of the one in use", theme.text_dim, nil, "ui")
   end
 
   -- The page as words, for an automation and a suite.

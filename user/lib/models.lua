@@ -172,7 +172,7 @@ function models.why_arch(arch)
   for a in pairs(llm.RUNS) do runs[#runs + 1] = a end
   table.sort(runs)
 
-  return ("a %s model: the LLM Kit has a forward pass for %s only"):format(arch, table.concat(runs, ", "))
+  return ("this is a %s model; the LLM Kit only runs %s"):format(arch, table.concat(runs, ", "))
 end
 
 -- Why a repository's list has nothing for the kit: its kinds, said.
@@ -182,7 +182,7 @@ function models.why_none(list)
   local kinds, seen = {}, {}
 
   for _, f in ipairs(list) do
-    if f.reads then return "what the kit reads is in a folder of the repository, not taken yet" end
+    if f.reads then return "the files the LLM Kit reads are in a folder; Kosmos can't download those yet" end
   end
 
   for _, f in ipairs(list) do
@@ -221,7 +221,7 @@ function models.get(repo, file, progress)
 
   if not f then return nil, ("%s has no file %s"):format(repo, tostring(file)) end
   if not f.sha256 then return nil, ("%s lists no SHA-256 for %s"):format(repo, file) end
-  if file:find("/") then return nil, "a file in a folder of the repository is not taken yet" end
+  if file:find("/") then return nil, "Kosmos can't download a file from a folder of the repository yet" end
 
   local final = llm.MODELS .. "/" .. file
   local part = final .. ".part"
@@ -245,7 +245,7 @@ function models.get(repo, file, progress)
   local moved, oops = fs.send(part, { type = "rename", to = final })
 
   if not moved then
-    return nil, ("%s is whole and checked, but could not be named %s: %s")
+    return nil, ("%s is complete, but Kosmos couldn't rename it to %s: %s")
                 :format(part, final, tostring(oops))
   end
 
@@ -253,7 +253,7 @@ function models.get(repo, file, progress)
 end
 
 function models.remove(name)
-  if tostring(name):find("/") then return nil, "a model is named by its file" end
+  if tostring(name):find("/") then return nil, "name a model by its file" end
 
   local path = llm.MODELS .. "/" .. name
 
@@ -262,7 +262,7 @@ function models.remove(name)
   local s = llm.stats()
 
   if s and s.model == name and s.state ~= "empty" then
-    return nil, name .. " is loaded; load another first"
+    return nil, name .. " is in use; load another first"
   end
 
   local gone, why = fs.send(path, { type = "delete" })

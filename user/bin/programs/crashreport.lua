@@ -11,7 +11,7 @@ local code, pc, addr, thread, program, fault =
   tostring(args or ""):match("^(%-?%d+) (%d+) (%d+) (%d+) ([^|]+)|(.+)$")
 
 if not program then
-  print("crashreport: started by the window manager when an application stops")
+  print("crashreport: the window manager starts this when an app stops")
   return
 end
 
@@ -41,6 +41,6 @@ local path, why = crashreport.write{ program = program, name = name, fault = fau
 print(("crashreport: %s: %s"):format(name, path or tostring(why)))
 
 use("/Kosmos/Libraries/notify.lua").post{
-  title = name .. " stopped",
+  title = ("%s stopped"):format(name),
   body = path and "Press here to see the report." or "There was no room for a report.",
   alert = true, open = path }

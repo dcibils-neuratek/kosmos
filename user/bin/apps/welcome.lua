@@ -250,7 +250,7 @@ function setup.zone:open()
     local ok, why = zonelist.keep(name)
 
     print("welcome: time zone " .. name .. (ok and "" or (" not kept: " .. tostring(why))))
-    if not ok then win:notice("The time zone was not kept: " .. tostring(why)) end
+    if not ok then win:notice("Couldn't save the time zone: " .. tostring(why)) end
     sheet:close()
     setup.read()
   end
@@ -288,7 +288,7 @@ function setup.read()
   setup.zone:fit()
 
   p.words = setup.state == "none" and "None, so anyone at this computer can use it."
-            or setup.state and "A password is set." or "The keyring did not answer."
+            or setup.state and "This computer has a password." or "The keyring did not answer."
   p.right = setup.state and { kind = "password",
                               what = setup.state == "none" and "Set Password\u{2026}"
                                      or "Change Password\u{2026}" } or nil

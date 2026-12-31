@@ -257,7 +257,7 @@ return function(J)
     CK.let_go()
     local till = sys.ticks() + 3 * J.COUNTER_HZ
     while webkit.forgetting() > 0 and sys.ticks() < till do webkit.pump(20, {}) end
-    if webkit.forgetting() > 0 then print("jetski: closed before the cookies were gone") end
+    if webkit.forgetting() > 0 then print("jetski: closed before it removed every cookie") end
   end
 
   local function close_sheet()
@@ -269,7 +269,7 @@ return function(J)
   all_go.on_click = function()
     local n, sites = totals()
     local s = ui.sheet{ title = "Remove All Cookies", w = 420 }
-    s:text(("%s from %s, the starred ones too. You will be signed out wherever you are signed in.")
+    s:text(("%s from %s, the starred ones too. This signs you out of every site.")
            :format(counted(n, "cookie"), counted(sites, "site")))
     s:foot{ { "Remove All", function() close_sheet() forget(CK.sites) end, stop = true },
             { "Cancel", close_sheet } }
@@ -536,7 +536,7 @@ return function(J)
       g:line_icon(list.w - 29, ly + (LINE - 15) // 2, "close", theme.text_dim, 15)
     end
     g:text(28, y + it.h - gfx.height("small") - 10,
-           "A cookie's value is not shown: it is the site's, and often works as a password.",
+           "JetSki doesn't show a cookie's value. It often works as a password.",
            theme.text_dim, nil, "small")
   end
 

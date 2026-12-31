@@ -137,7 +137,7 @@ def main():
 
     try:
         screen = X.Monitor(monitor)
-        check(guest.wait("systemapps: Kosmos %s is offered" % later, 120), "it was not offered at login")
+        check(guest.wait("systemapps: Kosmos %s is available" % later, 120), "it was not offered at login")
         time.sleep(2.5)
         shot("login")
         session = S.connect(port)

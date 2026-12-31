@@ -180,7 +180,7 @@ function box.run(tokens)
     if ok then
       print(("xavier box: kept %s, %d turns"):format(conv.path, #conv.turns))
     else
-      said = "could not keep the conversation: " .. tostring(why)
+      said = "couldn't save the conversation: " .. tostring(why)
     end
   end
 
@@ -223,7 +223,7 @@ function box.run(tokens)
     end)
 
     if not a then
-      said = "Xavier could not ask: " .. tostring(why)
+      said = "Couldn't ask Xavier: " .. tostring(why)
       return
     end
 
@@ -255,7 +255,7 @@ function box.run(tokens)
     end
 
     if not a then
-      said = "Xavier could not ask: " .. tostring(why)
+      said = "Couldn't ask Xavier: " .. tostring(why)
       return
     end
 
@@ -313,7 +313,7 @@ function box.run(tokens)
       local got, refused = llm.load(want, { wait = false })
 
       if not got then
-        model.state, said = "none", ("Xavier could not load %s: %s"):format(short(want), tostring(refused))
+        model.state, said = "none", ("Xavier couldn't load %s: %s"):format(short(want), tostring(refused))
         return
       end
 

@@ -457,8 +457,8 @@ function show(p, path, after)
 
     if not listed then
       p.entries, p.list.items = {}, {}
-      p.said = tostring(why or "it could not be listed")
-      say("%s: %s could not be listed: %s", p.name, path, p.said)
+      p.said = tostring(why or "couldn't list it")
+      say("%s: couldn't list %s: %s", p.name, path, p.said)
     else
       local now = (fs.read("/Devices/clock") or {}).epoch or 0
 
@@ -608,7 +608,7 @@ local function job_words(j)
     return ("stopped at %s%s"):format(files.size(done), j.why and (": " .. j.why) or "")
   end
 
-  if j.state == "failed" then return "failed: " .. tostring(j.why or s.why or "it did not say") end
+  if j.state == "failed" then return "failed: " .. tostring(j.why or s.why or "unknown reason") end
 
   local secs = j.took and (" in %.1f s"):format(j.took) or ""
 
@@ -795,7 +795,7 @@ local function launch(j)
                                            args = "--job " .. files.quote(j.file) })
 
   if not ok then
-    j.state, j.why = "failed", "cp could not be started: " .. tostring(why)
+    j.state, j.why = "failed", "couldn't start cp: " .. tostring(why)
     say("%s could not start: %s", j.title, j.why)
     return
   end
@@ -830,7 +830,7 @@ local function add_job(copies, title, where, toward)
   local ok, why = fs.write(file, { copies = copies, answer = "ask" })
 
   if not ok then
-    say("the job could not be written: %s", tostring(why))
+    say("couldn't write the job: %s", tostring(why))
     return
   end
 
@@ -1004,7 +1004,7 @@ pause_all.on_click = function()
     next_job()
   end
 
-  say(held and "every copy paused" or "copies let go")
+  say(held and "every copy paused" or "copies going again")
   jobs_changed()
 end
 
@@ -1123,7 +1123,7 @@ sign_in = function(h, password, key)
             end
 
             if got.state ~= "connected" or not got.label then
-              say("%s was not signed into: %s %s", address_of(h), tostring(got.state),
+              say("couldn't sign in to %s: %s %s", address_of(h), tostring(got.state),
                   tostring(got.why))
               message_sheet("Not connected to " .. (h.name or h.address),
                             got.why ~= "" and got.why or ("it said " .. tostring(got.state)))
@@ -1144,8 +1144,8 @@ local function new_key_sheet(h, got, password)
   sheet = ui.sheet{ title = "First connection to " .. (h.name or h.address), w = SW, h = SH }
 
   local y = put_text(sheet, 18, 48, SW - 36,
-    ("%s answered, and its key is new to this computer. Compare it with the key the "
-     .. "server shows; once connected, this computer remembers it and refuses the server "
+    ("%s answered, and its key is new to this computer. Compare it with the key the server shows. "
+     .. "Once connected, this computer remembers it and refuses the server "
      .. "if it ever changes."):format(h.address))
 
   sheet:put(ui.label{ x = 18, y = y + 8, w = SW - 36, role = "ui", color = "text_dim",
@@ -1171,9 +1171,9 @@ end
 local function changed_key_sheet(h, got, kept)
   say("the key of %s HAS CHANGED: %s; refused", known_name(h), tostring(got.fingerprint))
   message_sheet((h.name or h.address) .. "'s key has changed",
-    ("It was %s and is now %s. This computer did not connect.\n\nIf %s was set up again "
-     .. "or given a new key, remove its line from %s and connect again. If not, someone "
-     .. "may be standing between this computer and it."):format(kept_fingerprint(h, kept),
+    ("It was %s and is now %s. This computer did not connect.\n\nIf you know %s has a new key, "
+     .. "remove its line from %s and connect again. If not, someone may be intercepting the "
+     .. "connection."):format(kept_fingerprint(h, kept),
       tostring(got.fingerprint), h.name or h.address, knownhosts.FILE))
 end
 
@@ -1187,10 +1187,10 @@ local function plain_sheet(h, password)
 
   local y = put_text(sheet, 18, 48, SW - 36,
     "FTP \u{00B7} it refused AUTH TLS. The password and every file would cross the network "
-    .. "as they are.", (ui.warning_colours()))
+    .. "unencrypted.", (ui.warning_colours()))
 
-  put_text(sheet, 18, y + 8, SW - 36, "Use this only on a network you trust. The password "
-           .. "is not remembered for a server like this.")
+  put_text(sheet, 18, y + 8, SW - 36, "Use this only on a network you trust. Kosmos doesn't save "
+           .. "the password for a server like this.")
   say("%s offers no encryption", address_of(h))
 
   put_buttons(sheet, SW, SH, {
@@ -1326,7 +1326,7 @@ local function disconnect()
   servers_button.text, servers_button.dot = "No server", "line"
   place_bar()
   win:ask(DISCONNECT, was.address, function(ok, why)
-    say("let go of %s%s", was.address, ok and "" or (": " .. tostring(why)))
+    say("disconnected from %s%s", was.address, ok and "" or (": " .. tostring(why)))
   end, "disconnect")
   win.dirty = true
 end

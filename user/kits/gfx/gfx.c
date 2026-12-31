@@ -177,7 +177,7 @@ static struct surface *check_surface(lua_State *L, int index)
      * nulled rather than the userdata being left to dangle.
      */
     if (s->pixels == NULL) {
-        luaL_error(L, "this surface has been freed");
+        luaL_error(L, "this surface no longer exists");
     }
 
     /*
@@ -193,7 +193,7 @@ static struct surface *check_surface(lua_State *L, int index)
         const struct surface *parent = lua_touserdata(L, -1);
 
         if (parent->pixels == NULL) {
-            luaL_error(L, "the surface this is a view of has been freed");
+            luaL_error(L, "the surface behind this view no longer exists");
         }
     }
 
@@ -344,7 +344,8 @@ static int l_new(lua_State *L)
 
         if (at < 0) {
             (void)kosmos_cap_drop(cap);
-            return luaL_error(L, "a shared %dx%d surface's region could not be mapped (%d)",
+            return luaL_error(L, "couldn't map a shared %dx%d surface's region "
+                                 "(%d)",
                               (int)width, (int)height, (int)at);
         }
 
@@ -2231,7 +2232,7 @@ static int l_font_fallback(lua_State *L)
 
     if (fallback_count == FALLBACKS_MAX) {
         lua_pushnil(L);
-        lua_pushliteral(L, "sixteen faces off the disk are loaded already");
+        lua_pushliteral(L, "sixteen faces from the disk are already in use");
         return 2;
     }
 
@@ -2952,7 +2953,7 @@ static int l_blur(lua_State *L)
     unsigned y;
 
     if (d->pixels == NULL || s->pixels == NULL) {
-        return luaL_error(L, "blur: a surface was freed");
+        return luaL_error(L, "blur: a surface no longer exists");
     }
     if (d->width != s->width || d->height != s->height) {
         return luaL_error(L, "blur: %dx%d into %dx%d; they are the same size",
@@ -3684,7 +3685,7 @@ static int l_encode_png(lua_State *L)
     }
 
     if (s->width == 0 || s->height == 0 || s->width > 16384 || s->height > 16384) {
-        return luaL_error(L, "a picture %ux%u is not one to save", s->width, s->height);
+        return luaL_error(L, "can't save a %ux%u picture", s->width, s->height);
     }
 
     rgb = malloc((size_t)s->width * s->height * n);
@@ -3743,7 +3744,7 @@ static int l_screen(lua_State *L)
 
     if (kosmos_screen(&info) < 0) {
         lua_pushnil(L);
-        lua_pushstring(L, "this process was not given the screen");
+        lua_pushstring(L, "this process has no access to the screen");
         return 2;
     }
 

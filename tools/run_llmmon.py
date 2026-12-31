@@ -225,13 +225,13 @@ def main():
         said = re.sub(r"(?:net: (?:port \d+ bound for|a (?:Home|Public) network;)|firewall: a new network)[^\r\n]*\r?\n", "", said)
         said = re.sub(r"disk: a \w+ took \d+ ms[^\r\n]*\r?\n", "", said)
         said = re.sub(r"mdnsd: listening on [^\r\n]*\r?\n", "", said)
-        said = re.sub(r"keyring: a key made for this machine[^\r\n]*\r?\n", "", said)
+        said = re.sub(r"keyring: made a key for this machine[^\r\n]*\r?\n", "", said)
         lines = said.replace("\r", "").split("\n")
         echo = next((i for i, l in enumerate(lines) if l.rstrip().endswith(command)), 0)
         kept = [l for l in lines[echo + 1:]
                 if l.strip() and not l.startswith(("loading ", "llm: ", "process "))
                 and not re.match(r"^\d+ tokens in ", l)
-                and not re.search(r" is in, [\d.]+ [KMG]?B in ", l)]
+                and not re.search(r" is ready, [\d.]+ [KMG]?B in ", l)]
         # **And an echo broken over two lines** (0.11.414's gate): the
         # command's last words on a line of their own - "kernel", ahead of
         # the answer - which the search above takes for the answer's first

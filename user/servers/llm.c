@@ -420,8 +420,9 @@ static void load_done(uint32_t error)
         model.state = LLM_STATE_READY;
         model.load_us = micros(kosmos_ticks() - model.load_began);
         say_joined(console, "llm: ", model.name,
-                   model.m.loops == LLM_KIT_LOOPS_AVX2 ? " is loaded, its loops in AVX2\n"
-                                                       : " is loaded\n");
+                   model.m.loops == LLM_KIT_LOOPS_AVX2 ? " is ready, its loops in "
+                                                         "AVX2\n"
+                                                       : " is ready\n");
     }
 
     if (model.loader != 0) {
@@ -742,7 +743,7 @@ static void gpu_offer(void)
 
     if (!gpu_began) {
         if (llm_gpu_begin(&gpu, &gpu_device, why, sizeof why) != 0) {
-            say_joined(console, "llm: the GPU would not take the kernel: ", why, "\n");
+            say_joined(console, "llm: the GPU refused the kernel: ", why, "\n");
             gpu_have = 0;
             return;
         }
@@ -1316,8 +1317,14 @@ static void answer_end(void)
     if (gpu_time.runs != 0) {
         char line[320];
 
-        snprintf(line, sizeof line, "llm: the GPU ran %llu products, %llu ms from asking to done "
-                 "(%llu ms asking), %llu polls, %llu ms in the products with their inputs and sums and waiting, %llu ms feeding the answer's tokens; the GPU had %llu%% of the rows, and was done first %llu times; the answer %llu ms; %llu MB laid out for it; %llu left (%s)\n",
+        snprintf(line, sizeof line, "llm: the GPU ran %llu products, %llu ms "
+                                    "from asking to done (%llu ms asking), %llu "
+                                    "polls, %llu ms in the products with their "
+                                    "inputs and sums and waiting, %llu ms "
+                                    "feeding the answer's tokens; the GPU had "
+                                    "%llu%% of the rows, and finished first "
+                                    "%llu times; the answer %llu ms; %llu MB "
+                                    "laid out for it; %llu left (%s)\n",
                  (unsigned long long)gpu_time.runs, (unsigned long long)(gpu_time.run_us / 1000),
                  (unsigned long long)(gpu_time.ask_us / 1000), (unsigned long long)gpu_time.polls, (unsigned long long)(gpu_time.product_us / 1000), (unsigned long long)(gpu_time.feed_us / 1000),
                  (unsigned long long)(gpu.rows_all ? gpu.rows_gpu * 100 / gpu.rows_all : 0),
@@ -1933,11 +1940,12 @@ void llm_server(long running_cap, long models_disk_ep, long console_ep, long mod
     settings_read();
 
     if ((endpoint = register_name(running_cap)) < 0) {
-        say(console, "llm: /Running would not take the name; not serving\n");
+        say(console, "llm: /Running refused the name; not serving\n");
         kosmos_exit(1);
     }
 
-    say(console, "llm: serving /Running/llm, idle until a model is asked for\n");
+    say(console, "llm: serving /Running/llm, idle until a program asks for a "
+                 "model\n");
 
     for (;;) {
         uint64_t sender = 0;

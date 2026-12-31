@@ -47,8 +47,8 @@ local port = tonumber(words[1]) or 22
 local keys_only = words[2] == "keys"
 
 if not ssh_door then
-  print("sshd: not handed the keyring's ssh door - started by something "
-        .. "that was not given it")
+  print("sshd: this program has no access to the keyring's ssh door, "
+        .. "since what started it has none")
   return
 end
 
@@ -454,7 +454,7 @@ local function happened(c, ev)
   elseif ev.type == "password" and keys_only then
     -- Refused without being looked at: the keyring is never asked, so a
     -- guess costs nothing here and teaches nothing.
-    print(("sshd: %s: a password refused, keys only"):format(ipv4.text(c.from)))
+    print(("sshd: %s: refused a password, keys only"):format(ipv4.text(c.from)))
     c.ssh:auth(false)
   elseif ev.type == "password" then
     check(c, ev.user, ev.password)

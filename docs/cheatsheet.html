@@ -18,9 +18,8 @@ hr { border: 1px solid #ddd8cc; margin: 18px 0; }
 
 <h1>Kosmos</h1>
 <p><i>Two halves: what you type at the prompt, and what you do on the
-desktop. The same page is in the machine - type <b>help "shell"</b>, and the
-quotes are not decoration, which is explained at the end of the first
-half.</i></p>
+desktop. The same page is in the machine - type <b>help "shell"</b>, and keep
+the quotes. The end of the first half explains why.</i></p>
 
 <hr>
 
@@ -77,7 +76,7 @@ half.</i></p>
 <li><b>kill id or name</b> - end one; two of a name is a refusal, not a guess</li>
 <li><b>df</b> - what each mount holds, and what the disk has left</li>
 <li><b>neofetch</b> - the short answer</li>
-<li><b>machine</b> - the long one, including what it cannot be asked</li>
+<li><b>machine</b> - the long one, including what it cannot tell you</li>
 <li><b>mem</b> and <b>cpu</b> - memory, processors</li>
 <li><b>devices</b> - every device, and whether a driver claimed it</li>
 <li><b>diskinfo</b> - what is on the disk</li>
@@ -100,28 +99,26 @@ half.</i></p>
 <li><b>/dev /net /app</b> - devices, the network, the running applications</li>
 </ul>
 
-<p><b>/ is not a filesystem.</b> It is a list of mounts, each answered by a
-different server, and <b>ls /</b> shows exactly the ones the process asking
-was handed.</p>
+<p><b>/ is not a filesystem.</b> It is a list of mounts. A different server
+answers each, and <b>ls /</b> shows exactly the ones your process has.</p>
 
 <h2>Two rules that will catch you</h2>
 
 <p><b>A line with Lua punctuation in it is Lua, not a command.</b>
-<i>grep [ f</i> is evaluated and fails; <i>/grep [ f</i> runs the program.
+<i>grep [ f</i> runs and fails; <i>/grep [ f</i> runs the program.
 The same rule is why <i>help fs</i> is a syntax error while
 <i>help "fs"</i> and <i>/help fs</i> both work - help names a value in the
 shell, so a bare word naming it goes to Lua.</p>
 
-<p><b>There are no pipes and no redirection.</b> The bar and the angle
-bracket are not spelled differently here, they are absent - a shell that
-composed programs that way needs a stream between two processes, and what
-this system has between processes is messages and shared memory.</p>
+<p><b>There are no pipes and no redirection.</b> Kosmos has no bar and no angle
+bracket. A shell that joins programs that way needs a stream between two
+processes, and Kosmos has messages and shared memory instead.</p>
 
 <h2>Deliberately missing</h2>
 
 <p><b>chmod, chown, sudo, useradd</b> - there are no users and no permission
-bits. What you may reach is decided by the capabilities you were handed,
-which is not something a command can change.</p>
+bits. Your capabilities decide what you may reach, and no command can change
+them.</p>
 
 <p><b>man</b> is help. <b>ln</b> - no links in the filesystem.
 <b>hostname</b> - nothing here has a global name. <b>env</b> and
@@ -135,7 +132,7 @@ pipeline tools, and there are no pipes yet.</p>
 <h2>The desktop itself</h2>
 <ul>
 <li><b>What it shows</b> - <i>/home/Desktop</i>, and nothing else</li>
-<li><b>Drag an icon</b> anywhere and it stays: the place is kept on the file, as <i>desktop_x</i> and <i>desktop_y</i>, so <b>attr</b> shows it and a copy carries it</li>
+<li><b>Drag an icon</b> anywhere and it stays: Kosmos keeps the place on the file, as <i>desktop_x</i> and <i>desktop_y</i>, so <b>attr</b> shows it and a copy carries it</li>
 <li><b>Drag onto a folder's icon</b> - the file moves into that folder</li>
 <li><b>Drag onto the Trash</b> - thrown away, under a free name if it holds that one already</li>
 <li><b>Drive</b> - a launcher that opens Tracker at <i>/</i></li>

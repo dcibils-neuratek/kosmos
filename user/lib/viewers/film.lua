@@ -15,7 +15,7 @@ local viewer = {}
 function viewer.open(view, path, named, place)
   local film, why = media.open(path)
 
-  if not film then return nil, "it would not play: " .. tostring(why) end
+  if not film then return nil, "couldn't play it: " .. tostring(why) end
 
   local surface, x, y, w, h
 
@@ -43,7 +43,7 @@ function viewer.open(view, path, named, place)
 
   if not laid then
     film:close()
-    return nil, "it would not play: " .. wrong
+    return nil, "couldn't play it: " .. wrong
   end
 
   if view.waits then

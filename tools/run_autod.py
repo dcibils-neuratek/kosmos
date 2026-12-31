@@ -266,13 +266,13 @@ def main():
         mark = len(guest.seen)
         session.run("rm /Home/Automations/Forever.automation")
         got = line("autod: Forever failed - ", "the end of it", mark, 30)
-        check(got is not None and "turned off" in got, "deleting it did not end it: %r" % got)
+        check(got is not None and "turned it off" in got, "deleting it did not end it: %r" % got)
         time.sleep(2)
         said["ps"] = session.run("ps").decode(errors="replace")
         check("autoscript" not in said["ps"], "a script's process was left: %r" % said["ps"])
 
         said["budget"] = session.run("/Temporary/budget.lua").decode(errors="replace")
-        check("it ran too long, and was stopped" in said["budget"],
+        check("it ran too long, so Kosmos stopped it" in said["budget"],
               "a loop inside pcall was not stopped: %r" % said["budget"])
         check("STRANGER it is not a script autod started" in said["budget"],
               "autod listened to a program that is no script of its own: %r" % said["budget"])

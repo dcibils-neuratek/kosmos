@@ -282,7 +282,7 @@ local function note(t)
   end
 
   if t.stopped then words[#words + 1] = "stopped" end
-  if t.short then words[#words + 1] = "stopped at its longest" end
+  if t.short then words[#words + 1] = "reached the length limit" end
   return table.concat(words, " \u{00b7} ")
 end
 
@@ -1240,7 +1240,7 @@ local function open_settings()
 
   function s.show()
     status.text = compare and ("Comparing %d of %d\u{2026}"):format(compare.at, #compare.runs)
-                  or (#compared > 0 and "The fastest is marked." or "")
+                  or (#compared > 0 and "The mark shows the fastest." or "")
     local b = best()
     for i, l in ipairs(rows) do
       local r = compared[i]
@@ -1695,8 +1695,8 @@ local function remove(name)
   local SW, SH = 520, 180
   local s = ui.sheet{ title = "Remove " .. short(m.name) .. "?", w = SW, h = SH }
 
-  local words = ("%s, %s, is deleted from %s, not put in the Trash. Hugging Face still has it, "
-                 .. "and Get brings it back."):format(m.name, files.size(m.size), llm.MODELS)
+  local words = ("Xavier deletes %s, %s, from %s for good. Hugging Face still has it, and Get "
+                 .. "downloads it again."):format(m.name, files.size(m.size), llm.MODELS)
 
   for i, l in ipairs(ui.wrapped(words, SW - 36, "ui")) do
     s:put(ui.label{ x = 18, y = 50 + (i - 1) * UI_LH, role = "ui", color = "text_dim", text = l })
@@ -1968,7 +1968,7 @@ function page_foot:draw(g)
 
   local words = ("%d %s in %s \u{00b7} %s"):format(n, n == 1 and "model" or "models", llm.MODELS,
                 loaded and ("one loaded, " .. files.size(loaded.size)) or "none loaded")
-  local right = "models at the prompt does all of this too"
+  local right = "The models program does all of this too"
   local ty = (self.h - UI_LH) // 2
 
   g:text(16, ty, words, theme.text_dim, nil, "ui")

@@ -98,7 +98,7 @@ def main():
 
         mark = len(guest.seen)
         guest.type("run /Home/passwords.lua")
-        check(said("passwords: not handed the keyring", mark) is not None,
+        check(said("passwords: no access to the keyring", mark) is not None,
               "the copy in /Home did not say it was not handed the keyring")
 
         mark = len(guest.seen)
@@ -214,7 +214,7 @@ def main():
         check(said("passwords: deleted ", mark) is not None,
               "Delete in the confirmation did not delete it")
 
-        check(said("wm: the copied password was taken off", copied_at, 45) is not None,
+        check(said("wm: took the copied password off", copied_at, 45) is not None,
               "the copied password was still on the clipboard")
 
         check("also-invented" not in guest.seen and "made-up-too" not in guest.seen

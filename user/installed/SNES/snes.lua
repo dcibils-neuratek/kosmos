@@ -259,7 +259,7 @@ local function read_kept(file, kind)
   if not ok then return "refused", oops end
 
   if not snes.load(kind, keep_at, attrs.size) then
-    return "refused", "the emulator would not take it: from another "
+    return "refused", "the emulator refused it: it is from another "
                       .. "cartridge, or another version of the emulator"
   end
 
@@ -267,12 +267,12 @@ local function read_kept(file, kind)
 end
 
 if not keep_at then
-  print("snes: no room to keep this game, so it will not be kept")
+  print("snes: no memory to save this game, so it won't keep your progress")
 else
   local had, why = read_kept(SRM, "battery")
 
   if had == "refused" then
-    print("snes: the cartridge's save in " .. SRM .. " was not read: " .. why)
+    print("snes: couldn't read the cartridge's save in " .. SRM .. ": " .. why)
   end
 
   local got, detail = read_kept(STATE, "state")
@@ -283,7 +283,7 @@ else
           :format(title, kept_at, detail // 1024))
   else
     if got == "refused" then
-      print("snes: " .. STATE .. " was not continued: " .. detail)
+      print("snes: couldn't continue from " .. STATE .. ": " .. detail)
     end
 
     print(("snes: starting %s fresh%s"):format(title, had == "loaded"
@@ -304,7 +304,7 @@ local function keep_game()
     local ok, oops = n and fs.write_from(SRM, keep.cap, n)
 
     cart = ok and (", and the cartridge's own save of %d KB"):format(n // 1024)
-           or ("; the cartridge's save was not written: "
+           or ("; couldn't write the cartridge's save: "
                .. tostring(oops or why))
   end
 
@@ -316,7 +316,7 @@ local function keep_game()
     print(("snes: kept %s at frame %d, a state of %d KB%s")
           :format(title, frame, n // 1024, cart))
   else
-    print(("snes: %s was not kept: %s%s"):format(title,
+    print(("snes: couldn't save %s: %s%s"):format(title,
           tostring(oops or why), cart))
   end
 end

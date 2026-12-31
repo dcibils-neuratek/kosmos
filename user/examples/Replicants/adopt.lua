@@ -37,7 +37,7 @@ repeat
 until sys.ticks() > until_
 
 if type(description) ~= "table" then
-  win:add(ui.label{ x = 12, y = 40, text = "nothing was offered",
+  win:add(ui.label{ x = 12, y = 40, text = "no program offered anything",
                     color = "bad" })
   win:run()
   return

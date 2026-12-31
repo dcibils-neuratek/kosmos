@@ -344,7 +344,8 @@ static int l_build(lua_State *L)
     if (at == NULL) return luaL_error(L, "build: needs a mapped region");
 
     memset(&d, 0, sizeof d);
-    luaL_argcheck(L, take_addresses(L, 1, "from", from, 1) == 1, 1, "a message needs whom it is from");
+    luaL_argcheck(L, take_addresses(L, 1, "from", from, 1) == 1, 1, "a message needs its "
+                                                                    "sender");
 
     d.from_name = from[0].name;
     d.from_address = from[0].address;

@@ -55,7 +55,7 @@ function services.fill(q)
 
   q.address = q.service == "other" and set.other or home(q.service)
   q.anyone = set.anyone
-  if q.service == "other" and not q.address then return nil, "no address has been added" end
+  if q.service == "other" and not q.address then return nil, "add an address first" end
 
   local key, why = fs.model_key(key_name(q.service, q.address))
 
@@ -174,7 +174,7 @@ end
 -- counted. The `cost` event says dollars where they are known.
 function services.ask(q, say, stopped)
   if not services.may_ask(q.service) then
-    return say{ kind = "failed", limit = true, why = "This month\u{2019}s limit has been reached" }
+    return say{ kind = "failed", limit = true, why = "You reached this month\u{2019}s limit" }
   end
 
   local ok, why = services.fill(q)
@@ -313,7 +313,7 @@ function services.add(new)
 
   if new.service == "other" then
     address = tostring(new.address or ""):gsub("%s", ""):gsub("/+$", "")
-    if not address:match("^https?://[^/]+") then return nil, "An address begins with http:// or https://" end
+    if not address:match("^https?://[^/]+") then return nil, "An address starts with http:// or https://" end
     if #address > 100 then return nil, "That address is too long to keep" end
   elseif not key then
     return nil, "Paste the key first"

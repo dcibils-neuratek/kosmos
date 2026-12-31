@@ -107,13 +107,13 @@ def main():
     # 1. No /Keyring yet.
     said = boot(R, image, ["keyring", "keyring get smb://10.0.2.2 diego",
                            "run /Home/forged.lua", "echo DONE-ONE"], "DONE-ONE")
-    check("keyring: a key made for this machine" in said,
+    check("keyring: made a key for this machine" in said,
           "the first boot did not say a key was made")
     check(re.search(r"^0 entries, the file new", said, re.M) is not None,
           "a fresh keyring was not '0 entries, the file new':\n" + said[-600:])
-    check("keyring: not this door's to ask" in said,
+    check("keyring: this program may not ask for that" in said,
           "the manage door was not refused what only smbfs's may ask")
-    check("keyring: this program was not handed the keyring" in said,
+    check("keyring: this program has no access to the keyring" in said,
           "the program copied into /Home was handed the keyring")
     listing = kfs("ls", disk, "/Keyring")
     check("machine-key" in listing and "keyring" in listing,
@@ -143,12 +143,12 @@ def main():
     # `keyring`'s own line for an entry: its id, its kind, its service.
     check(re.search(r"^\s*\d+\s+mail\s+imap://imap\.example\.com:993", said, re.M) is not None,
           "Passwords' door did not see mail's entry beside the rest:\n" + said[-800:])
-    check("mailpass: this program was not handed mail's passwords" in said,
+    check("mailpass: this program has no access to mail's passwords" in said,
           "mailpass copied into /Home was handed mail's passwords")
 
     check(re.search(r"^0 entries, the file opened", said, re.M) is not None,
           "the second boot did not open the first's file:\n" + said[-600:])
-    check("a key made" not in said, "the second boot made another key")
+    check("made a key" not in said, "the second boot made another key")
 
     # The keyring as it is now, holding mail's entry - for 4, below.
     holding = os.path.join(work, "holding.out")
@@ -172,7 +172,7 @@ def main():
     said = boot(R, image, ["keyring", "echo DONE-THREE"], "DONE-THREE")
     check(re.search(r"^0 entries, the file set aside", said, re.M) is not None,
           "a keyring that does not open was not set aside:\n" + said[-600:])
-    check("kept aside as /Keyring/keyring.unopened-" in said,
+    check("moved to /Keyring/keyring.unopened-" in said,
           "the log did not say where it was kept")
 
     aside = re.findall(r"(keyring\.unopened-\d+)", kfs("ls", disk, "/Keyring"))
@@ -192,7 +192,7 @@ def main():
     kfs("create", disk, "32", key + ":/Keyring/machine-key",
         holding + ":/Keyring/keyring.unopened-1700000000")
     said = boot(R, image, ["keyring", "echo DONE-FOUR"], "DONE-FOUR")
-    check("took back the keyring kept aside as /Keyring/keyring.unopened-1700000000" in said,
+    check("restored the keyring from /Keyring/keyring.unopened-1700000000" in said,
           "a set-aside keyring that opens was not taken back:\n" + said[-600:])
     check(re.search(r"^1 entry, the file opened", said, re.M) is not None
           and re.search(r"^\s*\d+\s+mail\s+imap://imap\.example\.com:993", said, re.M),

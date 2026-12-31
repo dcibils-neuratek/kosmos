@@ -56,7 +56,7 @@ assert(#string.pack(SIZE, 0, 0, 0, 0, 0, 0) == SIZE_BYTES,
 local ERRORS = {
   [1] = "there is no camera with that number",
   [2] = "the camera does not offer that size",
-  [3] = "the region for its frames was refused",
+  [3] = "the driver refused the memory for its frames",
   [4] = "another window is using the camera",
   [5] = "the camera would not start",
   [6] = "the camera's driver did not understand that",
@@ -241,7 +241,7 @@ function stream:record_start()
   if self.recording then return true end
 
   if self.size.pixels ~= "yuy2" then
-    return nil, "a recording is made from YUY2 sizes"
+    return nil, "recording needs a YUY2 size"
   end
 
   local rec, why = use("/Kosmos/Libraries/recording.lua").open{

@@ -160,7 +160,7 @@ def main():
         d.heard(r"tracker: showing /Home,")
         check("Cp is starting" not in guest.seen[copying:], "the Deskbar shows a button for cp")
         said = d.session.run("notify --list").decode(errors="replace")
-        check("Finishing TRAVEL first" in said and "TRAVEL can be removed" in said,
+        check("Finishing TRAVEL first" in said and "You can remove TRAVEL" in said,
               "Eject did not say what it did: " + said)
         check("TRAVEL" not in d.names("/Drives"), "TRAVEL is still listed after Eject")
 
@@ -242,7 +242,7 @@ def main():
         d.heard(r"tracker: drives TRAVEL/\d+/\d+\s*$")
         time.sleep(1)
         shown = d.do("controls", "Drives")
-        check("Ejected: it can be taken out" in shown, "Drives does not say it ejected: " + shown[-800:])
+        check("Ejected: you can take it out" in shown, "Drives does not say it ejected: " + shown[-800:])
         time.sleep(4)                       # TRAVEL, left alone, is put away
     except AssertionError as why:
         fails.append(str(why))

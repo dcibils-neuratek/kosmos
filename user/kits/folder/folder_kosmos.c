@@ -176,7 +176,7 @@ static int l_find(lua_State *L)
     const char *prefix = luaL_checklstring(L, 2, &n);
     lua_Integer from = luaL_optinteger(L, 3, 1);
 
-    luaL_argcheck(L, from >= 1, 3, "rows are counted from 1");
+    luaL_argcheck(L, from >= 1, 3, "the first row is 1");
     return found(L, folder_find(f, prefix, n, (uint32_t)(from - 1)));
 }
 

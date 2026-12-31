@@ -926,7 +926,7 @@ function Finder:lookup(job)
 
   if answer.candidates then
     local words = job.kind == "song" and not job.tagged
-                  and ("The file has no tags, so its name was looked up. %d releases have a song called %s.")
+                  and ("The file has no tags, so Kosmos looked up its name. %d releases have a song called %s.")
                       :format(#answer.candidates, job.title)
                   or ("%d releases could be it."):format(#answer.candidates)
 

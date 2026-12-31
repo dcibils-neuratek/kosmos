@@ -96,7 +96,7 @@ end
 function viewer.open(view, path, _, place)
   local entries, why = zip.entries(path)
 
-  if not entries then return nil, "it would not open: " .. tostring(why) end
+  if not entries then return nil, "couldn't open it: " .. tostring(why) end
 
   local tree = viewer.tree(entries)
   local rows = viewer.rows(tree)

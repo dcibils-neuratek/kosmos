@@ -173,7 +173,7 @@ int picture_bmp(const uint8_t *bytes, size_t n, struct picture_facts *facts,
         colours = u32(bytes + 46);
         entry = 4;
     } else {
-        *why = "a bitmap header this reader does not know";
+        *why = "Kosmos doesn't know this bitmap header";
         return PICTURE_BROKEN;
     }
 
@@ -188,18 +188,18 @@ int picture_bmp(const uint8_t *bytes, size_t n, struct picture_facts *facts,
     }
 
     if ((unsigned long)w > PICTURE_MAX_SIDE || (unsigned long)h > PICTURE_MAX_SIDE) {
-        *why = "a bitmap larger than this kit reads";
+        *why = "the bitmap is too large";
         return PICTURE_TOO_LARGE;
     }
 
     if (compression == BI_JPEG || compression == BI_PNG) {
-        *why = "a JPEG or PNG inside a bitmap, which this reader leaves out";
+        *why = "Kosmos can't read a JPEG or PNG inside a bitmap";
         return PICTURE_BROKEN;
     }
 
     if (compression != BI_RGB && compression != BI_RLE8 && compression != BI_RLE4
         && compression != BI_BITFIELDS && compression != BI_ALPHABITFIELDS) {
-        *why = "a bitmap compression this reader does not know";
+        *why = "Kosmos doesn't know this bitmap compression";
         return PICTURE_BROKEN;
     }
 
@@ -207,12 +207,12 @@ int picture_bmp(const uint8_t *bytes, size_t n, struct picture_facts *facts,
         || ((compression == BI_BITFIELDS || compression == BI_ALPHABITFIELDS)
             && bpp != 16 && bpp != 32)
         || (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32)) {
-        *why = "a bitmap depth this reader does not know";
+        *why = "Kosmos doesn't know this bitmap depth";
         return PICTURE_BROKEN;
     }
 
     if (top_down && (compression == BI_RLE8 || compression == BI_RLE4)) {
-        *why = "a run-length bitmap stored top down, which the format forbids";
+        *why = "a run-length bitmap can't run top down";
         return PICTURE_BROKEN;
     }
 

@@ -287,7 +287,7 @@ def loaded(R, check):
         # party is held to the device's time past what the machine was held
         # off. It replaced a ceiling of twice the device's time on a shared
         # absence, which was a guess about how long the Mac can stall.
-        held = re.search(r"groove: the machine was held off ([\d.]+) ms", said)
+        held = re.search(r"groove: the machine stopped for ([\d.]+) ms", said)
         check(held is not None,
               "Groove did not say how long the machine was held off:\n" + said[-900:])
         off = float(held.group(1)) if held else 0.0
@@ -308,7 +308,7 @@ def loaded(R, check):
     played = played_seconds(LOADED) if os.path.exists(LOADED) else 0.0
 
     depths = re.search(r"groove: (the kit keeps [^\n]*)", said)
-    held = re.search(r"groove: (the machine was held off [\d.]+ ms)", said)
+    held = re.search(r"groove: (the machine stopped for [\d.]+ ms)", said)
 
     return ((report.group(0)[len("groove: "):] if report else "no report")
             + ("; " + depths.group(1).strip() if depths else "")

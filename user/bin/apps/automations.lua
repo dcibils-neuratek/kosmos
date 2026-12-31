@@ -921,7 +921,7 @@ code.make.on_click = function()
   if #e.a.steps == 0 then make_script() return end
 
   local s = ui.sheet{ title = "Edit as Script", w = 420,
-                      sub = "A script cannot be turned back into steps." }
+                      sub = "You can't turn a script back into steps." }
 
   s:top(56)
   s:foot{ { "Edit as Script", function() s:close() sheet = nil make_script() end, true },
@@ -1141,10 +1141,10 @@ function open_when_sheet()
     from.hidden, about.hidden = kind ~= "mail", kind ~= "mail"
     network.hidden, channel.hidden = kind ~= "mention", kind ~= "mention"
     for _, b in pairs(boxes) do b.hidden = kind ~= "at" end
-    label.text = ({ at = "The time, and the days - none ticked is every day", every = "Minutes",
+    label.text = ({ at = "The time and the days. Tick none for every day", every = "Minutes",
                     folder = "The folder", drive = "The drive's name",
-                    mail = "From, and words in its subject - empty is any",
-                    mention = "In Chat, on a network and in a channel - empty is any" })[kind] or ""
+                    mail = "From, and words in its subject. Empty means any",
+                    mention = "In Chat, on a network and in a channel. Empty means any" })[kind] or ""
   end
 
   s:put(ui.label{ x = 18, y = 46, text = "What starts it", color = "text_dim" })
@@ -1251,7 +1251,7 @@ function open_picker(app_name, chose)
       y = y + 28
     end
 
-    if #rows == 0 then g:text(14, 10, "Nothing it publishes can be pressed.", theme.text_dim, nil, "ui") end
+    if #rows == 0 then g:text(14, 10, "It has nothing you can press.", theme.text_dim, nil, "ui") end
   end
 
   function box:mouse(action, _, y)

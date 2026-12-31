@@ -177,7 +177,7 @@ local function said(l, list, rows)
   local say = "You are online through " .. through .. "."
 
   local function silent(a)
-    return (cable(a.kind) and "The cable is connected" or "Wi-Fi is joined")
+    return (cable(a.kind) and "The cable is connected" or "Wi-Fi is connected")
            .. ", but nothing on the internet answers through it."
   end
 
@@ -193,9 +193,9 @@ local function said(l, list, rows)
 
     if cable(list[i].kind) and list[i].link == "down" and list[i].changed and not list[i].off then
       local when = clock_words(l.now, list[i].changed)
-      local what = list[i].kind == "usb" and list[i].gone and "The Ethernet adapter was unplugged"
+      local what = list[i].kind == "usb" and list[i].gone and "The Ethernet adapter disconnected"
                    or list[i].gone and "The Ethernet driver stopped answering"
-                   or "The cable was unplugged"
+                   or "The cable disconnected"
 
       return say, what .. (when and " at " .. when or "") .. "."
     end
@@ -203,14 +203,14 @@ local function said(l, list, rows)
 
   for i = at + 1, #rows do
     if rows[i].word == "Ready" then
-      local goes = cable(used.kind) and "the cable is unplugged" or "Wi-Fi loses its network"
+      local goes = cable(used.kind) and "you unplug the cable" or "Wi-Fi loses its network"
 
       if cable(list[i].kind) then
-        return say, cable(used.kind) and "The other cable is connected and takes over if this one is unplugged."
+        return say, cable(used.kind) and "The other cable is connected and takes over if you unplug this one."
                     or "The cable is connected and takes over if " .. goes .. "."
       end
 
-      return say, "Wi-Fi is joined and takes over if " .. goes .. "."
+      return say, "Wi-Fi is connected and takes over if " .. goes .. "."
     end
   end
 
@@ -280,9 +280,9 @@ function M.moved(was, now)
 
       local why = a.link ~= "down" and (a.kind == "wifi" and "Wi-Fi" or "the cable") .. " reaches no internet"
                   or a.kind == "wifi" and "Wi-Fi lost its network"
-                  or a.gone and (a.kind == "usb" and "the Ethernet adapter was unplugged"
+                  or a.gone and (a.kind == "usb" and "the Ethernet adapter disconnected"
                                  or "the Ethernet driver stopped answering")
-                  or "the cable was unplugged"
+                  or "the cable disconnected"
 
       return ("Using %s: %s"):format(after.kind == "wifi" and "Wi-Fi" or "the cable", why)
     end

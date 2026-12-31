@@ -453,7 +453,7 @@ static const struct classic_pair *pairing_shown(void)
 static const char *why_name(uint8_t why)
 {
     if (bt.pair_le && why == CLASSIC_WHY_CHANNELS) {
-        return "its HID service could not be read";
+        return "couldn't read its HID service";
     }
     if (bt.pair_le && why == CLASSIC_WHY_HID) {
         return "it has no HID service Kosmos can read";
@@ -463,7 +463,8 @@ static const char *why_name(uint8_t why)
     case CLASSIC_WHY_REFUSED:        return "it refused the connection";
     case CLASSIC_WHY_PASSKEY:        return "the passkey was wrong";
     case CLASSIC_WHY_AUTHENTICATION: return "authentication failed";
-    case CLASSIC_WHY_LEGACY:         return "it asked for a PIN, which Kosmos does not pair with";
+    case CLASSIC_WHY_LEGACY:         return "it asked for a PIN, which Kosmos "
+                                            "doesn't support";
     case CLASSIC_WHY_ENCRYPTION:     return "encryption failed";
     case CLASSIC_WHY_CHANNELS:       return "its HID channels did not open";
     case CLASSIC_WHY_HID:            return "it refused boot protocol";
@@ -576,7 +577,7 @@ static void say_news(const struct classic_out *out, struct say_line *line)
     if (out->news & CLASSIC_NEWS_REJECTED) {
         say_text(line, "bluetooth: ");
         say_address(line, out->address);
-        say_text(line, " asked to connect and is not paired: turned away");
+        say_text(line, " asked to connect but is not paired: refused");
         say_send(console, line);
     }
 }
@@ -608,8 +609,9 @@ static void point(int32_t dx, int32_t dy, int32_t wheel,
     if (!bt.move_refused) {
         bt.move_refused = true;
         say_text(line, r == SYS_ERR_NO_DEVICE
-                       ? "bluetooth: this machine's pointer is absolute, and a mouse's movement is not added to it"
-                       : "bluetooth: the kernel would not take a mouse's movement");
+                       ? "bluetooth: this machine's pointer is absolute, so "
+                         "mouse movement can't change it"
+                       : "bluetooth: the kernel refused a mouse's movement");
         say_send(console, line);
     }
 }
@@ -651,10 +653,10 @@ static void apply(const struct classic_out *out, struct say_line *line)
 
         bt.keys_refused++;
         if (bt.keys_refused == 1 || bt.keys_refused == 100) {
-            say_text(line, "bluetooth: a key refused by the kernel (");
+            say_text(line, "bluetooth: the kernel refused a key (");
             say_dec(line, (unsigned long)-r);
             say_text(line, r == SYS_ERR_DENIED
-                           ? "): this process holds no device authority"
+                           ? "): this process has no device authority"
                            : "): its queue of keys is full");
             say_send(console, line);
         }
@@ -693,7 +695,8 @@ static void apply(const struct classic_out *out, struct say_line *line)
  * no adapter named for thirty seconds (`testing.md` 18.1098).
  */
 #define KEY_SECRET_BT   (1u + CLASSIC_LINK_KEY + 1u)   /* type, key, kind */
-_Static_assert(LE_LTK == CLASSIC_LINK_KEY, "an LTK is kept where a link key is");
+_Static_assert(LE_LTK == CLASSIC_LINK_KEY, "an LTK and a link key share one "
+                                           "place");
 #define KEYS_RETRY_MS   5000u
 #define KEEPER_LOOK_MS  50u             /* while the keeper has a question */
 
@@ -1034,18 +1037,19 @@ static void key_said(const uint8_t address[6], uint32_t error, bool forget,
     say_text(line, account);
 
     if (forget) {
-        say_text(line, error == 0 ? ": its key gone from the keyring"
-                       : ": its key still in the keyring (keyring ");
+        say_text(line, error == 0 ? ": removed its key from the keyring"
+                       : ": couldn't remove its key (keyring ");
         if (error != 0) {
             say_dec(line, error);
-            say_text(line, "); forget it in Passwords");
+            say_text(line, "); remove it in Passwords");
         }
         say_send(console, line);
         return;
     }
 
-    say_text(line, error == 0 ? ": its key kept in the keyring"
-                   : ": its key not kept, so pairing lasts until Kosmos stops (keyring ");
+    say_text(line, error == 0 ? ": saved its key in the keyring"
+                   : ": couldn't save its key, so pairing lasts until Kosmos "
+                     "stops (keyring ");
     if (error != 0) {
         say_dec(line, error);
         say_text(line, ")");
@@ -1685,7 +1689,7 @@ static void setup_answered(uint16_t opcode, const struct hci_answer *a,
         say_hex(line, opcode, 4);
         say_text(line, " with status ");
         say_dec(line, a->status);
-        say_text(line, "; it is not used");
+        say_text(line, "; Kosmos won't use it");
         say_send(console, line);
         bt.failed = true;
         forget_commands();
@@ -1721,7 +1725,7 @@ static void le_begin(uint16_t length, uint8_t packets, struct say_line *line)
     uint8_t seed[32];
 
     if (kosmos_entropy(seed, sizeof seed) != (long)sizeof seed) {
-        say_text(line, "bluetooth: no entropy for LE pairing; LE is not used");
+        say_text(line, "bluetooth: no entropy for LE pairing; not using LE");
         say_send(console, line);
         return;
     }
@@ -2370,7 +2374,7 @@ static void due(struct say_line *line)
         say_text(line, "bluetooth: the adapter did not answer ");
         say_hex(line, bt.sent_opcode, 4);
         say_text(line, " in two seconds");
-        say_text(line, bt.ready ? "" : "; it is not used");
+        say_text(line, bt.ready ? "" : "; Kosmos won't use it");
         say_send(console, line);
 
         bt.outstanding = false;
@@ -2439,7 +2443,8 @@ void bluetooth_server(long console_cap, long endpoint, long transport_cap,
     /* The keeper, only where there is a keyring to ask. */
     keeper.running = keyring >= 0 && kosmos_thread_start(keeper_main, 0) >= 0;
     if (keyring >= 0 && !keeper.running) {
-        say_text(&line, "bluetooth: the keeper would not start; pairings last until Kosmos stops");
+        say_text(&line, "bluetooth: couldn't start the keeper; pairings last "
+                        "until Kosmos stops");
         say_send(console, &line);
     }
 

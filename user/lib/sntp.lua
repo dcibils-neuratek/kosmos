@@ -189,7 +189,7 @@ function sntp.check(r, stamp)
   end
 
   if r.leap == 3 then
-    return nil, "the time server's own clock is not set"
+    return nil, "the time server doesn't know the time"
   end
 
   if not r.transmit then

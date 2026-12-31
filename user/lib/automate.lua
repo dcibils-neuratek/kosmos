@@ -392,7 +392,7 @@ local function change(path, req)
     if r or why ~= wmproto.ASKING then return r, why end
 
     if seconds_since(t0) >= auto.ANSWER then
-      return nil, "nobody answered whether it may be used"
+      return nil, "nobody gave permission to use it in time"
     end
 
     if auto.meanwhile then auto.meanwhile() end
@@ -583,7 +583,7 @@ function auto.check(url, opts)
 
   local reply, why = http.get(tostring(url))
 
-  if not reply then return nil, ("%s could not be fetched: %s"):format(tostring(url), tostring(why)) end
+  if not reply then return nil, ("couldn't fetch %s: %s"):format(tostring(url), tostring(why)) end
 
   local status, _, body = http.parse(reply)
 
@@ -631,7 +631,7 @@ function auto.copy(from, to)
   local where = destination(from, to)
   local ok, why = files.copy(from, where)
 
-  if not ok then return nil, ("%s was not copied: %s"):format(tostring(from), tostring(why)) end
+  if not ok then return nil, ("couldn't copy %s: %s"):format(tostring(from), tostring(why)) end
 
   return where
 end
@@ -640,7 +640,7 @@ function auto.move(from, to)
   local where = destination(from, to)
   local ok, why = files.move(from, where)
 
-  if not ok then return nil, ("%s was not moved: %s"):format(tostring(from), tostring(why)) end
+  if not ok then return nil, ("couldn't move %s: %s"):format(tostring(from), tostring(why)) end
 
   return where
 end

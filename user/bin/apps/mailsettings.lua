@@ -228,7 +228,7 @@ local function change_password(a)
   s:top(64)
 
   local field = s:row(LABEL, ui.field{ w = 220, name = LABEL, secret = true },
-                      "The old one is kept until the server takes this one")
+                      "The old one stays until the server accepts this one")
 
   local function change()
     local p = tostring(field.text or "")
@@ -293,7 +293,7 @@ local function change_servers(a)
   f.in_host, f.in_port = pair(key == "pop3" and "Incoming (POP3)" or "Incoming (IMAP)",
                               acc[key], key == "pop3" and 995 or 993)
   f.out_host, f.out_port = pair("Outgoing (SMTP)", acc.smtp, 465)
-  s:text("Mail signs in again with these. The password is tried at a new server before it is kept there.")
+  s:text("Mail signs in again with these. Mail tries the password at a new server before saving it.")
 
   local function save()
     local in_host = tostring(f.in_host.text):gsub("^%s+", ""):gsub("%s+$", "")
@@ -356,8 +356,8 @@ local function remove_account(a)
 
   sheet = s
   s:top(56)
-  s:text("Its mail kept on this computer, its drafts and its password go. "
-         .. "The mail on the server stays there.")
+  s:text("This deletes its mail on this computer, its drafts and its password. The mail on the "
+         .. "server stays there.")
 
   local function remove()
     tell({ type = "remove", account = a.address, forget = true }, function(refused)
@@ -606,7 +606,7 @@ local function page_composing()
   for _, n in ipairs(UNDO) do choices[#choices + 1] = seconds_words(n) end
 
   return { { name = "Sending", rows = {
-    { label = "Undo Send", note = "how long Send waits, so a message can be taken back",
+    { label = "Undo Send", note = "how long Send waits, so you can take a message back",
       control = ui.dropdown{ w = 130, choices = choices, value = seconds_words(now), name = "Undo Send",
         on_change = function(_, value)
           for _, n in ipairs(UNDO) do
@@ -617,7 +617,7 @@ local function page_composing()
           end
         end } },
   } }, { name = "Writing", rows = {
-    { label = "New messages", note = "each message can be changed as it is written",
+    { label = "New messages", note = "you can change each message as you write it",
       control = ui.dropdown{ w = 130, choices = { "Plain Text", "Styled" },
         value = mail.styled and "Styled" or "Plain Text", name = "New messages",
         on_change = function(_, value)
@@ -1003,8 +1003,9 @@ local function page_rules()
                 note = mailrules.words(rule) .. (trouble and ". " .. trouble or "") }
   end
 
-  note.text = #rows > 1 and "Drag a rule up or down to change the order. Mail already here is left alone."
-              or "Mail already here is left alone."
+  note.text = #rows > 1 and "Drag a rule up or down to change the order. Rules don't change mail "
+                            .. "already here."
+              or "Rules don't change mail already here."
 
   if #rows == 0 then
     rows[1] = { label = "No rules yet", note = "A rule moves, marks or flags mail as it arrives" }

@@ -248,7 +248,7 @@ return function(J)
     local s = ui.sheet{ title = "Clear History", w = 430 }
     local on, rows = 1, {}
 
-    s:text("The pages are taken out of this list and out of the address field's suggestions. "
+    s:text("This removes the pages from this list and from the address field's suggestions. "
            .. "Favorites, cookies and downloads stay.")
     for i, c in ipairs(choices) do
       local row = ui.view{ w = 430 - 36, h = 38 }
@@ -487,7 +487,7 @@ return function(J)
 
     if #HL.days == 0 then
       local words = "Nothing kept yet"
-      local note = ("The pages you open are kept here for %d days."):format(J.setting.history_days)
+      local note = ("JetSki keeps the pages you open for %d days."):format(J.setting.history_days)
       g:text((self.w - gfx.measure(words, "title")) // 2, self.h // 3, words, theme.text, nil, "title")
       g:text((self.w - gfx.measure(note)) // 2, self.h // 3 + gfx.height("title") + 8, note,
              theme.text_dim)
@@ -529,7 +529,7 @@ return function(J)
     g:text(SIDE + 2, y, words, theme.text_dim)
     if J.PRIVATE.on then
       g:text(SIDE + 2, y + gfx.height() + 6,
-             "Pages opened in this private window are not added.", theme.text_dim)
+             "This private window adds no pages here.", theme.text_dim)
     end
 
     if most() > 0 then ui.scrollbar(g, self.w, self.h, self.h + most(), self.h, self.scroll) end

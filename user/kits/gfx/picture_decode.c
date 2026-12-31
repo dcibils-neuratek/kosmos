@@ -474,17 +474,17 @@ int gfx_png_decode_into(const uint8_t *data, size_t length,
     }
 
     if (width > PICTURE_MAX || height > PICTURE_MAX) {
-        why = "larger than this system will decode";
+        why = "the picture is larger than Kosmos can decode";
         goto done;
     }
 
     if (depth != 8 && (depth != 16 || colour == 3)) {
-        why = "only eight or sixteen bits a channel";
+        why = "Kosmos reads only eight or sixteen bits a channel";
         goto done;
     }
 
     if (interlace != 0) {
-        why = "interlaced, which this does not do";
+        why = "Kosmos can't read an interlaced picture";
         goto done;
     }
 
@@ -494,7 +494,7 @@ int gfx_png_decode_into(const uint8_t *data, size_t length,
     case 3: channels = 1; break;                /* palette: one index */
     case 6: channels = 4; break;                /* RGBA */
     default:
-        why = "a colour type this does not do - grey with alpha";
+        why = "Kosmos can't read this colour type - grey with alpha";
         goto done;
     }
 
@@ -550,7 +550,7 @@ int gfx_png_decode_into(const uint8_t *data, size_t length,
         why = "the image is a different size than its header says";
         goto done;
     default:
-        why = "the compressed data would not inflate";
+        why = "couldn't inflate the compressed data";
         goto done;
     }
 
@@ -675,7 +675,7 @@ static int stb_decode_into(const uint8_t *data, size_t length,
 
     if (width <= 0 || height <= 0
         || (unsigned)width > PICTURE_MAX || (unsigned)height > PICTURE_MAX) {
-        *why_out = "larger than this system will decode";
+        *why_out = "the picture is larger than Kosmos can decode";
         return GFX_PICTURE_BAD;
     }
 
@@ -700,7 +700,7 @@ static int stb_decode_into(const uint8_t *data, size_t length,
     if (width <= 0 || height <= 0
         || (unsigned)width > PICTURE_MAX || (unsigned)height > PICTURE_MAX) {
         stbi_image_free(rgba);
-        *why_out = "larger than this system will decode";
+        *why_out = "the picture is larger than Kosmos can decode";
         return GFX_PICTURE_BAD;
     }
 
@@ -784,7 +784,7 @@ int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
                          unsigned *w_out, unsigned *h_out, const char **why_out)
 {
     if (data == NULL || length > (size_t)INT32_MAX) {
-        *why_out = "larger than this system will decode";
+        *why_out = "the picture is larger than Kosmos can decode";
         return GFX_PICTURE_BAD;
     }
 
@@ -817,7 +817,7 @@ int gfx_gif_decode_into(const uint8_t *data, size_t length,
                         unsigned *w_out, unsigned *h_out, const char **why_out)
 {
     if (data == NULL || length > (size_t)INT32_MAX) {
-        *why_out = "larger than this system will decode";
+        *why_out = "the picture is larger than Kosmos can decode";
         return GFX_PICTURE_BAD;
     }
 
@@ -920,7 +920,7 @@ int gfx_picture_decode_into(const uint8_t *data, size_t length,
     }
 
     if (kind == NULL) {
-        *why = "not a picture this system reads";
+        *why = "not a picture Kosmos can read";
         return GFX_PICTURE_NOT_MINE;
     }
 

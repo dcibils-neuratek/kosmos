@@ -51,7 +51,7 @@ end
 local now = sys.pointer_speed(math.floor(units))
 
 if now == 0 then
-  print("pointer: this board's pointer is absolute; nothing was changed")
+  print("pointer: this board's pointer is absolute; nothing changed")
 else
   print(("pointer: %d units per count"):format(now))
 end

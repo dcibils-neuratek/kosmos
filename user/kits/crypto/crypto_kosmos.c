@@ -148,8 +148,8 @@ static int l_random(lua_State *L)
     }
 
     if ((!seeded || since_seed >= (1u << 20)) && !reseed()) {
-        return luaL_error(L, "crypto.random: this machine has no source of "
-                          "randomness the kernel will hand out");
+        return luaL_error(L, "crypto.random: the kernel has no source of "
+                             "randomness on this machine");
     }
 
     out = luaL_buffinitsize(L, &b, (size_t)n);
@@ -702,7 +702,7 @@ static int l_stretch(lua_State *L)
     (void)kosmos_unmap((unsigned long)at, pages);
 
     if (made != 0) {
-        return luaL_error(L, "crypto.stretch: a password that long is not taken");
+        return luaL_error(L, "crypto.stretch: that password is too long");
     }
 
     for (int i = 0; i < 32; i++) {

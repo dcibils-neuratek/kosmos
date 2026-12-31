@@ -269,25 +269,25 @@ end
 
 -- Why a volume does not open, in a sentence for its row.
 local WHY = {
-  ["BitLocker"] = "encrypted by BitLocker, which Kosmos does not open",
-  ["LUKS"] = "encrypted, which Kosmos does not open yet",
-  ["swap"] = "Linux's swap space, which holds no files",
-  ["kfs"] = "a Kosmos volume another server holds",
+  ["BitLocker"] = "encrypted by BitLocker; Kosmos can't open it",
+  ["LUKS"] = "encrypted; Kosmos can't open it yet",
+  ["swap"] = "Linux's swap space; it has no files",
+  ["kfs"] = "a Kosmos volume another server uses",
   ["unknown"] = "a format Kosmos does not recognise",
 }
 
 -- And by what the partition is, where that says more than its format.
 local WHY_ROLE = {
-  held = "a disk server holds it, and no boot word says which drive it is",
-  kosmos = "a Kosmos disk nothing serves; Kosmos opens only the ones it was started with",
-  machine = "the machine's own, holding no files of a person's",
+  held = "a disk server uses it, but no boot word says which drive it is",
+  kosmos = "a Kosmos disk; Kosmos only opens the ones it starts with",
+  machine = "for the machine itself; it has none of your files",
 }
 
 function drivelist.why_closed(volume)
   if drivelist.opens(volume) then return nil end
 
   return WHY_ROLE[volume.role or ""] or WHY[volume.filesystem]
-         or ("Kosmos recognises " .. volume.filesystem .. " and does not read it yet")
+         or ("Kosmos recognises " .. volume.filesystem .. " but can't read it yet")
 end
 
 local function commas(n)
@@ -491,7 +491,7 @@ function drivelist.details(drive, volume, free)
   if free and not volume then
     add("Partition", "Number",
         not free.unread and "none: free space"
-        or "none: nothing here Kosmos recognises")
+        or "none: Kosmos recognises nothing here")
   elseif volume then
     add("Partition", "Number", (volume.partition or 0) + 1)
     add("Partition", "Type", drivelist.part_type(volume))

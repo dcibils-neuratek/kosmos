@@ -101,7 +101,7 @@ static int l_open(lua_State *L)
     if (work == 0 || out == 0 || work_bytes <= 0 || out_bytes <= 0
         || w <= 0 || h <= 0) {
         lua_pushnil(L);
-        lua_pushliteral(L, "a recording wants its two regions and a size");
+        lua_pushliteral(L, "a recording needs its two regions and a size");
         return 2;
     }
 

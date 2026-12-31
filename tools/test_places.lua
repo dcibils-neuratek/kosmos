@@ -61,12 +61,12 @@ check(home and home.path == "/Home/Music" and not home.volume,
 
 local none, none_why = places.from_path("/Drives/KOSMOS HOME/notes", plugged)
 
-check(none == nil and tostring(none_why):find("nothing to know it by"),
+check(none == nil and tostring(none_why):find("has no ID"),
       "a volume with no identity is refused, not remembered by its name")
 
 local gone, gone_why = places.from_path("/Drives/ELSEWHERE/x", plugged)
 
-check(gone == nil and tostring(gone_why):find("not plugged in"),
+check(gone == nil and tostring(gone_why):find("not connected"),
       "a volume that is not there cannot be made a place")
 
 check(places.suggest("/Drives/PHOTOS") == "PHOTOS"

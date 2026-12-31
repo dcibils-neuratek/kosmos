@@ -124,7 +124,7 @@ FACE = ('fs.write("/Home/Preferences/appearance", { palette = "dark", fonts = { 
 # Everything Music says on the serial line when nothing has gone wrong. A
 # line it says that is none of these is a reason, which here is a fault.
 SAID_WELL = ("playing ", "heard ", "the queue ended", "library ", "badge ", "search ",
-             "opened ", "sorted by ", "spectrum ", "output ", "the machine was held off ")
+             "opened ", "sorted by ", "spectrum ", "output ", "the machine stopped for ")
 
 # The cover's four quarters: none of them a colour `music.lua` gives an
 # album without a picture (its SWATCHES), so the placeholder cannot pass.
@@ -426,7 +426,7 @@ def held_off(guest, since=0):
     time.sleep(2.5)
     guest._read_available()
     return [float(m) for m in
-            re.findall(r"music: the machine was held off ([\d.]+) ms", guest.seen[since:])]
+            re.findall(r"music: the machine stopped for ([\d.]+) ms", guest.seen[since:])]
 
 
 def say_starved(guest):
@@ -436,7 +436,7 @@ def say_starved(guest):
     off = held_off(guest)
 
     if off:
-        print("STARVED: the machine was held off %d times, the longest %.0f ms - longer than "
+        print("STARVED: the machine stopped %d times, the longest %.0f ms - longer than "
               "its sound device holds" % (len(off), max(off)))
 
 
@@ -534,7 +534,7 @@ def main():
             if not off:
                 break
 
-            print("playing %d: %s; the machine was held off %d times, the longest %.0f ms"
+            print("playing %d: %s; the machine stopped %d times, the longest %.0f ms"
                   % (playing + 1, why, len(off), max(off)))
 
         first_seen = seen

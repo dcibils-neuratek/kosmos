@@ -119,7 +119,7 @@ function tccbuild.build(opts)
     if not wrote then
       out.ok = false
       out.problems[#out.problems + 1] = { line = 0, severity = "error",
-                                          text = ("%s would not be written: %s")
+                                          text = ("couldn't write %s: %s")
                                                  :format(opts.out, tostring(why)) }
     end
   end

@@ -2171,7 +2171,7 @@ static const char *message_of(int why)
 {
     switch (why) {
     case SVG_NOT_SVG: return "not an SVG picture";
-    case SVG_LIMIT: return "larger or more involved than this reads";
+    case SVG_LIMIT: return "larger or more complex than Kosmos can read";
     default: return "no memory for it";
     }
 }

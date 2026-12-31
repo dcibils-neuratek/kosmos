@@ -91,12 +91,12 @@ local USES = { network = "Network", audio = "Sound", tiles = "Map tiles", gpu = 
 
 -- One sentence for each word `pkg` fails with (`packages.lua`).
 local WHY = {
-  damaged = "The download was damaged, so nothing was changed.",
-  unreachable = "Couldn't reach the package server, so nothing was changed.",
-  ["other-version"] = "It was made for another version of Kosmos, so nothing was changed.",
-  space = "There isn't enough room on the disk, so nothing was changed.",
-  skipped = "It needs a package that couldn't be updated, so it was left as it was.",
-  other = "Nothing was changed.",
+  damaged = "The download is damaged, so nothing changed.",
+  unreachable = "Couldn't reach the package server, so nothing changed.",
+  ["other-version"] = "It needs another version of Kosmos, so nothing changed.",
+  space = "There isn't enough room on the disk, so nothing changed.",
+  skipped = "It needs a package that didn't update, so it stays as it was.",
+  other = "Nothing changed.",
 }
 
 local function words_of(text)
@@ -650,7 +650,7 @@ function list:draw(g)
   --
   if not index then
     local words = (not server) and "No package server"
-                  or problem and unsigned and "This list isn't signed by Kosmos."
+                  or problem and unsigned and "Kosmos didn't sign this list."
                   or problem and "Couldn't reach the package server."
                   or "Connecting\u{2026}"
     local bh = 44
@@ -1135,8 +1135,8 @@ function detail:draw(g)
   -- under Show Details, closed until asked for.
   --
   if f then
-    local heading = ("%s couldn't be %s"):format(p.title or p.name,
-                      f.verb == "update" and "updated" or f.verb == "remove" and "removed" or "installed")
+    local heading = (f.verb == "update" and "Couldn't update %s" or f.verb == "remove"
+                     and "Couldn't remove %s" or "Couldn't install %s"):format(p.title or p.name)
     local body = f.verb == "remove" and "Some of its files may still be there."
                  or (WHY[f.word] or WHY.other)
 
@@ -1392,8 +1392,8 @@ function ask_install(p)
   end
 
   local title = p.title or p.name
-  local sentence = ("%s needs %s, which %s installed with it."):format(title, joined(also),
-                                                                      #also == 1 and "is" or "are")
+  local sentence = ("%s needs %s, so Kosmos installs %s too."):format(title, joined(also),
+                                                                      #also == 1 and "it" or "them")
 
   -- The one asked for first, as the drawing has it.
   local shown_plan = { p }
@@ -1422,11 +1422,11 @@ function ask_remove(p)
 
     for _, n in ipairs(needs) do them[#them + 1] = title_of(n) end
 
-    sentence = ("%s %s it, so %s removed too."):format(joined(them), #needs == 1 and "needs" or "need",
-                                                       #needs == 1 and "it is" or "they are")
-    under = "Files you made with them are kept."
+    sentence = ("%s %s it, so Kosmos removes %s too."):format(
+                 joined(them), #needs == 1 and "needs" or "need", #needs == 1 and "it" or "them")
+    under = "The files you made with them stay."
   else
-    sentence, going, under = "Files you made with it are kept.", {}, nil
+    sentence, going, under = "The files you made with it stay.", {}, nil
   end
 
   ask("Remove " .. title .. "?", sentence, going, function(q) return files.size(q.bytes or 0) end,

@@ -242,7 +242,7 @@ local names, log = {}, nil
 for i, from in ipairs(a.pictures) do
   local name = ("%d-%d.%s"):format(n, i, from:lower():match("%.(%a+)$") or "png")
   local ok, why = files.copy(from, b:path(name))
-  if not ok then return nil, ("%s was not copied: %s"):format(from, tostring(why)) end
+  if not ok then return nil, ("Couldn't copy %s: %s"):format(from, tostring(why)) end
   names[#names + 1] = name
 end
 
@@ -255,7 +255,7 @@ if a.log then
   log = n .. ".log"
   local ok, why = use("/Kosmos/Libraries/regions.lua").write_string(b:path(log),
                     table.concat(lines, "\n", math.max(1, #lines - 399)) .. "\n")
-  if not ok then return nil, "the log was not written: " .. tostring(why) end
+  if not ok then return nil, "Couldn't write the log: " .. tostring(why) end
 end
 
 local screen = fs.read("/Devices/screen")
@@ -1417,7 +1417,7 @@ local function mark_picture(path)
         end
         print(("backlog: marked %s with %d marks, kept as %s"):format(path, n, out))
       else
-        print("backlog: the marked picture was not written: " .. tostring(why))
+        print("backlog: couldn't write the marked picture: " .. tostring(why))
       end
 
       close_mark()
@@ -1465,7 +1465,7 @@ local function paste_picture()
 
     if not png then
       f.pending = f.pending - 1
-      print("backlog: the pasted picture could not be kept: " .. unkept)
+      print("backlog: couldn't save the pasted picture: " .. unkept)
       return
     end
 
@@ -1473,7 +1473,7 @@ local function paste_picture()
         function(path, why)
           f.pending = f.pending - 1
           if path and form == f then attach(path, "pasted") end
-          if not path then print("backlog: the pasted picture could not be kept: " .. tostring(why)) end
+          if not path then print("backlog: couldn't save the pasted picture: " .. tostring(why)) end
           win.dirty = true
         end, "paste")
   end)
@@ -1521,7 +1521,7 @@ end
 local function ask_throw()
   if confirm then return end
 
-  local c = ui.sheet{ title = "Throw away this item?", sub = "What you wrote is not kept.", w = 420 }
+  local c = ui.sheet{ title = "Throw away this item?", sub = "You will lose what you wrote.", w = 420 }
 
   c:foot{ { "Keep Editing", keep_editing, true },
           { "Throw Away", function() close_sheet("thrown away") end, stop = true } }
@@ -1919,7 +1919,7 @@ function open_sheet(draft)
     if form ~= f then return end
 
     if not got then
-      print("backlog: the sheet's facts could not be read: " .. tostring(why))
+      print("backlog: couldn't read the sheet's facts: " .. tostring(why))
       return
     end
 
@@ -2087,7 +2087,7 @@ win:focus_on(list)
 
 ask(START, nil, function(got, why)
   if not got then
-    print("backlog: the folder could not be read: " .. tostring(why))
+    print("backlog: couldn't read the folder: " .. tostring(why))
     loading = false
     refresh()
     return
@@ -2108,7 +2108,7 @@ ask(START, nil, function(got, why)
 
     local ok, no = win:watch_folder(FOLDER, folder_changed)
 
-    if not ok then print("backlog: the folder will not say when it changes: " .. tostring(no)) end
+    if not ok then print("backlog: can't watch the folder for changes: " .. tostring(no)) end
   end)
 end, "start")
 

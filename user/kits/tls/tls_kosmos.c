@@ -110,7 +110,7 @@ static struct tls *check_tls(lua_State *L)
     struct tls *t = luaL_checkudata(L, 1, TLS_MT);
 
     if (!t->open) {
-        luaL_error(L, "this TLS connection was not opened");
+        luaL_error(L, "this TLS connection isn't open");
     }
 
     t->L = L;
@@ -208,7 +208,8 @@ static int l_make(lua_State *L)
 
     if (kosmos_sysinfo(&info) != 0 || info.epoch < day) {
         lua_pushnil(L);
-        lua_pushliteral(L, "this machine does not know the date, which a certificate says");
+        lua_pushliteral(L, "this machine doesn't know the date, which a "
+                           "certificate needs");
         return 2;
     }
 
@@ -253,7 +254,8 @@ static int l_server(lua_State *L)
 
     if (tls_core_identity(&t->who, (const unsigned char *)cert, cert_len,
                           (const unsigned char *)key, key_len) != 0) {
-        return luaL_error(L, "tls.server: not a key and a certificate tls.make made");
+        return luaL_error(L, "tls.server: needs a key and a certificate from "
+                             "tls.make");
     }
 
     lua_pushvalue(L, 1);

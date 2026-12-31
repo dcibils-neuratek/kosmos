@@ -25,7 +25,7 @@ local ERRORS = {
   [2] = "no server or driver of that name - `service` lists them",
   [3] = "it is already running",
   [4] = "it is not running",
-  [5] = "it could not be started",
+  [5] = "couldn't start it",
   [6] = "init did not understand the request",
 }
 

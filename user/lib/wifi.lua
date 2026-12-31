@@ -76,10 +76,10 @@ wifi.SECURITY = { [0] = "open", "WPA2", "WPA3", "other" }
 wifi.REASONS = {
   [0] = "",
   "left",
-  "no network of that name answered",
+  "no network with that name answered",
   "this network needs a password",
-  "this network is open, and a password was given",
-  "this network asks for a kind of security Kosmos does not speak yet",
+  "this network is open and needs no password",
+  "this network uses security Kosmos doesn't support yet",
   "the router refused to let this computer in",
   "the router did not answer",
   "the router refused to let this computer in",
@@ -93,7 +93,7 @@ wifi.REASONS = {
 
 wifi.ERRORS = { [1] = "there is no Wi-Fi radio", [2] = "the station did not understand that",
                 [3] = "a WPA2 password is 8 to 63 characters",
-                [4] = "Wi-Fi is turned off" }
+                [4] = "Wi-Fi is off" }
 
 -- `flags`, the first of the two bytes `wifiproto.h` keeps reserved after
 -- the BSSID: bit 0 a router that offers WPA3 beside WPA2, joined over WPA2
@@ -212,7 +212,7 @@ end
 function wifi.joinable(n)
   if n.security == "WPA3" then return false, "WPA3 only: not yet in Kosmos" end
   if n.security == "other" then
-    return false, "An older or company security Kosmos does not speak"
+    return false, "Older or company security Kosmos doesn't support"
   end
 
   return true
@@ -220,7 +220,7 @@ end
 
 --
 -- The line under a network's name, as the mockup writes it: "WPA2",
--- "WPA2/WPA3, joined over WPA2", "Open: what you send can be read by others
+-- "WPA2/WPA3, uses WPA2", "Open: what you send can be read by others
 -- nearby", or why it cannot be joined; and ", remembered" when the keyring
 -- has it.
 --
@@ -232,9 +232,9 @@ function wifi.describe(n, known)
   local words
 
   if n.security == "open" then
-    words = "Open: what you send can be read by others nearby"
+    words = "Open: others nearby can read what you send"
   elseif n.mixed then
-    words = "WPA2/WPA3, joined over WPA2"
+    words = "WPA2/WPA3, uses WPA2"
   else
     words = n.security
   end
@@ -298,10 +298,10 @@ end
 -- station calls that what it is.
 --
 wifi.FAILURES = {
-  [2] = "No network of that name answered. It may be out of range.",
+  [2] = "No network with that name answered. It may be out of range.",
   [3] = "This network needs its password.",
   [4] = "This network is open: it needs no password.",
-  [5] = "This network asks for a kind of security Kosmos does not speak yet.",
+  [5] = "This network uses security Kosmos doesn't support yet.",
   [6] = "The router refused to let this computer in.",
   [7] = "The router did not answer. It may be out of range.",
   [8] = "The router refused to let this computer in.",
@@ -327,11 +327,11 @@ wifi.JOINING = JOINING
 --
 function wifi.outcome(s, asked)
   if not s then return "failed", "The Wi-Fi station did not answer." end
-  if s.state == "off" then return "failed", "Wi-Fi is turned off." end
+  if s.state == "off" then return "failed", "Wi-Fi is off." end
 
   if s.state == "connected" then
     if not asked or (s.joined and s.joined.ssid == asked) then return "joined" end
-    return "failed", "Another network was joined."
+    return "failed", "It joined another network."
   end
 
   if JOINING[s.state] then return "joining" end
@@ -353,7 +353,7 @@ end
 -- without remembering.
 --------------------------------------------------------------------------
 
-local NO_DOOR = "this program was not handed the keyring's Wi-Fi door"
+local NO_DOOR = "this program has no access to saved Wi-Fi passwords"
 
 local function account_of(security)
   return security == "open" and "open" or tostring(security or "WPA2")
@@ -432,7 +432,7 @@ function wifi.forget(ssid)
     end
   end
 
-  if not any then return nil, "nothing was remembered for " .. tostring(ssid) end
+  if not any then return nil, "Kosmos has nothing saved for " .. tostring(ssid) end
   return true
 end
 

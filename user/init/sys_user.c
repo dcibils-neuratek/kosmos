@@ -47,7 +47,7 @@ static const char *ipc_error(long status)
     switch (status) {
     case -1:   return "no such capability";
     case -8:   return "its ring of pulses is full";
-    case -2:   return "the endpoint was destroyed";
+    case -2:   return "the endpoint no longer exists";
     case -3:   return "that thread is not waiting for a reply";
     case -4:   return "out of endpoints or capability slots";
     case SYS_ERR_FAULT:    return "a pointer this process may not use";
@@ -763,7 +763,7 @@ static void budget_spent(lua_State *L, lua_Debug *ar)
     /* From here every instruction is one too many, so a pcall in the
        script cannot carry on past this. */
     lua_sethook(L, budget_spent, LUA_MASKCOUNT, 1);
-    luaL_error(L, "it ran too long, and was stopped");
+    luaL_error(L, "it ran too long, so Kosmos stopped it");
 }
 
 static int l_budget(lua_State *L)
@@ -1759,7 +1759,7 @@ static int l_memory(lua_State *L)
     long cap;
 
     if (how[0] != '\0' && strcmp(how, "on touch") != 0) {
-        return luaL_error(L, "sys.memory: a region is given at once, or \"on touch\"");
+        return luaL_error(L, "sys.memory: the only option is \"on touch\"");
     }
 
     cap = kosmos_mem_create_flags((unsigned long)luaL_checkinteger(L, 1),

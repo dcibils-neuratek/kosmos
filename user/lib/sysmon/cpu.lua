@@ -337,7 +337,7 @@ function M.new(spec)
       { 6, "How fast it runs now", ghz and ("%.2f GHz, now, across all cores"):format(ghz) or M.UNMEASURED },
       { 7, "The package's temperature", heat and heat.temp_c and ("%d \u{b0}C"):format(heat.temp_c) or M.UNMEASURED },
       { 8, "The package's power", heat and heat.watts and ("%.1f W"):format(heat.watts) or M.UNMEASURED },
-      { 9, "Why it is held", heat and heat.limit_c
+      { 9, "What holds it back", heat and heat.limit_c
                               and (heat.held == "hot" and "held: too hot"
                                    or heat.held == "power" and "held: power limit" or "not held")
                               or M.UNMEASURED },

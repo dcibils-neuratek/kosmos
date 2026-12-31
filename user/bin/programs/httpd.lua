@@ -287,12 +287,12 @@ local function serve(conn, from)
   local method, target = request:match("^(%u+)%s+(%S+)")
 
   if not method then
-    respond(conn, 400, "text/plain", "the request was not a request\n")
+    respond(conn, 400, "text/plain", "that is not a valid request\n")
     return
   end
 
   if method ~= "GET" and method ~= "HEAD" then
-    respond(conn, 400, "text/plain", method .. " is not served here\n")
+    respond(conn, 400, "text/plain", "this server does not support " .. method .. "\n")
     return
   end
 
@@ -302,7 +302,7 @@ local function serve(conn, from)
     -- Said as a refusal rather than as a miss, because they are different
     -- facts and a log that conflates them hides the interesting one.
     refused = refused + 1
-    respond(conn, 403, "text/plain", "that path is not allowed\n")
+    respond(conn, 403, "text/plain", "you may not open that path\n")
     net:note(("%s  %s %s -> 403"):format(ipv4.text(from), method, target))
     return
   end

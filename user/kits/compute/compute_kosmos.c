@@ -74,32 +74,35 @@ struct ticket {
 };
 
 static const char *GPU_WHY[] = {
-    [GPU_ERR_NO_DEVICE] = "no Intel GPU this driver knows",
-    [GPU_ERR_BAD_OP] = "the driver did not take the request",
+    [GPU_ERR_NO_DEVICE] = "no Intel GPU that Kosmos knows",
+    [GPU_ERR_BAD_OP] = "the driver refused the request",
     [GPU_ERR_NO_MEMORY] = "the GPU has no room for it",
     [GPU_ERR_GTT_BUSY] = "the GPU's table is full",
     [GPU_ERR_NO_BUFFER] = "a buffer the GPU does not have",
     [GPU_ERR_NO_WAKE] = "the GPU did not wake",
-    [GPU_ERR_NO_RING] = "the render engine would not start",
+    [GPU_ERR_NO_RING] = "the render engine did not start",
     [GPU_ERR_NO_ANSWER] = "the GPU did not answer",
     [GPU_ERR_BUSY] = "busy",
-    [GPU_ERR_KERNEL] = "the kernel was refused",
+    [GPU_ERR_KERNEL] = "the driver refused the kernel",
     [GPU_ERR_NOT_YOURS] = "another program's",
 };
 
 static const char *KERNEL_WHY[] = {
     [GPU_KERNEL_SIZE] = "it is empty, too large, or not whole instructions",
-    [GPU_KERNEL_COMPACT] = "it is compacted, which the driver does not read",
+    [GPU_KERNEL_COMPACT] = "it has compacted instructions, which the driver "
+                           "can't read",
     [GPU_KERNEL_DEBUG] = "it sets a breakpoint",
     [GPU_KERNEL_OPCODE] = "the instruction is not one a kernel may use",
     [GPU_KERNEL_INDIRECT] = "it addresses a register through a0",
     [GPU_KERNEL_REGISTER] = "it names a register a kernel may not use",
     [GPU_KERNEL_UNIT] = "it sends to a unit a kernel may not use",
-    [GPU_KERNEL_MESSAGE] = "it sends a message or an address the unit may not be sent - only buffers 0 to 7",
+    [GPU_KERNEL_MESSAGE] = "it sends a message or an address the unit doesn't "
+                           "allow - only buffers 0 to 7",
     [GPU_KERNEL_DESC] = "its send's descriptor is in a register",
     [GPU_KERNEL_BRANCH] = "it branches outside the kernel, or through a register",
     [GPU_KERNEL_END] = "the last instruction does not end the thread",
-    [GPU_KERNEL_EOT] = "a thread's end is predicated, or not from r112-r127 to the spawner",
+    [GPU_KERNEL_EOT] = "a thread's end has a predicate, or is not from "
+                       "r112-r127 to the spawner",
 };
 
 static const char *gpu_why(uint32_t error)
@@ -311,7 +314,7 @@ static struct buffer *live(lua_State *L, int index)
     struct buffer *b = luaL_checkudata(L, index, BUFFER_MT);
 
     if (b->region < 0) {
-        luaL_error(L, "a compute buffer used after it was freed");
+        luaL_error(L, "this compute buffer no longer exists");
     }
 
     return b;
@@ -429,7 +432,7 @@ static int make_buffer(lua_State *L, const struct compute_shape *shape, size_t s
 
     if ((at = kosmos_mem_map(region)) < 0) {
         (void)kosmos_cap_drop(region);
-        return fail(L, "the buffer's memory would not map", 0);
+        return fail(L, "couldn't map the buffer's memory", 0);
     }
 
     memset(&rq, 0, sizeof rq);
@@ -542,7 +545,7 @@ static const char *bindings(lua_State *L, struct compute_binding *bind, uint32_t
 
             if (b == NULL || b->id == 0) {
                 lua_pop(L, 1);
-                return "a run's buffers are compute buffers, freed none";
+                return "a run needs compute buffers that still exist";
             }
 
             if (view == -1) {

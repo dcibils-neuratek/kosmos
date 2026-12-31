@@ -433,7 +433,7 @@ return out
       end
 
       if not answer then
-        print("mail: the mailbox was not read: " .. tostring(why))
+        print("mail: couldn't read the mailbox: " .. tostring(why))
         answer = {}
       end
 

@@ -171,11 +171,11 @@ def main():
             wire.tcp(FAR, 6000, port, F.SYN, 1)
         wire.pump(2.5)
         said = typed("fw log")
-        check(re.search(r"203\.0\.113\.9 +4\d ports +4\d +Looked for a way in", said) is not None,
+        check(re.search(r"203\.0\.113\.9 +4\d ports +4\d +Tried several ports", said) is not None,
               "a scan was not one row of the log: " + said)
         check(re.search(r"10\.9\.0\.7 .*This is a Public network", said) is not None,
               "a neighbour stopped on the Public network is not in the log: " + said)
-        check("is only for chosen computers" in said and "This address is blocked" in said,
+        check("Only chosen computers may use" in said and "The firewall blocks this address" in said,
               "the log does not say why: " + said)
 
         # Started again: firewalld, and then the stack.
@@ -209,10 +209,10 @@ def main():
         restarted("firewalld")
         time.sleep(1)
         said = typed("fw")
-        check("line 1 of the firewall's settings cannot be read" in said,
+        check("couldn't read line 1 of the firewall's settings" in said,
               "broken settings were not said: " + said)
         check(not met(NEAR), "a neighbour got in on settings that cannot be read")
-        check("cannot be read" in typed("fw home"), "broken settings were written over")
+        check("couldn't read the firewall's settings" in typed("fw home"), "broken settings were written over")
         typed("fw reset")
         typed("fw home")
         check(met(NEAR), "a neighbour did not get in after the settings were made again")

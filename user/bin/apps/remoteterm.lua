@@ -701,7 +701,7 @@ local function hosts_main()
 
     sheet = ui.sheet{ title = "Delete " .. h.name .. "?", w = 440 }
     sheet:top(52)
-    sheet:text("Its settings are taken away. The server's key stays known to this machine.")
+    sheet:text("This deletes its settings. This machine still remembers the server's key.")
     sheet:foot{
       { "Delete", function()
           close_sheet()
@@ -712,7 +712,7 @@ local function hosts_main()
           if ok and DOOR and (h.user or "") ~= "" then
             local forgot = pcall(ssh.forget_password, DOOR, service_of(h), h.user)
 
-            say("the password for %s %s", h.name, forgot and "is not kept" or "was not forgotten")
+            say("the password for %s %s", h.name, forgot and "removed" or "not removed")
           end
 
           said = ok and "" or ("Not deleted: " .. tostring(why))
@@ -903,7 +903,7 @@ local function hosts_main()
 
   local function ask_identity()
     if not DOOR then
-      identity_said = "The keyring was not handed to this window."
+      identity_said = "This window has no access to the keyring."
       return
     end
 
@@ -1112,7 +1112,7 @@ local function sessions_main()
 
                      return table.concat(out, "\n")
                    end,
-                   set = function() error("sessions is read only") end },
+                   set = function() error("you can't change sessions") end },
       -- A session's tab shown, and the window in front.
       show = { get = function() return "" end,
                set = function(id)
@@ -1623,7 +1623,7 @@ local function sessions_main()
       end
 
       if not s then
-        closed(sess, why or "the connection was not made")
+        closed(sess, why or "couldn't connect")
         return
       end
 
@@ -1715,8 +1715,8 @@ local function sessions_main()
       { "Cancel", function()
           sess.asking = nil
           close_sheet()
-          if sess.s then sess.s:disconnect("the key was not accepted") end
-          closed(sess, "The server\u{2019}s key was not accepted.")
+          if sess.s then sess.s:disconnect("key refused") end
+          closed(sess, "You didn't accept the server\u{2019}s key.")
           show_asking()
         end },
     }
@@ -1735,7 +1735,7 @@ local function sessions_main()
     local first = sess.tries == 0 and not sess.said
 
     if not first then
-      sheet:text(sess.said or "That password was not accepted. Try again.", "bad")
+      sheet:text(sess.said or "Wrong password. Try again.", "bad")
     end
 
     sess.said = nil
@@ -1786,7 +1786,7 @@ local function sessions_main()
           sess.asking = nil
           close_sheet()
           if sess.s then sess.s:disconnect("cancelled") end
-          closed(sess, "Signing in was cancelled.")
+          closed(sess, "You cancelled the sign-in.")
           show_asking()
         end },
     }
@@ -1805,8 +1805,8 @@ local function sessions_main()
     close_sheet()
     sheet = ui.sheet{ title = "Forget the old key?", w = 440 }
     sheet:top(52)
-    sheet:text(("Only if you know %s was set up again. The next connection shows its new key "
-                .. "to check."):format(h.address))
+    sheet:text(("Do this only if you know %s has a new key. The next connection shows it for you to "
+                .. "check."):format(h.address))
     sheet:foot{
       { "Forget", function()
           local ok, why = knownhosts.forget(here)
@@ -1835,8 +1835,8 @@ local function sessions_main()
     sheet = ui.sheet{ title = label_of(h) .. "\u{2019}s key has changed", icon = "warning",
                       warn = true, w = 500 }
     sheet:top(48)
-    sheet:text("The connection was stopped and nothing was sent. Someone may be pretending to "
-               .. "be this server. If it was set up again, forget the old key and connect again.")
+    sheet:text("Kosmos stopped the connection and sent nothing. Someone may be pretending to be "
+               .. "this server. If you know it has a new key, forget the old one and connect again.")
     sheet:box("Key kept on this machine", kept and knownhosts.fingerprint(kept) or "?", true)
     sheet:box("Key the server showed", ev.fingerprint)
     sheet:foot{
@@ -1876,7 +1876,7 @@ local function sessions_main()
       end
 
       say("no key sign-in: %s", tostring(why))
-      sess.said = "This computer\u{2019}s key could not be used: " .. tostring(why) .. "."
+      sess.said = "Couldn't use this computer\u{2019}s key: " .. tostring(why) .. "."
     end
 
     if not sess.kept_tried then
@@ -1970,8 +1970,8 @@ local function sessions_main()
       -- Not a password typed: the sheet is asked for, no try counted.
       say("%s refused %s", here, sess.trying == "key" and "this computer's key"
                                  or "the password kept for it")
-      sess.said = sess.trying == "key" and "The server did not let this computer\u{2019}s key in."
-                  or "The password kept in Passwords was not accepted."
+      sess.said = sess.trying == "key" and "The server refused this computer\u{2019}s key."
+                  or "The server refused the password in Passwords."
       sess.trying, sess.asking = nil, "password"
     elseif ev.type == "refused" then
       sess.tries = sess.tries + 1
@@ -2040,7 +2040,7 @@ local function sessions_main()
       sess.code = ev.code
     elseif ev.type == "close" then
       closed(sess, sess.code and sess.code ~= 0
-                   and ("Connection closed, the last command said %d."):format(sess.code)
+                   and ("Connection closed. The last command ended with code %d."):format(sess.code)
                    or "Connection closed.")
     end
   end

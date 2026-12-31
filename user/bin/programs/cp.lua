@@ -62,7 +62,7 @@ local function job(file)
   local spec = fs.read(file)
 
   if type(spec) ~= "table" or type(spec.copies) ~= "table" then
-    print(("cp: %s: no job in it"):format(file))
+    print(("cp: %s has no job in it"):format(file))
     return
   end
 
@@ -146,14 +146,14 @@ local function job(file)
       local ok, oops = fs.send(dir, { type = "mkdir" })
 
       if not ok then
-        state.state, state.why = "failed", ("%s could not be made: %s")
+        state.state, state.why = "failed", ("couldn't make %s: %s")
                                            :format(dir, tostring(oops))
         tell(true)
         regions.free(buf, a, b)
         return
       end
     elseif there.kind ~= "directory" then
-      state.state, state.why = "failed", dir .. " is a file, and a folder goes there"
+      state.state, state.why = "failed", dir .. " is a file, so a folder can't go there"
       tell(true)
       regions.free(buf, a, b)
       return
@@ -219,13 +219,13 @@ local function job(file)
       local got, oops = fs.read_into(from, buf.cap, at, want)
 
       if got ~= want then
-        return nil, ("%s could not be read at %d: %s"):format(from, at, tostring(oops))
+        return nil, ("couldn't read %s at %d: %s"):format(from, at, tostring(oops))
       end
 
       local put, bad = fs.write_from_at(part, buf.cap, at, want, true)
 
       if put ~= want then
-        return nil, ("%s could not be written at %d: %s"):format(part, at, tostring(bad))
+        return nil, ("couldn't write %s at %d: %s"):format(part, at, tostring(bad))
       end
 
       at = at + want
@@ -237,12 +237,12 @@ local function job(file)
     if fs.getattr(to) then
       local gone, oops = fs.send(to, { type = "delete" })
 
-      if not gone then return nil, to .. " could not be replaced: " .. tostring(oops) end
+      if not gone then return nil, "couldn't replace " .. to .. ": " .. tostring(oops) end
     end
 
     local ok, oops = fs.send(part, { type = "rename", to = to })
 
-    if not ok then return nil, part .. " could not be renamed: " .. tostring(oops) end
+    if not ok then return nil, "couldn't rename " .. part .. ": " .. tostring(oops) end
 
     return true
   end
@@ -268,7 +268,7 @@ local function job(file)
           local given = answer_for(item)
 
           if given == "skip" then
-            item.state, item.why, go = "skipped", "it was there, and kept", false
+            item.state, item.why, go = "skipped", "it was already there, so it stays as it was", false
             state.files_done = state.files_done + 1
             state.bytes_done = state.bytes_done + item.size
           elseif given == "both" then
@@ -335,7 +335,7 @@ local function job(file)
     end
 
     state.state = failed == 0 and "done" or "failed"
-    state.why = failed > 0 and ("%d of %d could not be copied"):format(failed, #items) or nil
+    state.why = failed > 0 and ("couldn't copy %d of %d"):format(failed, #items) or nil
   end
 
   tell(true)

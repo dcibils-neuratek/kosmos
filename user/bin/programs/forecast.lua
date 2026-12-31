@@ -59,7 +59,7 @@ if #wanted > 0 then
     end
 
     if not place then
-      print("forecast: Weather keeps no place called " .. text
+      print("forecast: Weather has no place called " .. text
             .. " - give its latitude and longitude, as -34.91,-56.16")
       return
     end
@@ -69,7 +69,7 @@ end
 local places = place and { place } or weather.places()
 
 if #places == 0 then
-  print("forecast: Weather keeps no places - name one, as forecast -34.91,-56.16")
+  print("forecast: Weather has no places - name one, for example forecast -34.91,-56.16")
   return
 end
 
@@ -121,9 +121,9 @@ for _, p in ipairs(places) do
 
     -- Not reached: what was kept last is still worth saying, and how old.
     if not f then
-      print(("forecast: %s could not be fetched: %s"):format(p.name, tostring(why)))
+      print(("forecast: couldn't fetch %s: %s"):format(p.name, tostring(why)))
       f = weather.forecast(p, now())
-      if f then print("forecast: what was kept, from " .. weather.age_words(f.age or 0)) end
+      if f then print("forecast: the last one saved, from " .. weather.age_words(f.age or 0)) end
     end
   end
 

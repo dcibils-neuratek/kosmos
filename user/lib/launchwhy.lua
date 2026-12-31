@@ -99,11 +99,11 @@ function why.explain(f)
   local ok = { text = "OK", action = "close", go = true }
 
   if f.kind == "install" then
-    out.title = name .. " could not be installed"
+    out.title = "Couldn't install " .. name
 
     if said:find("did not answer", 1, true) or said:find("no package server", 1, true) then
       out.why = "Couldn't reach the package server."
-    elseif said:find("made for other protocols", 1, true) then
+    elseif said:find("other protocols", 1, true) then
       out.why = "The package server has a version made for another Kosmos."
     else
       out.why = "Couldn't download it from the package server."
@@ -111,7 +111,7 @@ function why.explain(f)
 
     out.buttons = { { text = "Cancel", action = "close" },
                     { text = "Try Again", action = "retry", go = true } }
-  elseif said:find("built for another Kosmos", 1, true) then
+  elseif said:find("is for another Kosmos", 1, true) then
     if f.package and f.server then
       out.why = ("This app needs an update (%s)."):format(size(f.bytes))
       out.buttons = { { text = "Cancel", action = "close" },
@@ -125,7 +125,7 @@ function why.explain(f)
     out.why = "It quit while starting."
     out.buttons = { { text = "Show Log", action = "log", left = true }, ok }
   elseif said:find("no such program", 1, true) or said:find("no such file", 1, true) then
-    out.why = "Its program is not on this machine any more."
+    out.why = "This machine no longer has its program."
     out.buttons = { { text = "Show in Tracker", action = "tracker", left = true }, ok }
   else
     out.why = said ~= "" and said or "No reason given."

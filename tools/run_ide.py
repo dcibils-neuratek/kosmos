@@ -291,7 +291,7 @@ def main():
         guest.proc.stdin.flush()
         # p.lua still has the new line the stray `end` was typed on, so the
         # first close is refused with a word, and the second closes it.
-        refused = said("ide: p.lua is not saved", mark, 10)
+        refused = said("ide: p.lua has unsaved changes", mark, 10)
         check(refused is not None,
               "closing p.lua with a change in it did not ask first")
 
@@ -601,7 +601,7 @@ def main():
         # under QEMU, which has none, the window saying so.
         mark = len(guest.seen)
         guest.type("wm /Kosmos/Tutorial/15-GPU/pattern.lua")
-        check(said("pattern: ", mark, 120) == "no Intel GPU here - no Intel GPU this driver knows",
+        check(said("pattern: ", mark, 120) == "no Intel GPU here - no Intel GPU that Kosmos knows",
               "lesson 15's finished project did not say there is no Intel GPU here")
         stop_desktop()
         # Lesson 16's: Calculator opened and pressed by it, and read.

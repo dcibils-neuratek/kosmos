@@ -221,7 +221,7 @@ def main():
         mark = step("E1")
         check(line(r"network: ethernet off\r?\n", mark, 5), "the click was not painted off", guest.seen[mark:])
         check(line(r"net: the cable turned off", mark, 5) and
-              line(r"net: no interface carries anything; the address is forgotten", mark, 5),
+              line(r"net: no interface has a link; dropped the address", mark, 5),
               "the stack did not say the cable off and the address forgotten", guest.seen[mark:])
         check(line(r"net: the cable's address by DHCP; asking", mark, 5),
               "the stack did not ask DHCP with the cable on again", guest.seen[mark:])
@@ -243,7 +243,7 @@ def main():
         session.sock.sendall(b"service restart net\r\n")
         check(guest.seen.find("net: started again", mark) >= 0 or line(r"net: started again", mark, 40),
               "the stack was not started again", guest.seen[mark:])
-        check(line(r"net: each interface's settings, as the stack before had them", mark, 20)
+        check(line(r"net: each interface's settings, as before the restart", mark, 20)
               and line(r"net: the cable's address by hand: 10\.0\.2\.15", mark, 20),
               "the stack started again did not apply the cable's typed address", guest.seen[mark:])
         session = S.connect(telnet, 60)

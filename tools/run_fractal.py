@@ -75,7 +75,7 @@ def main():
         R.started(guest)
 
         none = said(re.compile(r"fractal: gpu - (.*); the processor draws"), mark, 60)
-        check(none is not None and none.group(1) == "no Intel GPU this driver knows",
+        check(none is not None and none.group(1) == "no Intel GPU that Kosmos knows",
               "GPU Fractal did not say there is no Intel GPU here: %r" % (none and none.group(0)))
 
         first = said(FRAME, mark, 90)

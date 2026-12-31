@@ -387,7 +387,7 @@ void notify_server(long endpoint, long console_cap, long kept_cap)
                 say_begin(&line);
                 say_text(&line, "notify: started again; numbering from ");
                 say_dec(&line, next_id);
-                say_text(&line, ", what was said before it lost");
+                say_text(&line, "; the earlier ones are gone");
                 say_send(console, &line);
             }
 

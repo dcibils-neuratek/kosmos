@@ -210,8 +210,8 @@ local function copy_in(path)
   local attrs = fs.getattr(path)
 
   if attrs and attrs.kind == "directory" then
-    notify.post{ title = "Windows can't take a folder dropped",
-                 body = "Give " .. name .. " to Windows in Windows Settings, as a drive of its own." }
+    notify.post{ title = "You can't drop a folder on Windows",
+                 body = "Give " .. name .. " to Windows in Windows Settings, as its own drive." }
     return false
   end
 
@@ -246,7 +246,7 @@ local function draw_confirm(s)
   local lines = { { text = "From " .. confirm.path }, { text = built } }
 
   if f.dll then
-    lines[3] = { text = "A library, which other programs load; it does not run by itself.", bad = true }
+    lines[3] = { text = "A library that other programs load. It does not run by itself.", bad = true }
   elseif not f.runs then
     lines[3] = { text = "Built for " .. tostring(f.arch) .. ", which this machine can't run.", bad = true }
   end

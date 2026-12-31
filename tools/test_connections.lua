@@ -44,7 +44,7 @@ local function usb(t) t.kind = "usb"; return t end
 local p = page({ usb{ link = "up", mbps = 1000, in_use = true }, { kind = "wifi", link = "up" } }, JOINED)
 
 eq(p.say, "You are online through the cable.", "both: the sentence")
-eq(p.more, "Wi-Fi is joined and takes over if the cable is unplugged.", "both: the line")
+eq(p.more, "Wi-Fi is connected and takes over if you unplug the cable.", "both: the line")
 eq(p.rows[1].line, "192.168.1.20 · 1000 Mbps", "both: the cable")
 eq(p.rows[1].word, "In use", "both: the cable's word")
 eq(p.rows[2].line, "Joined to Maple · strong signal", "both: Wi-Fi")
@@ -55,7 +55,7 @@ eq(p.notes.ethernet .. "/" .. p.notes.wifi, "In use/Ready", "both: the sidebar")
 p = page({ usb{ link = "down", changed = 60 }, { kind = "wifi", link = "up", in_use = true } }, JOINED, nil,
          { now = 14 * 3600 + 33 * 60 })
 eq(p.say, "You are online through Wi-Fi.", "out: the sentence")
-eq(p.more, "The cable was unplugged at 14:32.", "out: the line")
+eq(p.more, "The cable disconnected at 14:32.", "out: the line")
 eq(p.rows[1].word .. "/" .. p.rows[1].line, "Not connected/No cable", "out: the cable")
 eq(p.rows[2].line, "192.168.1.20 · Maple · 86 Mbps", "out: Wi-Fi")
 eq(p.notes.ethernet, "No cable", "out: the sidebar")
@@ -86,7 +86,7 @@ eq(p.more, "Moving to the cable.", "back first")
 -- The adapter itself out.
 p = page({ usb{ link = "down", gone = true, changed = 5 }, { kind = "wifi", link = "up", in_use = true } }, JOINED,
          nil, { now = 60 })
-eq(p.more, "The Ethernet adapter was unplugged at 00:00.", "gone: the line")
+eq(p.more, "The Ethernet adapter disconnected at 00:00.", "gone: the line")
 eq(p.rows[1].line, "Not plugged in", "gone: the row")
 
 -- A radio that has joined nothing has a row, in its place in the order.
@@ -100,7 +100,7 @@ eq(p.rows[1].kind, "wifi", "a radio not joined, put first")
 -- Turned off, two cables, no address, nothing at all.
 p = page({ { kind = "ethernet", link = "up", mbps = 1000, in_use = true }, usb{ link = "up", mbps = 1000 } },
          { radio = "radio", state = "off" })
-eq(p.more, "The other cable is connected and takes over if this one is unplugged.", "two cables")
+eq(p.more, "The other cable is connected and takes over if you unplug this one.", "two cables")
 eq(p.rows[2].line .. p.rows[2].word, "1000 MbpsReady", "two cables: the second")
 eq(p.rows[3].word .. p.notes.wifi, "OffOff", "two cables: Wi-Fi off")
 p = page({ usb{ link = "up", in_use = true } }, nil, {})
@@ -115,9 +115,9 @@ eq(p.vpn .. "/" .. p.firewall, "On, through Home/On, Public network: only answer
 -- What a person is told of a move.
 local cable, radio = usb{ link = "up", in_use = true }, { kind = "wifi", link = "up", in_use = true }
 
-eq(C.moved({ cable }, { usb{ link = "down" }, radio }), "Using Wi-Fi: the cable was unplugged", "moved down")
+eq(C.moved({ cable }, { usb{ link = "down" }, radio }), "Using Wi-Fi: the cable disconnected", "moved down")
 eq(C.moved({ cable }, { usb{ link = "down", gone = true }, radio }),
-   "Using Wi-Fi: the Ethernet adapter was unplugged", "moved, the adapter out")
+   "Using Wi-Fi: the Ethernet adapter disconnected", "moved, the adapter out")
 eq(C.moved({ usb{ link = "down" }, radio }, { cable, { kind = "wifi", link = "up" } }), nil, "moved back up")
 eq(C.moved({ cable }, { usb{ link = "up", off = true }, radio }), nil, "turned off by a person")
 eq(C.moved(nil, { cable }), nil, "the first time")

@@ -29,7 +29,7 @@ local interpreted = words[1] == "--no-jit"
 if interpreted then
   table.remove(words, 1)
   if not jsc.no_jit() then
-    print("jsc: the JIT could not be turned off")
+    print("jsc: couldn't turn the JIT off")
     return
   end
 end

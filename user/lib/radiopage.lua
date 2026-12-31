@@ -63,7 +63,7 @@ function page:save()
 
   local ok, why = fs.write(radiopage.FILE, stations.pack(self.list))
 
-  if not ok then print("radio: the stations were not kept: " .. tostring(why)) end
+  if not ok then print("radio: couldn't save the stations: " .. tostring(why)) end
   return ok, why
 end
 
@@ -200,7 +200,7 @@ function page:tick_probe()
     if sys.ticks() - p.typed < self.hz * 6 // 10 then return false end
 
     if not address:lower():match("^https?://[^/%s]+") then
-      p.answer = { why = "An address begins with http:// or https://" }
+      p.answer = { why = "An address starts with http:// or https://" }
     else
       local why
 

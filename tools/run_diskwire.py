@@ -332,7 +332,7 @@ def main():
         guest.type("run /Home/wire.lua")
         guest.wait_for("PAGED ", "the paged query, which comes last")
         guest.type("checkhome")
-        guest.wait_for("looked at", "checkhome's last line")
+        guest.wait_for(": checked ", "checkhome's last line")
         time.sleep(0.5)
         guest._read_available()
     finally:
@@ -399,9 +399,9 @@ def main():
         fails.append("a folder of sixty listed in pages, one removed after the first, gave %s names"
                      % (listed.group(1) if listed else "no"))
 
-    for want in ("/Home/Hurt: cannot be read: a directory entry is malformed",
+    for want in ("/Home/Hurt: couldn't read it: a directory entry is damaged",
                  "/Home/Files/hurt: the 4 KB at byte 4096 are another file's attributes",
-                 "looked at, 2 damaged; nothing was changed"):
+                 "files, 2 damaged; nothing changed"):
         if want not in said:
             fails.append("checkhome did not say `%s`" % want)
 

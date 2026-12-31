@@ -175,8 +175,8 @@ end
 
 local function state()
   if now.line then
-    return { icon = "warning", ink = "bad", title = "The settings cannot be read",
-             note = ("Nobody may connect. Line %d of the firewall's settings is not one it knows.")
+    return { icon = "warning", ink = "bad", title = "Couldn't read the settings",
+             note = ("Nobody can connect. The firewall doesn't understand line %d of its settings.")
                     :format(now.line),
              control = button("Start Over", function() act("reset") end) }
   end
@@ -196,11 +196,12 @@ local function state()
   elseif not now.home then
     b.note = "This is a Public network. Nobody on it can reach this computer."
   else
-    b.note = "Only what you turned on can be reached, and only from your local network."
+    b.note = "Your local network can reach only what you turned on."
 
     for _, p in ipairs(now.programs) do
       if p.running and p.reach == "anyone" then
-        b.note = ("Only what you turned on can be reached. %s answers the internet too."):format(p.name)
+        b.note = ("Others can reach only what you turned on. %s answers the internet "
+                  .. "too."):format(p.name)
       end
     end
   end
@@ -247,7 +248,7 @@ local function overview()
                     .. "used before starts as Public." },
            { name = "Today", rows = {
                { label = "Connections refused", value = tostring(now.stopped),
-                 note = now.addresses == 0 and "nobody was stopped"
+                 note = now.addresses == 0 and "it stopped nobody"
                         or ("from %d address%s"):format(now.addresses, now.addresses == 1 and "" or "es"),
                  control = button("Show", function() rebuild("activity") end) } } },
            { name = "In a hurry", rows = {
@@ -312,9 +313,9 @@ local function incoming()
   local out = { { name = "Services on this computer", rows = services,
                   note = now.on and not now.home and now.here.kind ~= "none"
                          and "This is a Public network, so nobody on it can reach any of them."
-                         or "Services are turned on in Servers. Everything else is closed." } }
+                         or "Turn services on in Servers. Everything else is closed." } }
 
-  if #others > 0 then out[2] = { name = "Programs that asked to be reached", rows = others } end
+  if #others > 0 then out[2] = { name = "Programs that accept connections", rows = others } end
 
   out[#out + 1] = { name = "How this computer answers",
                     rows = { { label = "Answer when another computer looks for it",
@@ -374,7 +375,8 @@ local function activity()
   end
 
   if #out == 0 then
-    out[1] = { rows = { { label = now.activity and "Nobody was stopped" or "Reading\u{2026}" } } }
+    out[1] = { rows = { { label = now.activity and "The firewall stopped nobody"
+                                 or "Reading\u{2026}" } } }
   else
     out[#out + 1] = { actions = { button("Clear", function()
       now.activity = {}
@@ -382,7 +384,8 @@ local function activity()
     end) } }
   end
 
-  out[#out].note = "Kept for seven days on this computer. What was sent is never kept, only who and where."
+  out[#out].note = "Kosmos keeps this list for seven days on this computer. It records who and "
+                   .. "where, never what they sent."
   return out
 end
 

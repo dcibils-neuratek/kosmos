@@ -210,7 +210,7 @@ def main():
         check(until(RADIO, at), "H5: no address through Wi-Fi with the cable out", at)
         at = len(guest.seen)
         guest._qmp("set_link", {"name": "net0", "up": True})
-        check(until(r"net: nobody gives an address through wire \d", at, 40), "H5: it kept asking the cable", at)
+        check(until(r"net: no server gives an address through wire \d", at, 40), "H5: it kept asking the cable", at)
         check(until(RADIO, at), "H5: it did not go back to Wi-Fi", at)
         router.gives = True
         at = len(guest.seen)

@@ -664,9 +664,9 @@ static bool device(uint64_t *sectors, uint32_t *most, const char **why)
     if (stick.use) {
         if (!stick_found()) {
             *why = drive.named && stick.automatic
-                   ? "no partition on this machine holds this drive"
+                   ? "this machine has no partition for this drive"
                    : drive.named && !stick.have_wanted
-                   ? "this machine was not started with this drive"
+                   ? "this machine started without this drive"
                    : "the USB stick's Kosmos partition is not there yet";
             return false;
         }
@@ -858,18 +858,18 @@ static bool mounted(void)
             int r = kfs_mkfs(&A->kfs, sectors, stamp(), drive.layout, &SB);
 
             if (r != KFS_OK) {
-                tell("it is blank and would not format: ", 0, false, kfs_why(r));
+                tell("the disk is blank and Kosmos couldn't format it: ", 0, false, kfs_why(r));
                 return false;
             }
 
-            tell("it was blank, so it has been formatted", 0, false, NULL);
+            tell("the disk was blank, so Kosmos formatted it", 0, false, NULL);
         } else {
             if (!told_unreadable) {
                 told_unreadable = true;
-                tell(asks ? "this partition holds no Kosmos filesystem, so it has "
-                            "been left alone; `mkfs --yes` makes one"
-                          : "there is something on this disk that is not a filesystem "
-                            "this understands, so it has been left alone", 0, false, NULL);
+                tell(asks ? "this partition has no Kosmos filesystem. Kosmos "
+                            "left it alone; `mkfs --yes` makes one"
+                          : "Kosmos can't read what is on this disk, so it left "
+                            "the disk alone", 0, false, NULL);
             }
 
             return false;
@@ -888,9 +888,10 @@ static bool mounted(void)
      */
     if (SB.version < KFS_VERSION) {
         if (kfs_upgrade(&A->kfs, &SB) == KFS_OK) {
-            tell("the disk is kfs version 2 now: what is made on it keeps when", 0, false, NULL);
+            tell("the disk is kfs version 2 now: new files keep their creation "
+                 "date", 0, false, NULL);
         } else {
-            tell("the disk could not be made kfs version 2; it is read as version 1", 0, false, NULL);
+            tell("couldn't update the disk to kfs version 2; it stays version 1", 0, false, NULL);
         }
     }
 
@@ -973,7 +974,7 @@ static int group_commit(void)
 
         say_begin(&line);
         say_text(&line, drive.tag);
-        say_text(&line, "a group of writes could not be committed: ");
+        say_text(&line, "couldn't commit a group of writes: ");
         say_text(&line, kfs_why(r));
         say_send(console, &line);
     }
@@ -2160,7 +2161,7 @@ static void op_super(struct disk_reply *rp)
     if (kfs_free_blocks(&A->kfs, &SB, &s->free_blocks) == KFS_OK) {
         s->free_known = 1;
     } else {
-        put_text(s->free_why, sizeof s->free_why, "the bitmap would not read");
+        put_text(s->free_why, sizeof s->free_why, "couldn't read the bitmap");
     }
 }
 
@@ -2575,7 +2576,8 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
 
     for (size_t d = 0; fixed && d < sizeof DOORS / sizeof DOORS[0]; d++) {
         if (!narrowing_fixed(&narrowings, d, DOORS[d])) {
-            say(console, "diskfs: no memory for a door; it refuses what is asked of it\n");
+            say(console, "diskfs: no memory for a door; it refuses every "
+                         "request\n");
         }
     }
 

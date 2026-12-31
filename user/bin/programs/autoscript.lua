@@ -16,7 +16,7 @@ local name = tostring(args or "")
 local start, no = fs.send(AUTOD, { type = "script_start" })
 
 if not (start and start.ok) then
-  print("autoscript: this is run by autod - " .. tostring(no or (start and start.error)))
+  print("autoscript: only autod can run this - " .. tostring(no or (start and start.error)))
   return
 end
 

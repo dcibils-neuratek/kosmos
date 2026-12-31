@@ -761,7 +761,7 @@ void console_attach_screen(const struct fb *fb, const char *title)
         uint32_t was = fg;
 
         fg = 0xffd29922;
-        replay("[earlier output was lost: the replay buffer filled]\n");
+        replay("[the replay buffer is full: earlier output is missing]\n");
         fg = was;
     }
 

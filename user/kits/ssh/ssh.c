@@ -668,8 +668,9 @@ static void got_kexinit(struct ssh *s, const uint8_t *p, size_t n, unsigned pack
         !ssh_namelist_has(list[6], len[6], COMP) ||
         !ssh_namelist_has(list[7], len[7], COMP)) {
         ssh_disconnect(s, SSH_DISCONNECT_KEY_EXCHANGE_FAILED,
-                       "no algorithms in common: this machine speaks curve25519-sha256, "
-                       "ssh-ed25519 and chacha20-poly1305@openssh.com");
+                       "no shared algorithms: this machine has "
+                       "curve25519-sha256, ssh-ed25519 and "
+                       "chacha20-poly1305@openssh.com");
         return;
     }
     if (!s->first_done)
@@ -728,7 +729,8 @@ static void got_ecdh_init(struct ssh *s, const uint8_t *p, size_t n)
     memcpy(qcopy, qc, 32);
     exchange_hash(s, ks, ks_n, qcopy, s->e_pub);
     if (!s->io.sign || s->io.sign(s->io.ctx, s->h, 32, sig)) {
-        ssh_disconnect(s, SSH_DISCONNECT_KEY_EXCHANGE_FAILED, "the host key could not sign");
+        ssh_disconnect(s, SSH_DISCONNECT_KEY_EXCHANGE_FAILED, "the host key couldn't "
+                                                              "sign");
         return;
     }
 
@@ -782,7 +784,7 @@ static void got_ecdh_reply(struct ssh *s, const uint8_t *p, size_t n)
     exchange_hash(s, ks, ks_n, s->e_pub, qs);
     if (ed25519_verify(sig, s->h, 32, pub) != 0) {
         ssh_disconnect(s, SSH_DISCONNECT_KEY_EXCHANGE_FAILED,
-                       "the server's signature of the exchange does not hold");
+                       "the server's signature is wrong");
         return;
     }
     if (s->first_done && memcmp(pub, s->host_pub, 32) != 0) {
@@ -792,7 +794,8 @@ static void got_ecdh_reply(struct ssh *s, const uint8_t *p, size_t n)
     }
     memcpy(s->host_pub, pub, 32);
     if (!s->first_done && s->io.host_key && s->io.host_key(s->io.ctx, s->host_pub) != 0) {
-        ssh_disconnect(s, SSH_DISCONNECT_HOST_KEY_NOT_VERIFIABLE, "the server's key was refused");
+        ssh_disconnect(s, SSH_DISCONNECT_HOST_KEY_NOT_VERIFIABLE, "Kosmos refused the "
+                                                                  "server's key");
         return;
     }
     keys_and_newkeys(s);
@@ -874,7 +877,8 @@ static void dispatch(struct ssh *s, const uint8_t *p, size_t n, unsigned packets
         return;
     }
     if (is_kex(t) || !s->first_done) {
-        ssh_disconnect(s, SSH_DISCONNECT_PROTOCOL_ERROR, "a message before the keys were agreed");
+        ssh_disconnect(s, SSH_DISCONNECT_PROTOCOL_ERROR, "a message before the key "
+                                                         "exchange");
         return;
     }
     if (s->io.packet)
@@ -968,7 +972,8 @@ static void take_packets(struct ssh *s)
             poly1305(block, b, 4 + len, tag);
             wipe(block, sizeof block);
             if (!equal16(tag, b + 4 + len)) {
-                ssh_disconnect(s, SSH_DISCONNECT_MAC_ERROR, "a packet whose tag does not hold");
+                ssh_disconnect(s, SSH_DISCONNECT_MAC_ERROR, "a packet with a wrong "
+                                                            "tag");
                 return;
             }
             chacha20(s->rx.key, 1, nonce, b + 4, b + 4, len);

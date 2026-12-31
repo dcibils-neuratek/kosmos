@@ -61,7 +61,7 @@ LINES = [
     "tun: TCP through the tunnel, 20000 bytes, mss 1380, segments at most",
     "tun: names asked of 10.7.0.1, through the tunnel",
     "tun: the kill switch dropped",
-    "tun: a connection refused by the kill switch",
+    "tun: the kill switch refused a connection",
     "tun: with the tunnel down and no kill switch, through the card",
 ]
 

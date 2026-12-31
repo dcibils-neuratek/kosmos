@@ -78,7 +78,7 @@ end
 local far_from, far_to = remote(from), remote(to)
 
 if (far_from and far_to) or not (far_from or far_to) then
-  print("scp: one side is here and the other user@host:path")
+  print("scp: one side must be a path here and the other user@host:path")
   print(USAGE)
   sys.exit(2)
 end
@@ -146,14 +146,14 @@ if not was_connected then
     say(("The key of %s is new to this machine:\n  %s\n"):format(here, tostring(k.fingerprint)))
     say("Connect, and remember it? (yes/no) ")
 
-    if askline.read(say, true) ~= "yes" then fail("the server's key was not accepted") end
+    if askline.read(say, true) ~= "yes" then fail("you did not accept the server's key") end
 
     local remembered, not_why = knownhosts.remember(here, key)
-    if not remembered then say("scp: the key was not kept: " .. tostring(not_why) .. "\n") end
+    if not remembered then say("scp: couldn't save the key: " .. tostring(not_why) .. "\n") end
   elseif kept ~= key then
     say(("WARNING: the key of %s HAS CHANGED.\n  It is now %s.\n"):format(here, tostring(k.fingerprint)))
-    say(("If the server was set up again, take its line out of %s.\n"):format(knownhosts.FILE))
-    fail("refused, and no password sent")
+    say(("If someone set up the server again, remove its line from %s.\n"):format(knownhosts.FILE))
+    fail("stopped, and sent no password")
   end
 
   say(("%s@%s's password: "):format(user, far.host))
@@ -217,14 +217,14 @@ local ok, why = fs.write(job, { copies = { { from = source, to = target } }, ans
 
 if not ok then
   let_go()
-  fail("the copy could not be written down: " .. tostring(why))
+  fail("couldn't save the copy's job: " .. tostring(why))
 end
 
 ok, why = run("/Kosmos/Programs/cp.lua", "--job " .. files.quote(job), false)
 
 if not ok then
   let_go()
-  fail("cp could not be started: " .. tostring(why))
+  fail("couldn't start cp: " .. tostring(why))
 end
 
 -- The job says how it went in its `.state`; `cp` has written its last one

@@ -499,7 +499,7 @@ def look(guest, telnet, vnc, seen, fails):
 
     # Nobody looking: the window manager lets its copy go.
     try:
-        guest.wait_for("wm: the screen is no longer watched (not asked for five seconds)",
+        guest.wait_for("wm: stopped sharing the screen (not asked for five seconds)",
                        "let the screen's copy go")
     except Exception as e:                  # noqa: BLE001 - said as a failure
         fails.append("the window manager kept copying the screen with nobody "
@@ -928,7 +928,7 @@ def main():
                      "answering after: %r, then %r" % (said.get("long", "")[-200:],
                                                       said.get("after_long", "")[-120:]))
 
-    if "monitor: the desktop has the screen" not in said.get("monitor", ""):
+    if "monitor: the desktop is using the screen" not in said.get("monitor", ""):
         fails.append("a program at a prompt was handed the screen while the desktop "
                      "ran: %r" % said.get("monitor"))
 
@@ -1009,8 +1009,8 @@ def main():
         end = time.monotonic() + 15
 
         while (time.monotonic() < end
-               and guest.seen.count("wm: the screen is watched by")
-               > guest.seen.count("wm: the screen is no longer watched")):
+               and guest.seen.count("wm: sharing the screen with")
+               > guest.seen.count("wm: stopped sharing the screen")):
             time.sleep(0.2)
             guest._read_available()
 
@@ -1046,9 +1046,9 @@ def main():
         viewer.close()
         time.sleep(1)
         guest._read_available()
-        seen["edge"] = (moved, during.count("wm: the screen is watched by"))
-        seen["shot"] = (shot, during.count("no longer watched (let go)"),
-                        during.count("no longer watched ("))
+        seen["edge"] = (moved, during.count("wm: sharing the screen with"))
+        seen["shot"] = (shot, during.count("stopped sharing the screen (let go)"),
+                        during.count("stopped sharing the screen ("))
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the second boot stopped: %s: %s" % (type(e).__name__, e))
     finally:
@@ -1062,7 +1062,7 @@ def main():
         if " died: " in out:
             fails.append("something died: " + out[out.find(" died: ") - 80:][:400])
 
-    for line in ("wm: lending the desktop to vncd", "wm: the screen is watched",
+    for line in ("wm: lending the desktop to vncd", "wm: sharing the screen with",
                  "vncd: 10.0.2.2  connected"):
         if line not in guest.seen:
             fails.append("the log never said %r" % line)

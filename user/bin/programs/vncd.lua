@@ -149,7 +149,7 @@ local function watch()
     screen, why, lent = wmproto.screen()
 
     if not screen and not lent then
-      return nil, why .. " - this is started from the desktop: the Servers "
+      return nil, why .. " - start this from the desktop: the Servers "
                   .. "window, or open vncd"
     end
 
@@ -195,7 +195,7 @@ local function layout()
   local keys, why = keyboard.keys(keyboard.chosen())
 
   if not keys then
-    print("vncd: the layout could not be read, " .. tostring(why))
+    print("vncd: couldn't read the layout, " .. tostring(why))
     return nil
   end
 
@@ -470,7 +470,7 @@ local function take(v)
       v.control = control
 
       if pass and not challenge() then
-        net:note(ipv4.text(v.from) .. "  refused: a password is kept and this machine "
+        net:note(ipv4.text(v.from) .. "  refused: there is a password, but this machine "
              .. "has no randomness to ask it with")
         send(v, string.pack(">I4", 0) .. string.pack(">s4", "no randomness for a challenge"))
         return false, "no randomness"
@@ -538,7 +538,7 @@ local function take(v)
       local kind = inb:byte(1)
       local need = rfb.CLIENT_SIZE[kind]
 
-      if not need then return false, "a message this does not know: " .. kind end
+      if not need then return false, "a message vncd does not know: " .. kind end
       if #inb < need then return true end
 
       if kind == 0 then
@@ -546,7 +546,7 @@ local function take(v)
         local format, truecolour = rfb.read_format(inb, 5)
 
         if not truecolour or (format.bpp ~= 8 and format.bpp ~= 16 and format.bpp ~= 32) then
-          return false, "asks for a colour map, which this does not serve"
+          return false, "asks for a colour map, which vncd does not support"
         end
 
         v.format = format
@@ -628,7 +628,7 @@ local function take(v)
       elseif kind == 6 then
         -- ClientCutText: the length, then the text.
         v.taking = { left = string.unpack(">I4", inb, 5) }
-        if v.taking.left > CUT_MOST then return false, "more text than is taken here" end
+        if v.taking.left > CUT_MOST then return false, "more text than vncd accepts" end
         v.inb = inb:sub(9)
       end
     end

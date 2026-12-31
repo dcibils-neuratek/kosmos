@@ -2404,7 +2404,7 @@ if DOCKED then
           absent[name] = (not there) or nil
           changed = true
           print(("deskbar: the dock's %s %s"):format(name,
-                there and "is installed" or "names no program there is"))
+                there and "is installed" or "has no program"))
         end
       end
     end
@@ -3114,7 +3114,8 @@ if DOCKED then
       -- Offered by the package server: the window manager brings it and
       -- opens it, and the dock shows it coming (`docs/packages.md` P6).
       fs.send("/Running/wm", { type = "launch", program = arg, wait = false })
-      print(("deskbar: the dock's %s is offered, so installed and launched"):format(arg))
+      print(("deskbar: the dock's %s comes from the package server; installing and launching it")
+            :format(arg))
     elseif what == "launch" and it.absent then
       -- Nothing to start: said where the press was, and nothing asked.
       local attrs = programs[it.name]
@@ -4029,14 +4030,14 @@ do
         notify.post{ title = name,
                      body = playing == name and "Plugged in. Sound is playing here."
                             or ("Plugged in. Sound stays on " .. where .. ".") }
-        print("deskbar: told that " .. name .. " was plugged in; playing on " .. where)
+        print("deskbar: told that you plugged in " .. name .. "; playing on " .. where)
       end
     end
 
     for name in pairs(before) do
       if not now[name] then
         notify.post{ title = name .. " unplugged", body = "Sound is playing on " .. where .. "." }
-        print("deskbar: told that " .. name .. " was unplugged; playing on " .. where)
+        print("deskbar: told that you unplugged " .. name .. "; playing on " .. where)
       end
     end
 

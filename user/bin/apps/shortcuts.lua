@@ -326,7 +326,7 @@ local function verdict(r, chord)
   if not other then return "free", ("%s is free."):format(spaced(chord)) end
 
   if other.fixed or not changeable(other) then
-    return "fixed", ("%s is used by %s and cannot change."):format(spaced(chord), does(other))
+    return "fixed", ("%s uses %s, and you can't change it."):format(does(other), spaced(chord))
   end
 
   -- "Super M already opens Mail, one of yours" - the drawing's sentence.
@@ -335,7 +335,7 @@ local function verdict(r, chord)
                                                               name_of(other.program)), other
   end
 
-  return "taken", ("%s is already used by %s."):format(spaced(chord), does(other)), other
+  return "taken", ("%s already uses %s."):format(does(other), spaced(chord)), other
 end
 
 local function stop_editing()

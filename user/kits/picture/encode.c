@@ -65,7 +65,7 @@ static void png_out_write(png_structp png, png_bytep bytes, png_size_t n)
 
     if (!o->failed && o->io->write(o->io->user, bytes, n) != 0) {
         o->failed = 1;
-        png_error(png, "the file could not be written");
+        png_error(png, "couldn't write the file");
     }
 }
 
@@ -404,12 +404,12 @@ static int encode_webp(const void *rows, unsigned w, unsigned h, unsigned depth,
     int ok;
 
     if (w > WEBP_MAX_DIMENSION || h > WEBP_MAX_DIMENSION) {
-        *why = "WebP holds pictures up to 16383 pixels a side";
+        *why = "WebP pictures can be up to 16383 pixels a side";
         return PICTURE_REFUSED;
     }
 
     if (!WebPConfigInit(&config) || !WebPPictureInit(&pic)) {
-        *why = "libwebp is not the version it was built against";
+        *why = "this is the wrong version of libwebp";
         return PICTURE_BROKEN;
     }
 
@@ -460,7 +460,8 @@ static int encode_webp(const void *rows, unsigned w, unsigned h, unsigned depth,
     free(o.held);
 
     if (!ok) {
-        *why = o.failed ? "the file could not be written" : "libwebp could not encode it";
+        *why = o.failed ? "couldn't write the file" : "libwebp couldn't encode "
+                                                            "it";
         return o.failed ? PICTURE_NO_MEMORY : PICTURE_BROKEN;
     }
 

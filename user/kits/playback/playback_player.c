@@ -319,7 +319,7 @@ static struct playback *player_open(int kind, long rate, long channels, long bit
     }
 
     if (pb_open(&pl->core, (enum pb_kind)kind, rate, channels, bits) != 0) {
-        *why = pl->core.why ? pl->core.why : "this sound cannot be played";
+        *why = pl->core.why ? pl->core.why : "Kosmos can't play this sound";
         player_free(pl);
         return NULL;
     }
@@ -353,7 +353,7 @@ struct playback *playback_open(int kind, long rate, long channels,
     (void)config_n;
 
     if (kind == PLAYBACK_PCM) {
-        *why = "decoded sound is opened with playback_open_pcm";
+        *why = "open decoded sound with playback_open_pcm";
         return NULL;
     }
 
@@ -372,7 +372,7 @@ struct playback *playback_open_pcm(int format, long rate, long channels,
 
     if (pb_stream_bits((uint32_t)format, 0) == 0 || rate < (long)AUDIO_RATE_MIN
         || rate > (long)AUDIO_RATE_MAX || channels < 1 || channels > 2) {
-        *why = "decoded sound in a format this cannot play";
+        *why = "Kosmos can't play decoded sound in this format";
         return NULL;
     }
 
@@ -460,7 +460,7 @@ int playback_song(struct playback *pl, const struct playback_song *song, const c
     }
 
     if (bits == 0 || !audio_format_valid(song->rate, bits, song->channels)) {
-        *why = "a song in a format this cannot play";
+        *why = "Kosmos can't play this song's format";
         return -1;
     }
 

@@ -105,7 +105,7 @@ static void got_auth_request(struct ssh_conn *c, const uint8_t *p, size_t n)
     if (c->authed)
         return;                 /* RFC 4252 5.1: ignored once signed in */
     if (c->auth_pending) {
-        protocol_error(c, "a request while a password is being checked");
+        protocol_error(c, "a request during the password check");
         return;
     }
     ssh_rd_init(&r, p, n);
@@ -549,7 +549,8 @@ static void got_open(struct ssh_conn *c, const uint8_t *p, size_t n)
         ssh_put_u8(&w, SSH_MSG_CHANNEL_OPEN_FAILURE);
         ssh_put_u32(&w, peer);
         ssh_put_u32(&w, reason);
-        ssh_put_cstr(&w, reason == 4 ? "too many sessions" : "only sessions are served here");
+        ssh_put_cstr(&w, reason == 4 ? "too many sessions" : "this server offers only "
+                                                             "sessions");
         ssh_put_cstr(&w, "");
         send_wr(c, &w);
         return;
@@ -578,7 +579,7 @@ static void got_open_reply(struct ssh_conn *c, const uint8_t *p, size_t n, int o
     ssh_rd_init(&r, p, n);
     r.at = 1;
     if (ssh_get_u32(&r, &id) || !chan_at(c, id) || c->chan[id].open) {
-        protocol_error(c, "an answer to a channel never opened");
+        protocol_error(c, "an answer to an unknown channel");
         return;
     }
     struct ssh_chan *ch = &c->chan[id];

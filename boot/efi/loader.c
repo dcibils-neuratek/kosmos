@@ -708,8 +708,7 @@ static bool claim_range(uint64_t lo, uint64_t hi, uint64_t *borrowed,
                                        (to - from) / PAGE, &from);
 
         if (*status != EFI_SUCCESS) {
-            say("the firmware would not let the kernel's free pages be "
-                "claimed");
+            say("the firmware refused the pages the kernel needs");
             return false;
         }
     }
@@ -999,7 +998,7 @@ static const char *against_build(const struct source *src, const char16 *name,
         add_text(&l, what);
         add_text(&l, ": no sums beside it on ");
         add_text(&l, from_where(src));
-        add_text(&l, ", so what was read is not checked against the build");
+        add_text(&l, ", so the loader cannot check it against the build");
         send(&l);
         return NULL;
     }
@@ -1014,7 +1013,7 @@ static const char *against_build(const struct source *src, const char16 *name,
         || boot->allocate_pool(LOADER_DATA, sums_size + 1, &pool) != EFI_SUCCESS
         || source_read(src, name, net_name, pool, sums_size, &got) != EFI_SUCCESS
         || got != sums_size) {
-        return "the build's sums could not be read";
+        return "couldn't read the build's sums";
     }
 
     sums_check(data, size, pool, sums_size, &r);
@@ -1138,8 +1137,8 @@ static void choose_place(struct source *src, struct place *p)
     src->places = true;
 
     if (!choice_read(file, got, &c)) {
-        say("which Kosmos to start cannot be read on this stick; the first "
-            "one is");
+        say("couldn't read which Kosmos to start on this stick; starting the "
+            "first one");
         p->number = 1;
         p->size = summed_size(src);
         return;
@@ -1156,8 +1155,8 @@ static void choose_place(struct source *src, struct place *p)
         careful = false;
 
         if (changed) {
-            say("the stick will not take a note that the new Kosmos was tried, "
-                "so the one from before starts");
+            say("couldn't note on the stick that the new Kosmos starts now, "
+                "so the old one starts");
             p->number = c.good;
             changed = false;
         }
@@ -1178,13 +1177,14 @@ static void choose_place(struct source *src, struct place *p)
     add_text(&l, "the Kosmos in place ");
     add_dec(&l, p->number);
     add_text(&l, new_one ? ", new, for the first time"
-                 : p->back ? ": the new one was started and did not get there"
+                 : p->back ? ": the new one started and did not reach the "
+                             "desktop"
                  : ", the one that worked last");
     send(&l);
 
     if (careful) {
-        say("the last start did not finish: the drivers the desktop can do "
-            "without are left out of this one");
+        say("the last start did not finish: this one leaves out the drivers "
+            "the desktop can do without");
     }
 }
 
@@ -1568,7 +1568,7 @@ static const char *probe_screen(struct screen *s, uint32_t *mode,
         break;
 
     default:
-        return "the firmware's screen cannot be drawn into directly; Kosmos "
+        return "the loader cannot draw on the firmware's screen; Kosmos "
                "starts without one";
     }
 
@@ -1928,8 +1928,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
         add_ip(&l, &src.server);
         send(&l);
     } else {
-        return refuse("the stick's partition cannot be read as a filesystem, "
-                      "and this is not a network boot", status);
+        return refuse("couldn't read a filesystem on the stick, and this is "
+                      "not a network boot", status);
     }
 
     /*
@@ -1969,10 +1969,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     }
 
     if (status != EFI_SUCCESS) {
-        return refuse(src.root != NULL ? "the kernel could not be read off "
-                                         "the stick"
-                                       : "the kernel's header could not be "
-                                         "fetched over the network", status);
+        return refuse(src.root != NULL ? "couldn't read the kernel off the "
+                                         "stick"
+                                       : "couldn't get the kernel's header "
+                                         "over the network", status);
     }
 
     why = mb2_image_parse(head, head_bytes, kernel_size, &k.img);
@@ -2018,10 +2018,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     }
 
     if (status != EFI_SUCCESS) {
-        return refuse(src.root != NULL ? "the kernel could not be read off "
-                                         "the stick"
-                                       : "the kernel could not be fetched over "
-                                         "the network", status);
+        return refuse(src.root != NULL ? "couldn't read the kernel off the "
+                                         "stick"
+                                       : "couldn't get the kernel over the "
+                                         "network", status);
     }
 
     if (src.pxe != NULL) {
@@ -2100,7 +2100,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
         file->close(file);
 
         if (status != EFI_SUCCESS) {
-            return refuse("the disk image could not be read off the stick",
+            return refuse("couldn't read the disk image off the stick",
                           status);
         }
 
@@ -2299,9 +2299,10 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
         add_text(&l, "both copies of the kernel are the file, page for page");
     } else {
         add_dec(&l, before);
-        add_text(&l, " pages of the kernel changed in memory and were repaired, ");
+        add_text(&l, " pages of the kernel changed in memory and the loader "
+                     "repaired them; ");
         add_dec(&l, lost);
-        add_text(&l, " could not be");
+        add_text(&l, " stay damaged");
     }
 
     send(&l);
@@ -2373,8 +2374,8 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
 
     if (!exited) {
         if (attempt == 0) {
-            return refuse("the memory map could not be turned into the "
-                          "kernel's", status);
+            return refuse("couldn't make the kernel's memory map from the "
+                          "firmware's", status);
         }
 
         for (;;) {

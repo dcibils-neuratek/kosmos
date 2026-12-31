@@ -124,7 +124,7 @@ static struct region *check_region(lua_State *L)
 {
     struct region *r = luaL_checkudata(L, 1, REGION);
 
-    if (!r->open) luaL_error(L, "this region was closed");
+    if (!r->open) luaL_error(L, "this region is closed");
 
     return r;
 }
@@ -221,7 +221,8 @@ static int l_tile(lua_State *L)
             != GUNZIP_WHOLE) {
             lua_pushnil(L);
             lua_pushstring(L, inflated.short_of_memory ? "no memory for the tile"
-                                                       : "the tile would not inflate");
+                                                       : "couldn't inflate the "
+                                                         "tile");
             return 2;
         }
 
@@ -267,7 +268,7 @@ static int l_decode(lua_State *L)
         if (kosmos_gunzip(bytes, n, kosmos_inflater(), gather_put, &inflated, &got)
             != GUNZIP_WHOLE) {
             lua_pushnil(L);
-            lua_pushstring(L, "the tile would not inflate");
+            lua_pushstring(L, "couldn't inflate the tile");
             return 2;
         }
 
@@ -298,7 +299,7 @@ static struct tile *check_tile(lua_State *L, int index)
 {
     struct tile *t = luaL_checkudata(L, index, TILE);
 
-    if (!t->live) luaL_error(L, "this tile was freed");
+    if (!t->live) luaL_error(L, "this tile no longer exists");
 
     return t;
 }
@@ -683,7 +684,7 @@ static struct map_heights *heights_check(lua_State *L)
 {
     struct map_heights *h = luaL_checkudata(L, 1, HEIGHTS);
 
-    luaL_argcheck(L, h->metres != NULL, 1, "the heights were freed");
+    luaL_argcheck(L, h->metres != NULL, 1, "the heights no longer exist");
     return h;
 }
 

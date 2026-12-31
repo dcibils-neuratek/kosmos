@@ -216,11 +216,11 @@ ok("the code out of the answer, unescaped", code == "4/0Ab-made-up")
 
 local none, why = oauth.answer(flow, "/?state=someone-else&code=stolen")
 
-ok("control: an answer with another state is refused", none == nil and why:find("not to this sign-in", 1, true))
+ok("control: an answer with another state is refused", none == nil and why:find("for another sign-in", 1, true))
 
 local _, denied = oauth.answer(flow, "/?error=access_denied&state=" .. oauth.escape(flow.state))
 
-ok("a cancelled sign-in says so", denied == "the sign-in was cancelled")
+ok("a cancelled sign-in says so", denied == "you did not allow the sign-in")
 
 --------------------------------------------------------------------------
 -- The code for a token.

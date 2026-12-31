@@ -128,7 +128,7 @@ def main():
               "a new Kosmos was not started from the second place", said)
         check("PLACE 2 1 END" in said, "the new one was not told it is new", said)
         said = start(path, b"END\r", work)
-        check("the new one was started and did not get there" in said and "PLACE 1 back END" in said,
+        check("the new one started and did not reach the desktop" in said and "PLACE 1 back END" in said,
               "after a new one that nobody kept, the first was not started", said)
 
     def cut_off():
@@ -151,12 +151,12 @@ def main():
 
     def torn():
         said = start(stick("torn", None, bytes(1024)), b"END\r", work)
-        check("cannot be read on this stick" in said and "PLACE 1 nil END" in said,
+        check("couldn't read which Kosmos to start" in said and "PLACE 1 nil END" in said,
               "with no record to read, the first was not started", said)
 
     def unwritable():
         said = start(stick("readonly", built), b"END\r", work, True)
-        check("will not take a note" in said and "PLACE 1 back END" in said,
+        check("couldn't note on the stick" in said and "PLACE 1 back END" in said,
               "on a stick that cannot be written, the first was not started", said)
 
     threads = [threading.Thread(target=t) for t in (once, damaged, torn, unwritable, cut_off)]

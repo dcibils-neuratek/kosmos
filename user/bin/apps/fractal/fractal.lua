@@ -113,7 +113,7 @@ local function run_gpu()
     ticket, ticket_view = t, { x = view.x, y = view.y, d = view.d, n = iterations() }
     wanted.gpu = false
   elseif code ~= 12 then                  -- busy: the next tick tries again
-    print("fractal: the run was refused: " .. tostring(why))
+    print("fractal: couldn't run it: " .. tostring(why))
     wanted.gpu = false
   end
 end

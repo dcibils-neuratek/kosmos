@@ -23,7 +23,7 @@ local function show(where)
   local d = fs.read(where .. "/.device")
 
   if type(d) ~= "table" then
-    print(("diskstat: %s says nothing of its reading and writing"):format(where))
+    print(("diskstat: %s does not report its reads and writes"):format(where))
     return
   end
 

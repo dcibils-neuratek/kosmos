@@ -208,7 +208,7 @@ function station:tick()
       local location = d:header("location")
       self.redirects = self.redirects + 1
       if not location or self.redirects > radio.REDIRECTS then
-        self:stopped(location and "Too many redirects" or ("a %d with nowhere to go"):format(self.status))
+        self:stopped(location and "Too many redirects" or ("the server sent a %d with no new address"):format(self.status))
         return self.step
       end
       local began, why = self:connect(whole(location, self.parts))
@@ -224,7 +224,7 @@ function station:tick()
     if stations.is_list(kind, self.parts.path) then
       self.list = ""
     elseif kind ~= "" and not radio.PLAYS[kind] then
-      self:refuse(("It sends %s, and only MP3 is played"):format(radio.KINDS[kind] or kind))
+      self:refuse(("It sends %s. Kosmos only plays MP3"):format(radio.KINDS[kind] or kind))
       return self.step
     else
       self.says = {

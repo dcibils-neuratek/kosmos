@@ -721,7 +721,7 @@ static bool probe_port(unsigned index, struct dev_info *dev, uintptr_t *regs,
     say_where(line, dev->where);
 
     if (!tg3_decode_id(TG3_VENDOR_BROADCOM, (uint16_t)dev->line, chip)) {
-        say_text(line, ", not of the 57765 class this drives");
+        say_text(line, ", not of the 57765 class this driver knows");
         say_send(console, line);
         return false;
     }
@@ -732,7 +732,7 @@ static bool probe_port(unsigned index, struct dev_info *dev, uintptr_t *regs,
     mapped = kosmos_dev_map(dev->base, (dev->size + 4095u) / 4096u);
 
     if (mapped < 0) {
-        say_text(line, "; its registers could not be mapped");
+        say_text(line, "; couldn't map its registers");
         say_send(console, line);
         return false;
     }
@@ -896,7 +896,7 @@ static void nvram_init(struct say_line *line)
 
     if (!nvram_lock()) {
         step(line, 3);
-        say_text(line, "NVRAM: its lock was not granted; read as none");
+        say_text(line, "NVRAM: couldn't get its lock; treating it as absent");
         say_send(console, line);
         return;
     }
@@ -1202,7 +1202,7 @@ static bool chip_reset(struct say_line *line)
 
         /* The status half written as 0, which clears nothing (RW1C). */
         if (!config_write(PCI_COMMAND, want)) {
-            say_text(line, "; the kernel refused it back");
+            say_text(line, "; the kernel refused to restore it");
         }
 
         command = config_read(card.index, PCI_COMMAND) & 0xFFFFu;
@@ -1210,7 +1210,7 @@ static bool chip_reset(struct say_line *line)
     } else if (tg3_pci_command_ok(command)) {
         reg_write(TG3PCI_MISC_HOST_CTRL, card.misc_host_ctrl);
         reg_write(TG3PCI_PCISTATE, PCISTATE_ROM_ENABLE | PCISTATE_ROM_RETRY_ENABLE);
-        say_text(line, ", which survived; restored by the MMIO mirror");
+        say_text(line, ", which survived; the MMIO mirror restored it");
     }
 
     say_send(console, line);
@@ -1249,7 +1249,7 @@ static bool chip_reset(struct say_line *line)
                && (sram_read(NIC_SRAM_DATA_CFG) & NIC_SRAM_DATA_CFG_ASF_ENABLE);
 
     if (card.asf) {
-        say_text(line, "; ASF is on, and this does not speak to it");
+        say_text(line, "; ASF is on, and this driver ignores it");
     }
 
     say_send(console, line);
@@ -1641,7 +1641,7 @@ static bool bring_up(struct say_line *line)
     say_send(console, line);
 
     if (!card.rev.class_57765) {
-        return stop_at(line, 2, "the revision is not of the 57765 class",
+        return stop_at(line, 2, "the revision is outside the 57765 class",
                        "; MISC_HOST_CTRL ", card.cfg[TG3PCI_MISC_HOST_CTRL / 4u]);
     }
 
@@ -1690,7 +1690,7 @@ static bool bring_up(struct say_line *line)
     if (!card.have_mac) {
         say_text(line, "no address in the mailbox, NVRAM or MAC_ADDR_0");
         say_send(console, line);
-        return stop_at(line, 4, "the chip has no address of its own", NULL, 0);
+        return stop_at(line, 4, "the chip has no MAC address", NULL, 0);
     }
 
     say_text(line, "MAC ");
@@ -1779,7 +1779,7 @@ static void tx_reclaim(struct say_line *line)
     if (done > 0 && !card.said_out && line != NULL) {
         card.said_out = true;
         say_begin(line);
-        say_text(line, "tg3: the first frame out was sent by the chip");
+        say_text(line, "tg3: the chip sent the first frame out");
         say_send(console, line);
     }
 }
@@ -1955,7 +1955,7 @@ static void say_link(struct say_line *line)
         say_text(line, "up at ");
 
         if (card.link.mbps == 0) {
-            say_text(line, "a speed this does not know");
+            say_text(line, "an unknown speed");
         } else {
             say_dec(line, card.link.mbps);
             say_text(line, " Mb/s");
@@ -2022,7 +2022,8 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
                 card.ring = NULL;
                 card.ring_cap = -1;
                 say_begin(line);
-                say_text(line, "tg3: the stack that had it has ended; the new one takes it");
+                say_text(line, "tg3: the old network stack ended; the new one "
+                               "has it now");
                 say_send(console, line);
             }
 
@@ -2237,7 +2238,7 @@ bool tg3_server(long console_cap, long frames_cap)
 
             if (st.error) {
                 say_begin(&line);
-                say_text(&line, "tg3: the status block says an error");
+                say_text(&line, "tg3: the status block reports an error");
                 say_word(&line, "; flow attention ", reg_read(HOSTCC_FLOW_ATTN));
                 say_send(console, &line);
             }

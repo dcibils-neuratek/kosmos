@@ -289,7 +289,7 @@ vec3 world_normal(int ob, vec3 n, int tri, float bu, float bv) {
 }
 
 // An integer hash, Chris Wellons's lowbias32: a pass's place in its pixel.
-// `>>` keeps the sign here, so each shift is masked to what a logical one keeps.
+// `>>` keeps the sign here, so a mask keeps what a logical shift would.
 int mix(int v) {
   int x = v;
   x = x ^ ((x >> 16) & 0xffff);
@@ -442,12 +442,12 @@ void pattern(int oat, vec3 q, vec3 nl, inout float fac, inout float height) {
 
 // A textured surface's colour at `p`, and `n` bent by the pattern's height:
 // `textured`, with the four looks two millimetres either side taken in the
-// one loop as the first, so the pattern is written out once.
+// one loop as the first, which writes the pattern out once.
 vec3 textured(int oat, vec3 p, inout vec3 n) {
-  // Held as little as can be, since this is written out where a hit is
-  // shaded with everything else alive (18.707): the object's rows and
-  // scale read again where they are used, the bump's directions made
-  // again, and its four looks kept as two differences.
+  // Keeps as few values as it can, since the compiler writes this out
+  // with everything else alive (18.707): it reads the object's rows and
+  // scale again at each use, makes the bump's directions again, and
+  // keeps its four looks as two differences.
   vec3 sc = load3(objects, oat + 188);
   vec3 nl = normalize(vec3(dot(load3(objects, oat + 16), n) * sc.x * sc.x,
                            dot(load3(objects, oat + 32), n) * sc.y * sc.y,
@@ -693,11 +693,11 @@ void main() {
         if (specular) { col = col + held(thr * lamp_radiance(lamp), bounced); }
         going = false;
       } else {
-        // What is kept across the shadow rays is only what is used after
-        // them, and the rest is worked out in blocks that end first, since
+        // Only what the code after the shadow rays needs stays alive across
+        // them. Blocks that end first work out the rest, since
         // kc keeps a variable until its block ends (18.706). So `o` becomes
-        // the point hit, a lamp's light is worked out after its shadow ray,
-        // and the base colour is read again where it is wanted.
+        // the point hit, a lamp's light comes after its shadow ray,
+        // and the code reads the base colour again where it needs it.
         vec3 n = world_normal(hit, hn, tri, bu, bv);
         int oat = hit * 256;
         float amount = load(objects, oat + 128);
@@ -774,8 +774,8 @@ void main() {
             if (want) {
               trace(o, dir, tmax, false, true, best, hit, lamp, hn, tri, bu, bv);
               if (hit == -1) {
-                // The light this ray found, worked out now it is known
-                // to arrive.
+                // Works out this ray's light, now that the light
+                // arrives.
                 int i = qn >> 1;
                 vec3 to = load3(lamps, i * 32) - o;
                 float rr = load(lamps, i * 32 + 12);

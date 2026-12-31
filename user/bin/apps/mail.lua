@@ -99,7 +99,7 @@ if webkit then
   webkit.private()
   print("mail: HTML by WebKit")
 else
-  print("mail: no WebKit here; HTML is shown as text")
+  print("mail: no WebKit here; showing HTML as text")
 end
 
 webkit_asked = false
@@ -445,7 +445,7 @@ function send_asked()
 
   win:ask(ASK_MAILD, list, function(refused, why)
     if not refused then
-      print(("mail: %d requests not asked of maild: %s"):format(#list, tostring(why)))
+      print(("mail: couldn't ask maild %d requests: %s"):format(#list, tostring(why)))
       return
     end
 
@@ -555,7 +555,7 @@ function outbox_said()
   -- Sent later (D4b): when, for one; how many, for several - each is in
   -- the menu's Waiting to Send.
   if #later == 1 then return "1 message to send " .. later_words(later[1].send_at) end
-  if #later > 1 then return ("%d messages waiting to be sent"):format(#later) end
+  if #later > 1 then return ("%d messages waiting to send"):format(#later) end
 
   return nil
 end

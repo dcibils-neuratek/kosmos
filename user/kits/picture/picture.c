@@ -622,7 +622,7 @@ static int decode_jpeg(const uint8_t *bytes, size_t n, struct picture_facts *f,
     f->height = f->orientation >= 5 ? f->stored_width : f->stored_height;
 
     if (c.image_width > PICTURE_MAX_SIDE || c.image_height > PICTURE_MAX_SIDE) {
-        *why = "a JPEG larger than this kit reads";
+        *why = "the JPEG is too large";
         result = PICTURE_TOO_LARGE;
         goto done;
     }
@@ -773,7 +773,7 @@ static int decode_webp(const uint8_t *bytes, size_t n, struct picture_facts *f,
     int result;
 
     if (WebPGetFeatures(bytes, n, &feat) != VP8_STATUS_OK) {
-        *why = "a WebP that libwebp cannot read";
+        *why = "libwebp can't read this WebP";
         return PICTURE_BROKEN;
     }
 
@@ -821,7 +821,7 @@ static int decode_webp(const uint8_t *bytes, size_t n, struct picture_facts *f,
 
     if (f->stored_width > PICTURE_MAX_SIDE || f->stored_height > PICTURE_MAX_SIDE) {
         WebPDemuxDelete(dmux);
-        *why = "a WebP larger than this kit reads";
+        *why = "the WebP is too large";
         return PICTURE_TOO_LARGE;
     }
 
@@ -851,7 +851,7 @@ static int decode_webp(const uint8_t *bytes, size_t n, struct picture_facts *f,
         if (result == PICTURE_OK
             && WebPDecodeBGRAInto(bytes, n, sink->dst, sink->pitch * sink->uh,
                                   (int)sink->pitch) == NULL) {
-            *why = "a WebP that libwebp could not decode";
+            *why = "libwebp couldn't decode this WebP";
             result = PICTURE_BROKEN;
         }
         if (result == PICTURE_OK && profile != NULL) {
@@ -864,7 +864,7 @@ static int decode_webp(const uint8_t *bytes, size_t n, struct picture_facts *f,
         uint8_t *rgba = WebPDecodeRGBA(bytes, n, &w, &h);
 
         if (rgba == NULL) {
-            *why = "a WebP that libwebp could not decode";
+            *why = "libwebp couldn't decode this WebP";
             result = PICTURE_BROKEN;
         } else {
             result = picture_sink_begin(sink, (unsigned)w, (unsigned)h);
@@ -962,7 +962,7 @@ static int decode_avif(const uint8_t *bytes, size_t n, struct picture_facts *f,
     }
 
     if (avifDecoderNextImage(d) != AVIF_RESULT_OK) {
-        *why = "an AVIF whose picture libavif could not decode";
+        *why = "libavif couldn't decode this AVIF";
         avifDecoderDestroy(d);
         return PICTURE_BROKEN;
     }
@@ -983,7 +983,7 @@ static int decode_avif(const uint8_t *bytes, size_t n, struct picture_facts *f,
     }
 
     if (avifImageYUVToRGB(im, &rgb) != AVIF_RESULT_OK) {
-        *why = "an AVIF whose colours libavif could not convert";
+        *why = "libavif couldn't convert this AVIF's colours";
         result = PICTURE_BROKEN;
     } else {
         skcms_ICCProfile *profile = sink_profile(sink, im->icc.size ? im->icc.data : NULL,
@@ -1100,7 +1100,7 @@ static int decode_tiff(const uint8_t *bytes, size_t n, struct picture_facts *f,
     TIFFOpenOptionsFree(opts);
 
     if (tif == NULL) {
-        *why = "a TIFF that libtiff cannot open";
+        *why = "libtiff can't open this TIFF";
         return PICTURE_BROKEN;
     }
 
@@ -1138,7 +1138,7 @@ static int decode_tiff(const uint8_t *bytes, size_t n, struct picture_facts *f,
     note_profile(f, icc, icc_n);
 
     if (w == 0 || h == 0 || w > PICTURE_MAX_SIDE || h > PICTURE_MAX_SIDE) {
-        *why = w == 0 || h == 0 ? "a TIFF with no pixels" : "a TIFF larger than this kit reads";
+        *why = w == 0 || h == 0 ? "a TIFF with no pixels" : "the TIFF is too large";
         TIFFClose(tif);
         return w == 0 || h == 0 ? PICTURE_BROKEN : PICTURE_TOO_LARGE;
     }
@@ -1180,7 +1180,7 @@ static int decode_tiff(const uint8_t *bytes, size_t n, struct picture_facts *f,
 
         for (uint32_t y = 0; result == PICTURE_OK && y < h; y++) {
             if (TIFFReadScanline(tif, in, y, 0) < 0) {
-                *why = "a TIFF whose rows libtiff could not read";
+                *why = "libtiff couldn't read this TIFF's rows";
                 result = PICTURE_BROKEN;
                 break;
             }
@@ -1237,7 +1237,7 @@ static int decode_tiff(const uint8_t *bytes, size_t n, struct picture_facts *f,
             *why = "no memory for the TIFF's picture";
             result = PICTURE_NO_MEMORY;
         } else if (!TIFFReadRGBAImageOriented(tif, w, h, raster, f->orientation, 0)) {
-            *why = "a TIFF that libtiff could not decode";
+            *why = "libtiff couldn't decode this TIFF";
             result = PICTURE_BROKEN;
         } else {
             result = picture_sink_begin(sink, w, h);
@@ -1304,7 +1304,7 @@ static int decode_gif(const uint8_t *bytes, size_t n, struct picture_facts *f,
     if (got != 0 || r.pixels == NULL) {
         free(r.pixels);
         if (*why == NULL) {
-            *why = "a GIF that could not be decoded";
+            *why = "couldn't decode this GIF";
         }
         return PICTURE_BROKEN;
     }
@@ -1335,7 +1335,7 @@ static int dispatch(const uint8_t *bytes, size_t n, struct picture_facts *f,
     case PICTURE_GIF:  return decode_gif(bytes, n, f, sink, why);
     case PICTURE_BMP:  return picture_bmp(bytes, n, f, sink, why);
     default:
-        *why = "not a picture this kit reads";
+        *why = "not a picture Kosmos can read";
         return PICTURE_NOT_MINE;
     }
 }

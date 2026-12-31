@@ -135,7 +135,7 @@ local function stop_recording()
   else
     notice = { text = "Not saved: " .. tostring(why),
                until_ = sys.ticks() + 8 * counter_hz }
-    print("camera: the recording was not saved: " .. tostring(why))
+    print("camera: couldn't save the recording: " .. tostring(why))
   end
 end
 

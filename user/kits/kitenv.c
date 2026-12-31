@@ -50,7 +50,7 @@ int kit_library(lua_State *L, int *ref, const char *path, char *why, size_t why_
 {
     if (*ref == LUA_NOREF) {
         if (!kit_program_has(L, "use")) {
-            strncpy(why, "no program's environment above this C to use a library from", why_bytes - 1);
+            strncpy(why, "no program environment here to load a library from", why_bytes - 1);
             why[why_bytes - 1] = '\0';
             return 0;
         }
@@ -58,7 +58,7 @@ int kit_library(lua_State *L, int *ref, const char *path, char *why, size_t why_
         lua_pushstring(L, path);
 
         if (lua_pcall(L, 1, 1, 0) != LUA_OK || !lua_istable(L, -1)) {
-            strncpy(why, lua_isstring(L, -1) ? lua_tostring(L, -1) : "a library would not load",
+            strncpy(why, lua_isstring(L, -1) ? lua_tostring(L, -1) : "couldn't load a library",
                     why_bytes - 1);
             why[why_bytes - 1] = '\0';
             lua_pop(L, 1);

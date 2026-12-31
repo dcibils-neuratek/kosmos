@@ -65,7 +65,7 @@ static int l_name(lua_State *L)
     }
     if (debug_name(open_image, addr, name, sizeof name, &offset)) {
         lua_pushnil(L);
-        lua_pushliteral(L, "no function holds that address");
+        lua_pushliteral(L, "no function has that address");
         return 2;
     }
     if (__cxa_demangle && name[0] == '_' && name[1] == 'Z') {

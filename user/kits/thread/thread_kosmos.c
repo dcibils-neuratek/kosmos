@@ -529,7 +529,7 @@ static bool push_setup(lua_State *L, int opts, const char *source, size_t source
     lua_setfield(L, -2, "args");
 
     if (!kit_program_has(L, "fs")) {
-        *why = "no program's environment above this C: a worker copies its namespace";
+        *why = "no program environment here: a worker copies its namespace";
         lua_pop(L, 1);
         return false;
     }
@@ -543,7 +543,7 @@ static bool push_setup(lua_State *L, int opts, const char *source, size_t source
     }
 
     if (lua_pcall(L, 0, 1, 0) != LUA_OK || !lua_istable(L, -1)) {
-        *why = "the namespace would not say what it has";
+        *why = "couldn't list what the namespace has";
         lua_pop(L, 3);
         return false;
     }

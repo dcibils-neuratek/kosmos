@@ -240,7 +240,7 @@ end
 refused("text", "not a document")
 refused({ format = "kosmos-sheets", version = 1, body = {} }, "kosmos-sheets")
 refused({ version = 1, body = {} }, "it says nothing")
-refused({ format = "kosmos-write", version = "1", body = {} }, "which version")
+refused({ format = "kosmos-write", version = "1", body = {} }, "format version")
 refused({ format = "kosmos-write", version = 2, body = {} },
         "newer Kosmos Write (format 2; this one reads 1)")
 refused({ format = "kosmos-write", version = 1 }, "no body")

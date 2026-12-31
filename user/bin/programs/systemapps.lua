@@ -93,7 +93,7 @@ if not server then
     local why = stale(on_disk(folder))
 
     if why then
-      say(("%s is %s, with no server to bring this build's from - write the stick "
+      say(("%s is %s, and no server has this build's - write the stick "
            .. "again, or netboot"):format(folder:match("([^/]+)$"), why))
     end
   end
@@ -140,7 +140,7 @@ local function look_for_kosmos()
 
   if packages.current(kosmos) then return end
 
-  say("Kosmos " .. kosmos.version .. " is offered")
+  say("Kosmos " .. kosmos.version .. " is available")
 
   pcall(function()
     use("/Kosmos/Libraries/notify.lua").post{
@@ -192,7 +192,7 @@ local function old_copy(p)
     if ok then
       say(("%s's copy from before it was Kosmos's own, in %s, is gone"):format(p.name, folder))
     else
-      say(("%s's old copy in %s stayed: %s"):format(p.name, folder, tostring(oops)))
+      say(("couldn't remove %s's old copy in %s: %s"):format(p.name, folder, tostring(oops)))
     end
   end
 end
@@ -292,7 +292,7 @@ do
       if here[p.name] then order[#order + 1] = here[p.name] end
     end
   elseif #names > 0 then
-    say("the order could not be planned, so the index's is kept: " .. tostring(why))
+    say("couldn't plan the order, so using the index's: " .. tostring(why))
   end
 end
 
@@ -352,7 +352,7 @@ local function waiting_lines()
           if dep and dep.state ~= "done" then first = dep.title break end
         end
 
-        lines[#lines + 1] = ("%s opens when %s is in"):format(it.title, first or "it")
+        lines[#lines + 1] = ("%s opens when %s is ready"):format(it.title, first or "it")
       end
     end
   end
@@ -417,7 +417,7 @@ for i, t in ipairs(order) do
     if not reason then
       -- Brought meanwhile, by a click on it (`wm`'s `pkg install`).
       it.state = "done"
-      say(("%s was brought meanwhile, %s"):format(p.name, tostring(p.version or p.build)))
+      say(("%s arrived meanwhile, %s"):format(p.name, tostring(p.version or p.build)))
       brought[#brought + 1] = { p = p, before = t.before }
       tell(true)
     else
@@ -434,7 +434,7 @@ for i, t in ipairs(order) do
       if ok and word == "another" then
         -- A click brought it while this one waited on its note.
         it.state, it.got = "done", it.bytes
-        say(("%s was brought meanwhile, %s"):format(p.name, tostring(p.version or p.build)))
+        say(("%s arrived meanwhile, %s"):format(p.name, tostring(p.version or p.build)))
         brought[#brought + 1] = { p = p, before = t.before }
       elseif ok then
         it.state, it.got = "done", it.bytes
@@ -444,14 +444,14 @@ for i, t in ipairs(order) do
         if p.kind == "system" then old_copy(p) end
       else
         it.state = "failed"
-        say(("%s was not brought: %s"):format(p.name, tostring(oops)))
+        say(("couldn't bring %s: %s"):format(p.name, tostring(oops)))
         failed = true
 
         -- **The server went: stop** (question 3). Each one after would
         -- wait thirty seconds for a server that is gone.
         if word == "unreachable" then
           gone_at = p
-          say(("the package server stopped answering during %s; the %d after it were not tried")
+          say(("the package server stopped answering during %s; skipped the %d after it")
               :format(p.name, #order - i))
         end
       end
@@ -483,9 +483,9 @@ end
 
 if #left > 0 and notify_ok then
   local why = gone_at and ("The package server stopped answering during %s. "):format(gone_at.title or gone_at.name)
-              or "Some packages could not be brought. "
-  local who = #left == 1 and (left[1] .. " keeps its old copy and will not open until it is updated.")
-              or ("%s and %s keep their old copies and will not open until they are updated.")
+              or "Kosmos couldn't update some packages. "
+  local who = #left == 1 and ("%s keeps its old copy and won't open until you update it."):format(left[1])
+              or ("%s and %s keep their old copies and won't open until you update them.")
                  :format(table.concat(left, ", ", 1, #left - 1), left[#left])
 
   notify.post{ title = ("%d of %d packages updated"):format(#items - #left, #items),

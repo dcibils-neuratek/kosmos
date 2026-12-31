@@ -89,7 +89,7 @@ if PRIVATE.words[1] == "--private" then
   table.remove(PRIVATE.words, 1)
   PRIVATE.on = webkit.private()
   if not PRIVATE.on then
-    print("jetski: this JetSki could not be made private")
+    print("jetski: couldn't make this JetSki private")
     return
   end
   print("jetski: a private window")
@@ -907,7 +907,7 @@ local J = setmetatable({ ui = ui, keys = keys, files = files, prefs = prefs, the
                          dlbutton = dlbutton, tabs = tabs, setting = setting,
                          PRIVATE = PRIVATE },
                        { __index = function(_, name)
-                           error("jetski: J." .. tostring(name) .. " was never handed to its files", 2)
+                           error("jetski: J." .. tostring(name) .. " is missing for its files", 2)
                          end })
 
 function J.width() return W end
@@ -1033,7 +1033,7 @@ function FAV.toggle()
     if path then
       say(("a favorite, %s as %s"):format(address, path))
     else
-      say(("could not keep %s as a favorite: %s"):format(address, tostring(why)),
+      say(("couldn't add %s to the favorites: %s"):format(address, tostring(why)),
           "Couldn't add to Favorites")
     end
   end
@@ -1070,7 +1070,7 @@ function FAV.prune()
   if not (now and now.epoch) then return 0 end
   local oldest = FAV.history.day_of(clock.at(now.epoch - (setting.history_days or 30) * 86400))
   local gone = FAV.history.prune(oldest)
-  print(("jetski: history before %s let go, %d days"):format(oldest, gone))
+  print(("jetski: forgot the history before %s, %d days"):format(oldest, gone))
   return gone
 end
 
@@ -1105,7 +1105,7 @@ function J.tidy_icons()
     for _, e in ipairs(FAV.history.day(day)) do keep[J.icons.host(e.address)] = true end
   end
   J.icons_asked = {}
-  print(("jetski: %d sites' icons let go"):format(J.icons.tidy(keep)))
+  print(("jetski: forgot the icons of %d sites"):format(J.icons.tidy(keep)))
 end
 
 FAV.prune()
@@ -1422,7 +1422,7 @@ function shieldpanel:draw(g)
   blocking_switch.hidden, cookies_switch.hidden = PRIVATE.on, PRIVATE.on
   if PRIVATE.on then
     g:text(14, y, "In a private window every list is on,", theme.text)
-    g:text(14, y + SHIELD_LH, "and no site is allowed past them.", theme.text_dim)
+    g:text(14, y + SHIELD_LH, "and it applies to every site.", theme.text_dim)
     if not self.said then
       self.said = true
       print("jetski: the shield's panel, private: every list on")
@@ -1610,19 +1610,19 @@ end
 -- in the site's place, the reason in this machine's words, and *Open
 -- anyway* for this tab alone, remembered nowhere.
 local REASONS = {
-  [2]  = "its certificate is signed by nobody this machine trusts",
+  [2]  = "nobody this machine trusts signed its certificate",
   [9]  = "its certificate is not valid yet",
   [10] = "its certificate has expired",
-  [18] = "its certificate signed itself, and nobody this machine trusts vouches for it",
+  [18] = "it signed its own certificate, and nobody this machine trusts vouches for it",
   [19] = "its certificate's chain ends in an authority this machine does not trust",
-  [20] = "its certificate is signed by nobody this machine trusts",
-  [21] = "its certificate is signed by nobody this machine trusts",
-  [23] = "its certificate was revoked",
+  [20] = "nobody this machine trusts signed its certificate",
+  [21] = "nobody this machine trusts signed its certificate",
+  [23] = "its issuer revoked its certificate",
   [62] = "its certificate is for another name",
 }
 
 local function refusal_why(code, words)
-  return REASONS[code] or (words ~= "" and words) or "its certificate did not check out"
+  return REASONS[code] or (words ~= "" and words) or "its certificate failed the check"
 end
 
 refused_page = ui.view{ x = 0, y = VIEW_Y, w = W, h = VIEW_H, hidden = true }
@@ -1652,7 +1652,7 @@ function refused_page:draw(g)
   y = y + 30
   centred(("JetSki did not open %s"):format(host_of(refusal.address)), theme.text, "ui", 18, y)
   y = y + 32
-  centred(("Its certificate can't be checked, so this may not be %s.")
+  centred(("JetSki can't check its certificate, so this may not be %s.")
           :format(host_of(refusal.address)), theme.text_dim, nil, nil, y)
   y = y + 30
   centred(refusal.why, theme.bad, nil, nil, y)

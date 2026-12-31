@@ -179,7 +179,7 @@ local prefs = use("/Kosmos/Libraries/prefs.lua")
 local saved = prefs.read("network")
 saved.order = table.concat(order, " ")
 local put, pwhy = prefs.write("network", saved)
-return true, not put and ("set, but not kept: " .. tostring(pwhy)) or nil]]
+return true, not put and ("set, but not saved: " .. tostring(pwhy)) or nil]]
 
 -- The cable in use, or the first one there is: its name, its model as the
 -- bus or the USB port names it, and its hardware address.
@@ -216,13 +216,13 @@ function conn.band(id)
   end
 
   if note == "No internet" then
-    return note, (cable and "The cable is connected" or "Wi-Fi is joined")
-                 .. ", but nothing on the internet answers through it. Kosmos goes back to it when something does."
+    return note, (cable and "The cable is connected" or "Wi-Fi is connected")
+                 .. ", but it can't reach the internet. Kosmos uses it again when it can."
   end
 
   if note == "Ready" then
     return "Ready", cable and "Wi-Fi is in use. The cable takes over if Wi-Fi loses its network."
-                    or "The cable is in use. Wi-Fi takes over if it is unplugged."
+                    or "The cable is in use. Wi-Fi takes over if you unplug it."
   end
 end
 
@@ -308,15 +308,15 @@ local NET_ASK_APPLY = [[local saved = ...
 local s, why = use("/Kosmos/Libraries/ipv4.lua").settings(saved)
 if not s then return nil, why end
 local ok, nwhy = fs.net_ifconfig("/Network", "wired", s)
-if not ok then return nil, "the stack refused it: " .. tostring(nwhy) end
+if not ok then return nil, "couldn't apply it: " .. tostring(nwhy) end
 local put, pwhy = use("/Kosmos/Libraries/prefs.lua").write("network", saved)
-return fs.net_info("/Network"), not put and ("applied, but not kept: " .. tostring(pwhy)) or nil]]
+return fs.net_info("/Network"), not put and ("applied, but not saved: " .. tostring(pwhy)) or nil]]
 
 local NET_ASK_LINK = [[local a = ...
 local ok, why = fs.net_link("/Network", "wired", a.on)
 if not ok then return nil, why end
 local put, pwhy = use("/Kosmos/Libraries/prefs.lua").write("network", a.saved)
-return fs.net_info("/Network"), not put and ("turned, but not kept: " .. tostring(pwhy)) or nil]]
+return fs.net_info("/Network"), not put and ("changed, but not saved: " .. tostring(pwhy)) or nil]]
 
 local NET_ASK_RENEW = [[local ok, why = fs.net_dhcp("/Network")
 if not ok then return nil, why end
@@ -524,7 +524,7 @@ ethernet_switch.on_change = function(_, on)
   eth_say(on and (saved.ipv4 == "dhcp" and "Asking for an address\u{2026}" or "") or "")
   rebuild()
   eth_ask(NET_ASK_LINK, { on = on, saved = saved },
-          "Ethernet was not turned " .. (on and "on" or "off"))
+          "Couldn't turn Ethernet " .. (on and "on" or "off"))
 end
 
 head_for("ethernet", { apply_button, ethernet_switch, ethernet_more })
@@ -555,8 +555,8 @@ local function page_ethernet()
   if not info or not info.card then
     status.text = "there is no card; these settings will not take effect"
   else
-    status.text = off and "Ethernet is off: nothing is sent or received through the cable. "
-                          .. "Wi-Fi carries this machine while it is joined."
+    status.text = off and "Ethernet is off. The cable sends and receives nothing. This machine uses "
+                          .. "Wi-Fi while it is connected."
                   or (eth.said ~= "" and eth.said)
                   or (asking and "Asking for an address\u{2026}") or ""
   end
@@ -613,7 +613,7 @@ local function page_ethernet()
   local d = { { label = "DNS servers", control = dns_choice } }
 
   if saved.dns_from == "own" and not off then
-    d[2] = { label = "Servers", note = "Up to four, with commas between them. The first is asked.",
+    d[2] = { label = "Servers", note = "Up to four, with commas between them. Kosmos asks the first.",
              control = dns }
   else
     d[2] = { label = "In use", value = manual and not off and "None" or fact(info and info.dns) }
@@ -703,7 +703,7 @@ local function switch_for(v)
                       if want then
                         local r, why = vpn.on(v.name)
 
-                        said = r and (v.name .. " asked on") or tostring(why)
+                        said = r and ("Turning on %s"):format(v.name) or tostring(why)
                         print("network: vpn " .. v.name .. (r and " asked on" or (" not on: " .. tostring(why))))
                       else
                         vpn.off()
@@ -752,7 +752,7 @@ local function add_from(path)
   end
 
   if not conf.private then
-    said = "that file has no PrivateKey; New... makes one for a server of your own"
+    said = "that file has no PrivateKey. Use New\u{2026} to make one for your own server"
     rebuild()
     return
   end
@@ -767,7 +767,7 @@ local function add_from(path)
 
   sheet:put(ui.label{ x = 18, y = 18, w = SW - 36, text = "Add from file", role = "heading" })
   sheet:put(ui.label{ x = 18, y = 42, w = SW - 36, color = "text_dim", role = "ui",
-                      text = "From " .. path .. ". The file can be thrown away once it is added." })
+                      text = "From " .. path .. ". You can delete the file once you add it." })
   sheet:put(ui.label{ x = 18, y = 76, w = 120, text = "Name", color = "text_dim" })
   sheet:put(name)
 
@@ -853,7 +853,7 @@ local function new_vpn()
 
   sheet:put(ui.label{ x = 18, y = 18, w = SW - 36, text = "New VPN", role = "heading" })
   sheet:put(ui.label{ x = 18, y = 42, w = SW - 36, color = "text_dim", role = "ui",
-                      text = "A server of your own. A key pair is made on this machine when you add it." })
+                      text = "For your own server. This machine makes a key pair when you add it." })
 
   local y, fields = 74, {}
 
@@ -960,7 +960,7 @@ vpn_switch.on_change = function(_, on)
   st.state, st.name, st.since_unix = on and "connecting" or "off", name or "", 0
   st.problem = nil
   showing = name or showing
-  said = on and (name .. " asked on") or ((name and name ~= "" and name or "the VPN") .. " off")
+  said = on and ("Turning on %s"):format(name) or ((name and name ~= "" and name or "the VPN") .. " off")
   print("network: vpn header " .. (on and ("on " .. name) or "off"))
   rebuild()
 
@@ -986,7 +986,7 @@ local function page_vpn()
   vpn_switch.disabled = not vpn or (#kept == 0 and not vpn_switch.on)
 
   if not vpn then
-    status.text = "this window was not handed the VPN"
+    status.text = "this window has no access to the VPN"
     return {}
   end
 
@@ -1005,7 +1005,7 @@ local function page_vpn()
   for _, v in ipairs(kept) do
     rows[#rows + 1] = {
       label = v.name,
-      note = v.broken and ("A file that does not read: " .. v.broken)
+      note = v.broken and ("Couldn't read its file: " .. v.broken)
              or ("%s, through %s:%d · %s"):format(through(v.conf), v.conf.host, v.conf.port,
                                                   state_of(v.name)),
       control = switch_for(v),
@@ -1014,7 +1014,8 @@ local function page_vpn()
 
   if #rows == 0 then
     rows[1] = { label = "No VPN yet",
-                note = "Add from file\u{2026} takes the .conf a provider gives you; New\u{2026} is for a server of your own" }
+                note = "Add from file\u{2026} takes the .conf a provider gives you; New\u{2026} is "
+                       .. "for your own server" }
   end
 
   local groups = { { name = "VPNs", rows = rows } }
@@ -1025,7 +1026,8 @@ local function page_vpn()
       { label = "Server", value = ("%s, port %d"):format(
           live and st.endpoint and ipv4.given(st.endpoint) and ipv4.text(st.endpoint) or c.host, c.port) },
       { label = "This machine in it", value = ipv4.text(c.address) },
-      { label = "Names asked of", value = c.dns and (ipv4.text(c.dns) .. ", through it") or "the network's own" },
+      { label = "DNS server",
+        value = c.dns and (ipv4.text(c.dns) .. ", through it") or "the network's own" },
     }
 
     if live then
@@ -1039,8 +1041,8 @@ local function page_vpn()
 
     groups[#groups + 1] = { name = shown.name, rows = details }
     groups[#groups + 1] = { name = "What goes through it", rows = {
-      { label = through(c), note = wgconf.full(c) and "every address but the VPN's server's own"
-                                   or "the rest of the network as it was" },
+      { label = through(c), note = wgconf.full(c) and "every address except the VPN server's"
+                                   or "other traffic goes as before" },
       { label = "Block traffic when the VPN is down",
         note = "Nothing leaves this machine, except to the VPN's server, until it is back.",
         control = choice(shown, "kill_switch") },
@@ -1055,8 +1057,8 @@ local function page_vpn()
   if said ~= "" then
     status.text = said
   elseif st and st.state ~= "off" and st.state ~= "up" and st.kill_switch then
-    status.text = ("Nothing is leaving this machine except handshakes to the VPN's server, "
-                   .. "because Block traffic when the VPN is down is on. %d packets held back.")
+    status.text = ("Kosmos is blocking traffic because the VPN is down. This machine sends only "
+                   .. "handshakes to the VPN's server. %d packets blocked.")
                   :format(st.killed)
   elseif st and st.state == "up" then
     status.text = "Connections opened before the VPN came on stay outside it until they close."
@@ -1203,7 +1205,7 @@ wifi_switch.on_change = function(_, on)
   print("network: wifi radio " .. (on and "on" or "off"))
   rebuild_wifi()
   win:ask(ASK_RADIO, on, function(s, why)
-    if not s then wsay("Wi-Fi was not turned " .. (on and "on" or "off") .. ": " .. tostring(why)) end
+    if not s then wsay("Couldn't turn Wi-Fi " .. (on and "on" or "off") .. ": " .. tostring(why)) end
     wl.last_look = 0
   end, "radio")
 end
@@ -1310,10 +1312,10 @@ local function join_over(outcome, words)
                 print("network: wifi remembered " .. j.ssid
                       .. (j.security == "open" and "" or ", its password in the keyring"))
                 wsay("Joined " .. j.ssid .. (j.security == "open" and ", and remembered."
-                     or "; its password is kept in the keyring."))
+                     or "; its password is in the keyring."))
               else
                 print("network: wifi " .. j.ssid .. " joined, not remembered: " .. tostring(why))
-                wsay("Joined " .. j.ssid .. ", but not remembered: " .. tostring(why))
+                wsay("Joined " .. j.ssid .. ", but couldn't save it: " .. tostring(why))
               end
               wl.last_look = 0
             end, "remember")
@@ -1435,7 +1437,7 @@ local function forget(n)
       wsay("Forgot " .. name .. ": its password is gone from the keyring.")
     else
       print("network: wifi not forgotten " .. name .. ": " .. tostring(why))
-      wsay(name .. " was not forgotten: " .. tostring(why))
+      wsay(("Couldn't forget %s: %s"):format(name, tostring(why)))
     end
     wl.last_look = 0
   end, "forget")
@@ -1446,8 +1448,8 @@ local function ask_forget(n)
   if wsheet then wsheet:close() end
 
   local s = ui.sheet{ title = ("Forget \u{201c}%s\u{201d}?"):format(n.ssid), w = 420,
-                      sub = n.security == "open" and "It is not joined again."
-                            or "Its password is taken out of the keyring, and it is not joined again.",
+                      sub = n.security == "open" and "Kosmos won't join it again."
+                            or "This deletes its password, and Kosmos won't join it again.",
                       on_close = function(self) if wsheet == self then wsheet = nil end end }
 
   s:top(52)
@@ -1471,9 +1473,9 @@ if a.own then
   if not s then return nil, why end
 end
 local ok, nwhy = fs.net_ifconfig("/Network", "radio", s, a.ssid)
-if not ok then return nil, "the stack refused it: " .. tostring(nwhy) end
+if not ok then return nil, "couldn't apply it: " .. tostring(nwhy) end
 local put, pwhy = use("/Kosmos/Libraries/prefs.lua").write("network", a.saved)
-return fs.net_info("/Network"), not put and ("applied, but not kept: " .. tostring(pwhy)) or nil]]
+return fs.net_info("/Network"), not put and ("applied, but not saved: " .. tostring(pwhy)) or nil]]
 
 -- The draft's choices, kept for network `ssid` and told to the stack.
 -- Settings that are not addresses call `refused` with why, and go no further.
@@ -1574,7 +1576,7 @@ local function address_sheet(n, draft)
   end
 
   s:row("DNS servers", choice({ "From DHCP", "Your own" }, "dns_from", "dhcp", "own"),
-        "Up to four, with commas between them; the first is asked")
+        "Up to four, with commas between them. Kosmos asks the first")
   if draft.dns_from == "own" then typing("DNS addresses", "dns") end
 
   local function refused(why)
@@ -1676,7 +1678,7 @@ hidden_sheet = function(err, j)
   if wsheet then wsheet:close() end
 
   local s = ui.sheet{ title = "Join a hidden network", w = 420,
-                      sub = "A network that does not say its name. Type it exactly as the router has it.",
+                      sub = "This network hides its name. Type the name exactly as the router has it.",
                       on_close = function(self) sheet_closed(self) end }
 
   s:top(52)
@@ -1732,7 +1734,7 @@ wifi_page.control, wifi_page.name = "networks", "Networks"
 wifi_page.hidden = true
 win:add(wifi_page)
 
-local NO_RADIO = "No Wi-Fi radio was found. Kosmos works with Intel's AX201 and with "
+local NO_RADIO = "No Wi-Fi radio found. Kosmos works with Intel's AX201 and with "
                  .. "Realtek USB adapters (RTL8188EU, RTL8192EU, RTL8192FU)."
 
 local function hint_words()
@@ -1747,7 +1749,7 @@ local function hint_words()
   local word, line = conn.band("wifi")
 
   if word then return word .. ". " .. line end
-  return "Joined networks are joined again when Kosmos starts."
+  return "Kosmos joins your networks again when it starts."
 end
 
 -- The line under the joined network's name.
@@ -1787,7 +1789,7 @@ local function details(n)
   return {
     { "This machine", (not asking and address_text(i.address)) or "asking the router\u{2026}" },
     { "Router", address_text(i.gateway) or "-" },
-    { "Names asked of", address_text(i.dns) or "-" },
+    { "DNS server", address_text(i.dns) or "-" },
     { "Signal", ("%d dBm, %s"):format(n.rssi or 0, wifi.strength(n.rssi)) },
     { "Speed", wstate().mbps > 0 and ("%g Mb/s"):format(wstate().mbps) or "-" },
     { "Security", security },
@@ -2102,7 +2104,7 @@ function wifi_page:draw(g)
 
     g:text(sx, p.y + 32, "Join when Kosmos starts", theme.text, nil, "ui")
     g:text(sx, p.y + 32 + gfx.height("ui") + 2,
-           ui.fitted("The strongest network you have joined is chosen.", p.w - (sx - hx) - 10, small),
+           ui.fitted("Kosmos picks the strongest network you know.", p.w - (sx - hx) - 10, small),
            theme.text_dim, nil, small)
   end
 
@@ -2250,7 +2252,7 @@ conn.view = use("/Kosmos/Libraries/connview.lua").new{
     saved.order = table.concat(order, " ")
     conn.set(order)
     win:ask(conn.ASK_ORDER, order, function(ok, why)
-      status.text = ok and (why or "") or ("The order was not changed: " .. tostring(why))
+      status.text = ok and (why or "") or ("Couldn't change the order: " .. tostring(why))
       conn.last = 0
     end, "order")
   end,

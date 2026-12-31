@@ -166,7 +166,7 @@ function smartsheet.write(st)
 
   if st.limited then
     rule.limit = math.tointeger(tonumber(st.limit))
-    if not rule.limit or rule.limit < 1 then return nil, "The limit is a number of songs." end
+    if not rule.limit or rule.limit < 1 then return nil, "The limit must be a number of songs." end
   end
 
   return rule

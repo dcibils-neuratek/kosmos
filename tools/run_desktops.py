@@ -131,7 +131,7 @@ def main():
 
         again = line(r"again: (.*)", mark, 60)
 
-        if not (again and "the desktop is already started" in again.group(1)):
+        if not (again and "the desktop is already running" in again.group(1)):
             fails.append("the desktop asked for again was not refused: %r"
                          % (again and again.group(0)))
     finally:

@@ -138,7 +138,7 @@ local title, words = ns.away_words(status[4], "15:41:12")
 
 check(title == "NAS is not answering - retrying"
       and words:find("Nothing since 15:41:12.", 1, true)
-      and words:find("The next try is in 8 s.", 1, true),
+      and words:find("Trying again in 8 s.", 1, true),
       "the banner: " .. title .. " / " .. words)
 check(ns.away_words({ name = "", address = "x:1", trying = true }) ==
       "x:1 is not answering - trying again now",

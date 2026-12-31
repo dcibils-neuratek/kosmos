@@ -1142,7 +1142,7 @@ static inline long kosmos_child_pulse(long cap, uint32_t code)
  * fault above.
  */
 #ifndef KOSMOS_USER_BASE
-#error "the build must say where a process is mapped: -DKOSMOS_USER_BASE"
+#error "the build must say where a process goes: -DKOSMOS_USER_BASE"
 #endif
 
 #define USER_TEXT       ((unsigned long)KOSMOS_USER_BASE)

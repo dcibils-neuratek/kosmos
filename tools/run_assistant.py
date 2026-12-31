@@ -417,7 +417,7 @@ def main():
     check(bq and bytes.fromhex(bq.group(2)).startswith(b"You are Xavier, a helpful assistant. "
                                                         b"You run on Kosmos")
           and b"Today is " in bytes.fromhex(bq.group(2))
-          and b"in the language it was asked in." in bytes.fromhex(bq.group(2))
+          and b"in the language of the question." in bytes.fromhex(bq.group(2))
           and int(bq.group(1)) != 0,
           "the box did not tell the model what it is for, the machine and the day first, "
           "and draw its words: %r" % box_asked)

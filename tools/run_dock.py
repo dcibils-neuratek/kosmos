@@ -1234,7 +1234,7 @@ def main():
             # so along the foot, where a cell's place is the screen's.
             whole_ = (0, height - DOCK_H, width, DOCK_H)
             mid = whole_[1] + whole_[3] // 2
-            said["ghost found"] = maybe("deskbar: the dock's ghostapp names no program there is",
+            said["ghost found"] = maybe("deskbar: the dock's ghostapp has no program",
                                         "the missing pin found missing", mark)
             time.sleep(1)
             found, _, _ = cells()
@@ -1569,7 +1569,7 @@ def main():
                          "the screen: %r, %r, the corner %r"
                          % (said.get("wide"), said.get("wide line"), said.get("wide corner")))
 
-        if "a wallpaper fills or is centred" not in said.get("sideways", ""):
+        if "a wallpaper needs fill or centre" not in said.get("sideways", ""):
             fails.append("a wallpaper fit that is neither was not refused: %r"
                          % said.get("sideways"))
 

@@ -480,7 +480,8 @@ static bool ntfs_ask(const struct volume *v, const struct drives_request *req,
     copy(&r->req, req, sizeof(*req));
 
     if (kosmos_call(ntfs, &msg, out) != 0 || out->length < sizeof(struct drives_reply)) {
-        say(console, "drives: the NTFS server has gone; NTFS volumes are listed and not opened\n");
+        say(console, "drives: the NTFS server stopped; NTFS volumes show but "
+                     "don't open\n");
         (void)kosmos_cap_drop(ntfs);
         ntfs = -1;
         scanned_at = 0u;
@@ -1253,9 +1254,9 @@ static void tell_pulled(const struct volume *v)
     out.length = (uint32_t)sizeof(*req);
     req->op = NOTIFY_OP_POST;
     text_copy(req->title, v->name, sizeof(req->title) - 27u);
-    strcat(req->title, " was removed without Eject");
-    text_copy(req->body, "The last file being copied onto it may be incomplete. "
-                         "Everything else is as it was.", sizeof(req->body));
+    strcat(req->title, " unplugged without Eject");
+    text_copy(req->body, "The last file you copied to it may be incomplete. The "
+                         "other files did not change.", sizeof(req->body));
     (void)kosmos_call(notify, &out, &back);
 }
 
@@ -2822,7 +2823,7 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
         ntfs = cap;
         *kept = true;
         scanned_at = 0u;
-        say(console, "drives: NTFS volumes are read by the NTFS server\n");
+        say(console, "drives: the NTFS server reads NTFS volumes\n");
         zero(&rep, sizeof(rep));
         reply_with(sender, &rep);
         return;
@@ -3077,7 +3078,7 @@ void drives_server(const long caps[7])
     at = kosmos_mem_map(region_cap);
 
     if (at < 0) {
-        say(console, "drives: its buffer would not map\n");
+        say(console, "drives: couldn't map its buffer\n");
         return;
     }
 
@@ -3093,8 +3094,8 @@ void drives_server(const long caps[7])
              * no volumes, which is what an empty `/Drives` should say, rather
              * than failing to start and taking the namespace's mount with it.
              */
-            say(console, "drives: the USB driver would not take its buffer; "
-                         "no drives will be listed\n");
+            say(console, "drives: the USB driver refused its buffer; no USB "
+                         "drives will show\n");
         } else {
             handle = rep.handle;
         }
@@ -3111,14 +3112,15 @@ void drives_server(const long caps[7])
         long disk_at = disk_cap < 0 ? -1 : kosmos_mem_map(disk_cap);
 
         if (disk_at < 0) {
-            say(console, "drives: no memory for the disks' buffer; their volumes are not listed\n");
+            say(console, "drives: no memory for the disks' buffer; their "
+                         "volumes won't show\n");
             disks = -1;
         } else {
             disk_region = (uint8_t *)(uintptr_t)disk_at;
 
             if (!blocks_call(BLOCK_OP_OPEN, DRIVES_UNIT_DISK, 0u, 0u, disk_cap, &rep)) {
-                say(console, "drives: the SATA driver would not take its buffer; "
-                             "the computer's own disks are not listed\n");
+                say(console, "drives: the SATA driver refused its buffer; this "
+                             "computer's disks won't show\n");
                 disks = -1;
             } else {
                 disk_handle = rep.handle;

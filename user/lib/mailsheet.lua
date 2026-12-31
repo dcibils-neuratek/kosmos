@@ -34,14 +34,14 @@ return function(_ENV)
   KINDS = {
     { id = "google", t = "Gmail", icon = "mail", provider = "google",
       button = "Sign in with Google\u{2026}", password = "App password",
-      note = "Made in your Google account, under Security, App passwords." },
+      note = "Make one in your Google account, under Security, App passwords." },
     { id = "icloud", t = "iCloud", icon = "cloud", password = "App password",
-      note = "Made at account.apple.com, under Sign-In and Security." },
+      note = "Make one at account.apple.com, under Sign-In and Security." },
     { id = "outlook", t = "Outlook", icon = "idcard", provider = "microsoft",
       button = "Sign in with Microsoft\u{2026}", only_provider = true,
       note = "Type your address, then sign in on Microsoft's page." },
     { id = "imap", t = "IMAP", icon = "server", password = "Password",
-      note = "The servers are guessed from the address; change them if yours differ." },
+      note = "Kosmos guesses the servers from the address. Change them if yours differ." },
     { id = "pop3", t = "POP", icon = "download", password = "Password",
       note = "POP keeps your mail on this computer; the server keeps only what is new." },
   }
@@ -191,7 +191,7 @@ return function(_ENV)
     sheet.fields.password:set_text("")
 
     if not ok then
-      sheet.said = "Could not keep the account: " .. tostring(why)
+      sheet.said = "Couldn't save the account: " .. tostring(why)
       print("mail: sheet says " .. sheet.said)
       return
     end
@@ -252,7 +252,7 @@ return function(_ENV)
 
     local flow, fwhy = oauth.begin(p, { login_hint = address })
 
-    if not flow then return sheet_says("Could not start the sign-in: " .. tostring(fwhy)) end
+    if not flow then return sheet_says("Couldn't start the sign-in: " .. tostring(fwhy)) end
 
     sheet.flow, sheet.provider, sheet.provider_id, sheet.address = flow, p, id, address
     oauth.open(flow)
@@ -311,7 +311,7 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     end
 
     if not t.refresh then
-      sheet_says(("%s gave no refresh token; sign in again"):format(p.name or id))
+      sheet_says(("%s did not let Mail stay signed in. Sign in again."):format(p.name or id))
       return
     end
 
@@ -332,7 +332,7 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     if ok then ok, kwhy = oauth.keep(id, address, t.refresh, "Mail: " .. address) end
 
     if not ok then
-      sheet_says("Could not keep the account: " .. tostring(kwhy))
+      sheet_says("Couldn't save the account: " .. tostring(kwhy))
       return
     end
 

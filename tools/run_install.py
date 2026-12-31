@@ -183,7 +183,7 @@ def main():
             'fs.write("/Home/Apps/Broken/kept.txt", "kept")', "kosmos> ", 10)
         broken = run("install broken", "install: broken")
         kept = run('print("KEPT " .. tostring(fs.read("/Home/Apps/Broken/kept.txt")))', "KEPT ")
-        check("not installed: it would not open" in broken and "KEPT kept" in kept,
+        check("not installed: couldn't open it" in broken and "KEPT kept" in kept,
               "a zip that would not open was not refused, or what was there went: %r %r"
               % (broken[-300:], kept[-200:]))
 
@@ -191,10 +191,10 @@ def main():
         # whose bytes are not what its sum says, and a package made for
         # other protocols, each refused with why, and nothing installed.
         bent = run("install bent", "install: bent")
-        check("not installed: bent.txt is not what was made" in bent,
+        check("not installed: bent.txt is damaged" in bent,
               "a file whose SHA-256 differs was not refused: %r" % bent[-300:])
         other = run("install other", "install: other")
-        check("not installed: it was made for other protocols" in other,
+        check("not installed: it needs other protocols" in other,
               "a package for other protocols was not refused: %r" % other[-300:])
         gone = run('print("GONE " .. tostring(fs.getattr("/Home/Apps/Bent")) .. " " '
                    '.. tostring(fs.getattr("/Home/Apps/Other")))', "GONE ")
@@ -210,11 +210,11 @@ def main():
         run("pkg remove hello", "\nkosmos> ")
         dep = run("pkg install addon", "pkg: addon - ")
         have = run('print("HAVE " .. tostring(fs.read("/Home/Apps/Hello/hello.txt")) .. tostring(fs.read("/Home/Apps/Addon/addon.txt")))', "HAVE ")
-        check("pkg: hello first, which another depends on" in dep and "HAVE the second\nneeds hello" in have.replace("\r", ""),
+        check("pkg: hello first: another package needs it" in dep and "HAVE the second\nneeds hello" in have.replace("\r", ""),
               "installing addon did not bring hello first: %r %r" % (dep[-400:], have[-200:]))
 
         refused = run("pkg remove hello", "\nkosmos> ")
-        check("hello is needed by addon - remove both with: pkg remove hello addon" in refused,
+        check("can't remove hello without addon - remove both with: pkg remove hello addon" in refused,
               "removing hello while addon needs it was not refused: %r" % refused[-300:])
 
         run('fs.write("/Home/Apps/Hello/mine.txt", "a person\'s")', "\nkosmos> ")

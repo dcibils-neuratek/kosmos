@@ -1235,7 +1235,7 @@ static void wire_choose(void)
     say_dec(&line, (unsigned)best + 1u);
     say_text(&line, " now; wire ");
     say_dec(&line, (unsigned)was + 1u);
-    say_text(&line, wire_off((unsigned)was) ? " is turned off"
+    say_text(&line, wire_off((unsigned)was) ? " is off"
                     : !wire.at[was].attached ? " is gone"
                     : !wire_carries((unsigned)was) ? " carries nothing"
                     : wire.at[was].silent ? " reaches no internet" : " comes after it");
@@ -1829,7 +1829,8 @@ static void outside_silent(const struct netprobe *what)
     memcpy(w->probe.dns, net.dns.byte, 4);
 
     say_begin(&line);
-    say_text(&line, what->kind == NETPROBE_LEASE ? "net: nobody gives an address through wire "
+    say_text(&line, what->kind == NETPROBE_LEASE ? "net: no server gives an "
+                                                   "address through wire "
                                                  : "net: nothing on the internet answers through wire ");
     say_dec(&line, (unsigned)wire.active + 1u);
     say_send(net.console, &line);
@@ -2929,7 +2930,7 @@ static void dhcp_tick(void)
         say_begin(&line);
         say_text(&line, "net: the lease on ");
         say_addr(&line, &net.address);
-        say_text(&line, " ended unrenewed; asking again");
+        say_text(&line, " ended; asking again");
         say_send(net.console, &line);
 
         memset(&net.address, 0, sizeof(net.address));
@@ -3198,7 +3199,7 @@ static void conn_free(struct conn *c)
             struct say_line line;
 
             say_begin(&line);
-            say_text(&line, "net: a connection's ring would not unmap; kept");
+            say_text(&line, "net: couldn't unmap a connection's ring; kept it");
             say_send(net.console, &line);
         }
     }
@@ -5533,7 +5534,7 @@ static void iface_apply(void)
     if (now == NET_IFACE_NONE) {
         address_forget();
         net.dhcp.on = false;
-        say_text(&line, "no interface carries anything; the address is forgotten");
+        say_text(&line, "no interface has a link; dropped the address");
         say_send(net.console, &line);
         return;
     }
@@ -5960,7 +5961,7 @@ static void fw_look(void)
         say_begin(&line);
         say_text(&line, here == FW_HERE_HOME
                  ? "net: a Home network; the services turned on answer"
-                 : "net: a Public network; nobody may connect to this machine");
+                 : "net: a Public network; nobody can connect to this machine");
         say_send(net.console, &line);
         net.fw.said = here;
         fw_sweep();
@@ -6655,9 +6656,9 @@ static void serve(const struct message *msg, uint64_t sender)
                 say_begin(&line);
                 say_text(&line, "net: port ");
                 say_dec(&line, port);
-                say_text(&line, " let go; process ");
+                say_text(&line, " closed; process ");
                 say_dec(&line, held->process);
-                say_text(&line, ", which bound it, has ended");
+                say_text(&line, ", which opened it, ended");
                 say_send(net.console, &line);
 
                 held->grouped = false;
@@ -6909,7 +6910,8 @@ static void serve(const struct message *msg, uint64_t sender)
 
             say_begin(&line);
             say_text(&line, net.tun.hold
-                     ? "net: held - nothing out but the local network without a tunnel"
+                     ? "net: held - only the local network until the tunnel is "
+                       "up"
                      : "net: no longer held");
             say_send(net.console, &line);
         }
@@ -7503,7 +7505,8 @@ static void door_open(unsigned which, long door, uint64_t *token)
     }
 
     if (door >= 0 && *token == 0) {
-        say(net.console, "net: no random numbers for a door; it is shut, and refuses what is asked of it\n");
+        say(net.console, "net: no random numbers for a door; it refuses every "
+                         "request\n");
     }
 
     if (door >= 0 && kosmos_thread_start(door_main, which) < 0) {
@@ -7563,7 +7566,7 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
                 say_begin(&line);
                 say_text(&line, "net: started again (stack ");
                 say_dec(&line, epoch + 1u);
-                say_text(&line, "); what the last one held is lost");
+                say_text(&line, "); the last one's connections are gone");
                 say_send(console, &line);
             }
         }
@@ -7782,8 +7785,8 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
 
         net.tun.hold = true;
         say_begin(&line);
-        say_text(&line, "net: held, as the stack before was - nothing out but the "
-                        "local network without a tunnel");
+        say_text(&line, "net: held, as before the restart - only the local "
+                        "network until the tunnel is up");
         say_send(console, &line);
     }
 
@@ -7826,8 +7829,10 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
             struct say_line line;
 
             say_begin(&line);
-            say_text(&line, net.off != 0 ? "net: the cable is turned off, as the stack before had it"
-                                         : "net: each interface's settings, as the stack before had them");
+            say_text(&line, net.off != 0 ? "net: the cable is off, as before "
+                                           "the restart"
+                                         : "net: each interface's settings, as "
+                                           "before the restart");
             say_send(console, &line);
             iface_apply();
         }

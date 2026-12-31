@@ -926,7 +926,7 @@ void kosmos_face_open(lua_State *L)
 
         for (i = 0; i < 2; i++) {
             if (lua_getfield(L, -1, names[i]) != LUA_TNIL) {
-                luaL_error(L, "gfx.%s is taken already", names[i]);
+                luaL_error(L, "gfx.%s already exists", names[i]);
             }
 
             lua_pop(L, 1);

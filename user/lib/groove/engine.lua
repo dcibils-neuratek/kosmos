@@ -440,7 +440,7 @@ function E.export(path)
 
   local wrote, werr = fs.write_from(path, out.cap, len)
   regions.free(out)
-  if wrote ~= len then error("the file could not be written: " .. tostring(werr)) end
+  if wrote ~= len then error("couldn't write the file: " .. tostring(werr)) end
   return seconds
 end
 
@@ -475,8 +475,8 @@ local function old_form(text)
     -- The mark is a line of its own here and not in the file.
     local line, what = tostring(why):match("^line (%d+): (.*)$")
 
-    return nil, ("an older Groove project that is more than values, and is "
-                 .. "not run to be read: line %s, %s"):format(line and (tonumber(line) - 1)
+    return nil, ("an older Groove project with more than values in it, so Groove "
+                 .. "won't open it: line %s, %s"):format(line and (tonumber(line) - 1)
                                                                or "?", what or why)
   end
 

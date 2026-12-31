@@ -414,7 +414,7 @@ local KNOWN = {
 
 local function layer_in(t, depth, seen, count)
   if type(t) ~= "table" then return nil, "a layer is not an object" end
-  if depth > paintdoc.MAX_DEPTH then return nil, "groups are nested too deep" end
+  if depth > paintdoc.MAX_DEPTH then return nil, "there are too many groups inside groups" end
 
   count[1] = count[1] + 1
   if count[1] > paintdoc.MAX_LAYERS then return nil, "more than 4096 layers" end
@@ -506,20 +506,20 @@ end
 --
 function paintdoc.decode(text)
   if type(text) ~= "string" then return nil, "no document" end
-  if #text > 16 * 1024 * 1024 then return nil, "the document is larger than one can be" end
+  if #text > 16 * 1024 * 1024 then return nil, "the document is too large" end
 
   local t, why = json.decode(text)
 
   if not t then return nil, "not JSON: " .. tostring(why) end
   if type(t) ~= "table" then return nil, "not a document" end
   if t.kosmos ~= "paint" then return nil, "not a Kosmos Paint document" end
-  if t.version ~= paintdoc.VERSION then return nil, "a version of the document this does not read" end
+  if t.version ~= paintdoc.VERSION then return nil, "Paint doesn't read this version of the document" end
 
   local w, h, depth = t.width, t.height, t.depth
 
   if math.type(w) ~= "integer" or math.type(h) ~= "integer"
      or w < 1 or h < 1 or w > paintdoc.MAX_SIDE or h > paintdoc.MAX_SIDE then
-    return nil, "its size is not one a document can be"
+    return nil, "its size is not valid"
   end
 
   if depth ~= 8 and depth ~= 16 then return nil, "its depth is not 8 or 16" end
@@ -605,10 +605,10 @@ function paintdoc.save(doc, folder, canvas, store)
 
   local ok, why = store.mkdir(folder)
 
-  if not ok then return nil, "the folder could not be made: " .. tostring(why) end
+  if not ok then return nil, "couldn't make the folder: " .. tostring(why) end
 
   ok, why = store.mkdir(folder .. "/" .. paintdoc.LAYERS)
-  if not ok then return nil, "the layers' folder could not be made: " .. tostring(why) end
+  if not ok then return nil, "couldn't make the layers' folder: " .. tostring(why) end
 
   local written = 0
   local failed = nil
@@ -631,7 +631,7 @@ function paintdoc.save(doc, folder, canvas, store)
   if failed then return nil, failed end
 
   ok, why = store.write(folder .. "/document.json", doc:encode())
-  if not ok then return nil, "document.json could not be written: " .. tostring(why) end
+  if not ok then return nil, "couldn't write document.json: " .. tostring(why) end
 
   doc.touched_ids = {}
   return written

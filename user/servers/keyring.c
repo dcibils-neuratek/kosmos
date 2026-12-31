@@ -252,7 +252,8 @@ static void make_token(uint64_t *t, unsigned which)
 
     if (!said) {
         said = true;
-        tell("no entropy on this machine; the doors' tokens are made from the counter", 0,
+        tell("no entropy on this machine; the doors' tokens come from the "
+             "counter", 0,
              false, NULL);
     }
 }
@@ -483,12 +484,14 @@ static void set_aside(const char *path, const char *why)
         say_text(&line, path);
         say_text(&line, " ");
         say_text(&line, why);
-        say_text(&line, "; kept aside as /Keyring/");
+        say_text(&line, "; moved to /Keyring/");
         say_text(&line, to);
-        say_text(&line, ", and an empty one begun - nothing is lost by trying it again later");
+        say_text(&line, ", and started an empty one - you can still try the old "
+                        "one later");
         say_send(console, &line);
     } else {
-        tell(why, 0, false, "; and it could not be set aside, so nothing will be written");
+        tell(why, 0, false, "; and couldn't move it aside, so the keyring won't "
+                            "save anything");
         disk_ok = false;
     }
 }
@@ -502,11 +505,11 @@ static bool make_key(void)
 
     if (diskask(&disk, DISK_OP_WRITE, KEY_PATH, 0, 0, 0, -1, key, sizeof key) != 0) {
         memset(key, 0, sizeof key);
-        tell("the key could not be written", 0, false, NULL);
+        tell("couldn't write the key", 0, false, NULL);
         return false;
     }
 
-    tell("a key made for this machine, at ", 0, false, KEY_PATH);
+    tell("made a key for this machine, at ", 0, false, KEY_PATH);
     return true;
 }
 
@@ -601,13 +604,13 @@ static void open_file(void)
     if (file_size(FILE_PATH) < 0) {
         file_state = KEY_FILE_NEW;
         if (!save()) {
-            tell("an empty keyring could not be written", 0, false, NULL);
+            tell("couldn't write an empty keyring", 0, false, NULL);
         }
         return;
     }
 
     if (!file_read(FILE_PATH, &r, &bytes)) {
-        tell("the keyring could not be read; it is left as it is", 0, false, NULL);
+        tell("couldn't read the keyring; left it unchanged", 0, false, NULL);
         disk_ok = false;
         return;
     }
@@ -615,7 +618,7 @@ static void open_file(void)
     holds = keyfile_holds(r.at, bytes);
     if (holds < 0 || !grow((size_t)holds)) {
         region_free(&r);
-        set_aside(FILE_PATH, "is not a keyring this reads");
+        set_aside(FILE_PATH, "is not a keyring Kosmos can read");
         file_state = KEY_FILE_SET_ASIDE;
         (void)save();
         return;
@@ -630,9 +633,10 @@ static void open_file(void)
         return;
     }
 
-    set_aside(FILE_PATH, answer == KEYFILE_OTHER_KEY ? "was sealed by another key"
-                       : answer == KEYFILE_ALTERED  ? "did not open with this machine's key"
-                       : "is not a keyring this reads");
+    set_aside(FILE_PATH, answer == KEYFILE_OTHER_KEY ? "needs another key"
+                       : answer == KEYFILE_ALTERED  ? "doesn't open with this "
+                                                      "machine's key"
+                       : "is not a keyring Kosmos can read");
     file_state = KEY_FILE_SET_ASIDE;
     count = 0;
     next_id = 1;
@@ -730,7 +734,7 @@ static void take_back(void)
 
                 if (save()) {
                     file_state = KEY_FILE_OPENED;
-                    tell("took back the keyring kept aside as /Keyring/", 0, false, best);
+                    tell("restored the keyring from /Keyring/", 0, false, best);
                     tell("it holds ", count, true, count == 1 ? " entry" : " entries");
                 } else {
                     count = 0;
@@ -1206,7 +1210,8 @@ static void save_tries(void)
     locktries_put(&t, out);
 
     if (diskask(&disk, DISK_OP_WRITE, TRIES_PATH, 0, 0, 0, -1, out, sizeof out) != 0) {
-        tell("the wrong tries could not be kept; they are counted until the machine stops",
+        tell("couldn't save the number of wrong tries; the count lasts until "
+             "shutdown",
              0, false, NULL);
     }
 }
@@ -1514,10 +1519,10 @@ static void open_with(const uint8_t file_key[KEYFILE_KEY_BYTES])
     lock_state = LOCK_OPEN;
     open_file();
     take_back();
-    tell("opened by the password: ", count, true, count == 1 ? " entry" : " entries");
+    tell("the password opened it: ", count, true, count == 1 ? " entry" : " entries");
 
     if (key_place == KEYFILE_PLACE_FILE && !finish_removal()) {
-        tell("the password's removal could not be finished; it is tried again at the next", 0,
+        tell("couldn't finish removing the password; will try again at the next", 0,
              false, " right password");
     }
 
@@ -1546,7 +1551,7 @@ static bool keyboard_says(struct job *j)
     if (lock_state == LOCK_SEALED) {
         open_with(j->file_key);
     } else if (memcmp(j->file_key, key, sizeof key) != 0) {
-        tell("the lock holds another key than the keyring that is open; nothing changed", 0,
+        tell("the lock's key doesn't match the open keyring; nothing changed", 0,
              false, NULL);
         verdict = LOCK_VERDICT_FAILED;
         return false;
@@ -1554,7 +1559,7 @@ static bool keyboard_says(struct job *j)
 
     if (key_on_disk_too && lock_state == LOCK_OPEN && remove_machine_key()) {
         key_on_disk_too = false;
-        tell("the machine key the last change left is gone from the disk", 0, false, NULL);
+        tell("removed the machine key that the last change left on the disk", 0, false, NULL);
     }
 
     return true;
@@ -1573,9 +1578,9 @@ static void finish_set(struct job *j, bool forgot)
      * new key for an empty keyring (`docs/login.md`, *Forgetting it*). */
     if (forgot) {
         if (file_size(FILE_PATH) >= 0) {
-            set_aside(FILE_PATH, "was sealed under a password that was forgotten");
+            set_aside(FILE_PATH, "needs a password its owner forgot");
         }
-        set_aside(LOCK_PATH, "is the lock of the keyring kept aside beside it");
+        set_aside(LOCK_PATH, "is the lock of the keyring moved with it");
         lock_present = false;
 
         if (!disk_ok || kosmos_entropy(key, sizeof key) != (long)sizeof key) {
@@ -1630,15 +1635,18 @@ static void finish_set(struct job *j, bool forgot)
     if (at_boot) {
         /* Signed in at boot (D18): the machine key stays beside the lock,
          * and goes only if the person cannot be written to say so. */
-        tell("sealed under a password; the machine key stays, to sign its person in at boot", 0,
+        tell("now has a password; the machine key stays, to sign its person in "
+             "at boot", 0,
              false, NULL);
     } else if (!remove_machine_key()) {
         key_on_disk_too = true;
-        tell("sealed under the password; the machine key could not be removed, and goes at", 0,
+        tell("now has a password; couldn't remove the machine key, will try "
+             "again at", 0,
              false, " the next right password");
     } else {
-        tell(forgot ? "a new password, and an empty keyring sealed under it"
-                    : "sealed under a password now; the machine key is gone from the disk",
+        tell(forgot ? "a new password, and an empty keyring that opens with it"
+                    : "now has a password; the machine key is gone from the "
+                      "disk",
              0, false, NULL);
     }
 
@@ -1649,7 +1657,7 @@ static void finish_set(struct job *j, bool forgot)
         if (write_people(&j->person)) {
             tell("the first person of this machine: ", 0, false, j->person.short_name);
         } else {
-            tell("the people file could not be written; the lock asks no name", 0, false, NULL);
+            tell("couldn't write the people file; the lock asks for no name", 0, false, NULL);
             if (at_boot && !remove_machine_key()) {
                 key_on_disk_too = true;
             }
@@ -1694,7 +1702,7 @@ static void finish_remove(struct job *j)
     }
 
     (void)finish_removal();
-    tell("the password removed; the machine key is beside the keyring again", 0, false, NULL);
+    tell("removed the password; the machine key is beside the keyring again", 0, false, NULL);
     verdict = LOCK_VERDICT_RIGHT;
 }
 
@@ -1728,7 +1736,7 @@ static void finish_at_boot(struct job *j)
             return;
         }
         key_on_disk_too = false;
-        tell("its person is signed in at boot; the machine key is beside the lock", 0, false,
+        tell("signs its person in at boot; the machine key is beside the lock", 0, false,
              NULL);
     } else {
         p.flags &= ~PEOPLE_AT_BOOT;
@@ -1739,7 +1747,8 @@ static void finish_at_boot(struct job *j)
         if (!remove_machine_key()) {
             key_on_disk_too = true;
         }
-        tell("the password is asked at boot again; the machine key is gone from the disk", 0,
+        tell("asks for the password at boot again; the machine key is gone from "
+             "the disk", 0,
              false, NULL);
     }
 
@@ -1952,7 +1961,7 @@ static void read_people(void)
         || diskask(&disk, DISK_OP_READ, PEOPLE_PATH, 0, 0, (uint64_t)size, -1, NULL, 0) != 0
         || diskask_said(&disk)->length != (uint32_t)size) {
         if (size >= 0) {
-            tell("the people file is not one this reads; the lock asks no name", 0, false, NULL);
+            tell("can't read the people file; the lock asks for no name", 0, false, NULL);
         }
         return;
     }
@@ -1961,7 +1970,7 @@ static void read_people(void)
     if (memcmp(h->magic, PEOPLE_MAGIC, sizeof h->magic) != 0 || h->version != PEOPLE_VERSION
         || h->count == 0
         || (uint64_t)size != sizeof *h + (uint64_t)h->count * sizeof person) {
-        tell("the people file is not one this reads; the lock asks no name", 0, false, NULL);
+        tell("can't read the people file; the lock asks for no name", 0, false, NULL);
         return;
     }
 
@@ -2324,13 +2333,14 @@ static void start(void)
         /* A lock that is not one: kept aside, as a keyring that does not
          * open is. Without the machine key the keyring it sealed cannot be
          * opened either, and is kept aside in turn by `open_file`. */
-        set_aside(LOCK_PATH, "is not a lock this reads");
+        set_aside(LOCK_PATH, "is not a lock Kosmos can read");
     }
 
     if (!lock_present) {
         if (place == KEYFILE_PLACE_PASSWORD && !key_there) {
-            tell("the keyring was sealed under a password and its lock is gone; it is kept", 0,
-                 false, " aside when it does not open");
+            tell("the keyring needs a password and its lock is gone; Kosmos "
+                 "moves it", 0,
+                 false, " aside if it doesn't open");
         }
 
         key_place = KEYFILE_PLACE_FILE;
@@ -2362,7 +2372,8 @@ static void start(void)
             lock_state = LOCK_NONE;
             right(&keyboard);
             right(&network);
-            tell("a change of password was cut short; the machine has none, as before it", 0,
+            tell("a password change didn't finish; the machine still has no "
+                 "password", 0,
                  false, NULL);
             return;
         }
@@ -2377,7 +2388,7 @@ static void start(void)
                 open_file();
                 take_back();
             }
-            tell("its person is signed in at boot, as they asked: ", 0, false, person.short_name);
+            tell("signed its person in at boot, as they chose: ", 0, false, person.short_name);
             return;
         }
 
@@ -2391,7 +2402,8 @@ static void start(void)
             open_file();
             take_back();
         }
-        tell("sealed under a password, with the machine key still beside it; the key goes", 0,
+        tell("has a password, with the machine key still beside it; the key "
+             "goes", 0,
              false, " after the next right password");
         return;
     }
@@ -2402,9 +2414,9 @@ static void start(void)
     key_place = place == KEYFILE_PLACE_FILE ? KEYFILE_PLACE_FILE : KEYFILE_PLACE_PASSWORD;
     have_key = false;
     lock_state = LOCK_SEALED;
-    tell(forgot_boot ? "sealed under the password; this boot may set a new one and begin an"
-                       " empty keyring (lock=forgot)"
-                     : "sealed under the password; it opens when the password is typed",
+    tell(forgot_boot ? "locked; this boot can set a new password and start an "
+                       "empty keyring (lock=forgot)"
+                     : "locked; it opens when you type the password",
          0, false, NULL);
 }
 
@@ -2465,10 +2477,10 @@ static bool ssh_host(void)
             || diskask(&disk, DISK_OP_WRITE, SSH_HOST_PATH, 0, 0, 0, -1, ssh_seed,
                        sizeof ssh_seed) != 0) {
             memset(ssh_seed, 0, sizeof ssh_seed);
-            tell("no SSH host key could be made", 0, false, NULL);
+            tell("couldn't make an SSH host key", 0, false, NULL);
             return false;
         }
-        tell("an SSH host key made for this machine, at ", 0, false, SSH_HOST_PATH);
+        tell("made an SSH host key for this machine, at ", 0, false, SSH_HOST_PATH);
     }
 
     ed25519_public(ssh_pub, ssh_seed);
@@ -2601,7 +2613,7 @@ static void answer_ssh(struct message *msg, uint64_t sender)
             ed25519_public(ssh_pub, ssh_seed);
             ssh_have_host = true;
             memcpy(rp->key, ssh_pub, 32);
-            tell("a new SSH host key made for this machine, at ", 0, false, SSH_HOST_PATH);
+            tell("made a new SSH host key for this machine, at ", 0, false, SSH_HOST_PATH);
             break;
         }
         case SSHKEY_OP_USED:
@@ -2744,7 +2756,7 @@ static struct key_record *ssh_id(bool make, uint32_t *error, bool *made)
         return NULL;
     }
 
-    tell("a key made for this computer to sign in elsewhere", 0, false, NULL);
+    tell("made a key this computer signs in elsewhere with", 0, false, NULL);
     *made = true;
     return r;
 }
@@ -3086,7 +3098,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
 
         if (e != 0 && (diskask(&disk, DISK_OP_GETATTR, "/Keyring", 0, 0, 0, -1, NULL, 0) != 0
                        || diskask_said(&disk)->node.kind != DISK_KIND_DIR)) {
-            tell("there is no disk to keep it on; it holds nothing for now", 0, false, NULL);
+            tell("there is no disk to save it on; it is empty for now", 0, false, NULL);
             disk_ok = false;
             file_state = KEY_FILE_NO_DISK;
         }
@@ -3104,7 +3116,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
 
         worker_open = worker_token != 0 && kosmos_thread_start(worker_main, 0) >= 0;
         if (!worker_open) {
-            tell("the lock's worker would not start; no password can be checked", 0, false, NULL);
+            tell("couldn't start the lock's worker; it can't check passwords", 0, false, NULL);
         }
     }
 
@@ -3118,7 +3130,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
         if (doors[d].token != 0 && kosmos_thread_start(door_main, (unsigned long)d) >= 0) {
             doors[d].open = true;
         } else {
-            tell("a door would not open: ", 0, false, doors[d].name);
+            tell("couldn't open a door: ", 0, false, doors[d].name);
         }
     }
 

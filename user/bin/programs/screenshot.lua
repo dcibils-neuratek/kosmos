@@ -116,7 +116,7 @@ end
 -- The thumbnail of the capture before, put away so it is not in this one.
 if fs.getattr(THUMB) then
   pcall(fs.write, THUMB .. "/close", "1")
-  print("screenshot: the thumbnail before put away")
+  print("screenshot: put away the last thumbnail")
 end
 
 stage("started")
@@ -128,7 +128,7 @@ if not lent then
 end
 
 if not wmproto.settle(screen) then
-  print("screenshot: the arrow could not be left out; it is in the picture")
+  print("screenshot: couldn't leave out the arrow; it is in the picture")
 end
 
 stage("copied")
@@ -191,7 +191,7 @@ if save_to == "Clipboard" then
 
   print(("screenshot: copied, %dx%d"):format(pw, ph))
   use("/Kosmos/Libraries/notify.lua").post{ title = "Screenshot copied",
-                                            body = ("%d by %d, in the clipboard"):format(pw, ph) }
+                                            body = ("The clipboard has the picture, %d by %d."):format(pw, ph) }
   return
 end
 
@@ -215,7 +215,7 @@ local ok
 ok, why = fs.write(path, png)
 
 if not ok then
-  print("screenshot: " .. path .. " was not written: " .. tostring(why))
+  print("screenshot: couldn't write " .. path .. ": " .. tostring(why))
   return
 end
 
@@ -239,7 +239,7 @@ if opts.thumbnail == false then
   local name = path:match("([^/]+)$") or path
 
   use("/Kosmos/Libraries/notify.lua").post{
-    title = "Screenshot saved", body = name .. " in " .. place .. " - press to open it", open = path,
+    title = "Screenshot saved", body = ("%s is in %s. Press to open it."):format(name, place), open = path,
     actions = { { "Add to Backlog", "backlog new " .. files.quote(path) } } }
   print("screenshot: the banner posted")
   return

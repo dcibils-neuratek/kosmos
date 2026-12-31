@@ -74,8 +74,8 @@ local function write()
 
   show_name()
 end</pre>
-<p><code>fs.read</code> gives back the file's bytes, or nothing and the reason. <code>fs.write</code> replaces the file with what it is given. Both answer with the reason when they cannot, and the program shows it rather than pretending: a full disk, or a folder that was never made, is something a person can do something about.</p>
-<p class="note">A program can only reach the files its namespace holds. Notes was given <code>/Home</code> when it started, as every application is; it was never given the system's own files to change.</p>
+<p><code>fs.read</code> gives back the file's bytes, or nothing and the reason. <code>fs.write</code> replaces the file with what you give it. Both answer with the reason when they cannot, and the program shows it rather than pretending: a full disk, or a missing folder, is something a person can fix.</p>
+<p class="note">A program can only reach the files its namespace holds. Notes has <code>/Home</code> from its start, as every application does; it has no way to change the system's own files.</p>
 
 <h2>The Open and Save window</h2>
 <pre>local function save()
@@ -88,7 +88,7 @@ end</pre>
 
   if chooser then chooser:run() end
 end</pre>
-<p>The first save asks where; every one after writes where it was. <code>panel.save</code> opens the same window Text Editor and Paint use, with Tracker's places down its side, and calls <code>on_choose</code> with the whole path - or not at all, if the person chose Cancel. It is a window of its own, and <code>chooser:run()</code> answers it until it closes; your window waits meanwhile, as a page waits while you choose where to save it. <code>/Home/Notes</code> is made the first time, so the window opens somewhere sensible.</p>
+<p>The first save asks where; every one after writes where it was. <code>panel.save</code> opens the same window Text Editor and Paint use, with Tracker's places down its side, and calls <code>on_choose</code> with the whole path - or not at all, if the person chose Cancel. It is a window of its own, and <code>chooser:run()</code> answers it until it closes; your window waits meanwhile, as a page waits while you choose where to save it. <code>/Home/Notes</code> appears the first time you run it, so the window opens somewhere sensible.</p>
 <pre>open_button.on_click = function()
   local chooser = panel.open{ start = fs.getattr(NOTES) and NOTES or "/Home",
                               filter = function(file) return file:match("%.note$") end,
@@ -123,7 +123,7 @@ cp /Home/Projects/Notes/hello.lua /Home/Apps/Notes/notes.lua</pre>
 </ul>
 
 <h2>How Kosmos does it</h2>
-<p>There is no file system in Nebula, the kernel. <code>/Home</code> is a server - a program - that owns the disk, and <code>fs.write</code> is a message to it: the path and the bytes go across, the answer comes back. The names your program can use are a namespace built for it when it started, and a name that is not in it cannot be reached, however it is spelled. That is why Notes can keep your notes and cannot touch anyone else's.</p>
+<p>There is no file system in Nebula, the kernel. <code>/Home</code> is a server - a program - that owns the disk, and <code>fs.write</code> is a message to it: the path and the bytes go across, the answer comes back. Kosmos builds a namespace for your program when it starts. Your program can use the names in it, and cannot reach any other name. That is why Notes can keep your notes and cannot touch anyone else's.</p>
 
 <h2>The real thing</h2>
 <p>Text Editor is Notes grown up: Markdown, finding, recent documents, one window per document. Open the IDE's <b class="ui">System</b> tab, then <code>/Kosmos/Apps</code>, then <code>texteditor.lua</code>, and look for <code>save_as</code>.</p>

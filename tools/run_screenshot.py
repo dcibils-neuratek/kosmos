@@ -1073,7 +1073,7 @@ def windows_on(guest):
     # none until it says so: counted from the last one's start, the windows
     # it never closed were the new one's (`x86-display-1`, 0.11.495, where
     # Preferences was taken as open before its wm had printed a line).
-    if guest.seen.rfind("the window manager is gone") > start:
+    if guest.seen.rfind("windowserver: the window manager stopped") > start:
         return 0
 
     tail = guest.seen[start:] if start >= 0 else guest.seen
@@ -5127,11 +5127,11 @@ def cursor_held(guest, mark):
     said = None
 
     for line in guest.seen[mark:].splitlines():
-        if line.startswith("wm: the pointer "):
+        if line.startswith("wm: ") and line.strip().endswith("draws the pointer"):
             said = line.strip()
 
-    expected = ("wm: the pointer drawn by the display" if _VIRTIO_GPU
-                else "wm: the pointer composited")
+    expected = ("wm: the display draws the pointer" if _VIRTIO_GPU
+                else "wm: the compositor draws the pointer")
 
     if said != expected:
         raise Failure(f"the window manager should have said {expected!r} on "
@@ -7993,7 +7993,7 @@ def check_camera(guest):
         after = guest.seen[before:]
         looks = re.findall(r"camera: 0 frames a second", after)
 
-        if "nobody has looked at it" in after \
+        if "nobody has used it" in after \
                 or after.count("the silent pattern opened") != 1 \
                 or "(camera) ended" in after or len(looks) < 3:
             raise Failure("a camera that sends nothing did not keep its "
@@ -8496,7 +8496,7 @@ def _clip_megabyte(guest):
 
     unasked = guest.wait_for_line("clipprobe: unasked ", "the probe to read unasked", mark)
 
-    if not unasked.startswith("nil ") or "paste a person made" not in unasked:
+    if not unasked.startswith("nil ") or "only when you paste" not in unasked:
         raise Failure(f"a window read the clipboard with nobody pasting: {unasked!r}")
 
     guest.wait_for("clipprobe: waiting", "the probe to wait for its paste", since=mark)
@@ -8511,7 +8511,7 @@ def _clip_megabyte(guest):
         raise Failure(f"Control-V gave the probe {pasted!r}, where the whole "
                       f"megabyte, {want} bytes ending THE-END, was copied.")
 
-    if not behind.startswith("false ") or "paste a person made" not in behind:
+    if not behind.startswith("false ") or "only when you paste" not in behind:
         raise Failure(f"a read naming no window was answered {behind!r}, right "
                       "after a paste in another window: a program in the "
                       "background could read what was copied.")

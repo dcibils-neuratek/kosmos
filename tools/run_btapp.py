@@ -243,7 +243,7 @@ def main():
                           "Forget did not forget the K380")
                     check(said("bluetooth: my devices: none", mark, 20) is not None,
                           "My devices still had the K380 after Forget")
-                    check(said("bluetooth: %s: its key gone from the keyring" % K380,
+                    check(said("bluetooth: %s: removed its key from the keyring" % K380,
                                mark, 20) is not None,
                           "the keyring did not lose the K380's key:\n"
                           + guest.seen[mark:][-1200:])

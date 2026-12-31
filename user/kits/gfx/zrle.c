@@ -478,7 +478,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
     unsigned sub, k, row, col;
 
     if (t->p >= t->end) {
-        return "the tiles ended before a tile";
+        return "the tiles end too early";
     }
 
     sub = *t->p++;
@@ -487,7 +487,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
         for (row = 0; row < th; row++) {
             for (col = 0; col < tw; col++) {
                 if (!read_colour(t, &tile[(size_t)row * pitch + col])) {
-                    return "a raw tile was cut short";
+                    return "a raw tile ends too early";
                 }
             }
         }
@@ -499,7 +499,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
         uint32_t c;
 
         if (!read_colour(t, &c)) {
-            return "a tile of one colour was cut short";
+            return "a tile of one colour ends too early";
         }
 
         put_run(tile, pitch, tw, 0, n, c);
@@ -511,7 +511,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
 
         for (k = 0; k < sub; k++) {
             if (!read_colour(t, &palette[k])) {
-                return "a packed palette was cut short";
+                return "a packed palette ends too early";
             }
         }
 
@@ -522,7 +522,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
             uint32_t *o = tile + (size_t)row * pitch;
 
             if ((size_t)(t->end - p) < bytes) {
-                return "a packed tile was cut short";
+                return "a packed tile ends too early";
             }
 
             for (col = 0; col < tw; col++) {
@@ -548,7 +548,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
             size_t run;
 
             if (!read_colour(t, &c) || !read_length(t, &run)) {
-                return "a tile of runs was cut short";
+                return "a tile of runs ends too early";
             }
 
             if (run > n - at) {
@@ -567,7 +567,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
 
         for (k = 0; k < size; k++) {
             if (!read_colour(t, &palette[k])) {
-                return "a palette of runs was cut short";
+                return "a palette of runs ends too early";
             }
         }
 
@@ -576,7 +576,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
             unsigned b;
 
             if (t->p >= t->end) {
-                return "a tile of palette runs was cut short";
+                return "a tile of palette runs ends too early";
             }
 
             b = *t->p++;
@@ -586,7 +586,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
             }
 
             if ((b & 128u) && !read_length(t, &run)) {
-                return "a run's length was cut short";
+                return "a run's length ends too early";
             }
 
             if (run > n - at) {
@@ -601,7 +601,7 @@ static const char *read_tile(struct tiles *t, uint32_t *tile, size_t pitch,
     }
 
     /* 17 to 127, and 129: what ZRLE leaves unused. */
-    return "a subencoding ZRLE does not have";
+    return "an unknown ZRLE subencoding";
 }
 
 size_t gfx_zrle_decode(const uint8_t *src, size_t n, uint32_t *dst, size_t pitch,

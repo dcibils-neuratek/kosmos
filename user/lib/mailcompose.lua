@@ -384,7 +384,7 @@ function C:gather_book()
 
   w:ask(GATHER, own, function(list, why)
     if not list then
-      print(("mail: composer %s: the addresses were not gathered: %s"):format(self.id, tostring(why)))
+      print(("mail: composer %s: couldn't gather the addresses: %s"):format(self.id, tostring(why)))
       return
     end
 
@@ -765,7 +765,7 @@ function C:paste_picture()
   local png, why = wmproto.picture_png(got)
 
   if not png then
-    self.said = "The picture could not be attached: " .. why
+    self.said = "Couldn't attach the picture: " .. why
     return true
   end
 
@@ -780,7 +780,7 @@ function C:paste_picture()
   w:ask(KEEP_PNG, { path = folder .. "/" .. name, bytes = png }, function(path, unkept)
     if self.closed then return end
     if path then self:take_file(path)
-    else self.said = "The picture could not be attached: " .. tostring(unkept) end
+    else self.said = "Couldn't attach the picture: " .. tostring(unkept) end
     self.dirty = true
   end, "paste")
 
@@ -882,7 +882,7 @@ function C:add_picture(path)
 
   if not self:picture_surface(name) then
     self.pictures[name] = nil
-    self.said = file .. " could not be read as a picture"
+    self.said = "Couldn't read " .. file .. " as a picture"
     return false
   end
 
@@ -913,7 +913,7 @@ function C:add_file(path, quiet)
   end
 
   if at.kind == "directory" then
-    self.said = "A folder cannot be attached - compress it first"
+    self.said = "You can't attach a folder. Compress it first."
     return false
   end
 
@@ -1132,7 +1132,7 @@ function C:send(send_at)
                  or ("%s and %d others"):format(names[1], #names - 1)
 
   print(("mail: composer %s %s to %d, maild %s"):format(self.id,
-        send_at and ("to be sent at " .. tostring(send_at)) or "sent", #rcpt,
+        send_at and ("to send at " .. tostring(send_at)) or "sent", #rcpt,
         asked and "has it" or ("not running: " .. tostring(no))))
   self:close()
   return true

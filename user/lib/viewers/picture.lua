@@ -13,7 +13,7 @@ local viewer = {}
 function viewer.open(view, path)
   local surface = ui.picture(path)
 
-  if not surface then return nil, "it would not open" end
+  if not surface then return nil, "couldn't open it" end
 
   local w, h = surface:size()
   local z = picturezoom.new(function() return view.w, view.h end)

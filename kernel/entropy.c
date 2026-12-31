@@ -75,8 +75,8 @@ size_t entropy_read(void *buf, size_t bytes)
         if (have_last && w == last) {
             failed = true;
             got = 0;
-            kputs("entropy: the source gave the same word twice running; "
-                  "retired, and nothing more is handed out\n");
+            kputs("entropy: the source repeated a word, so the kernel stopped "
+                  "using it\n");
             break;
         }
 

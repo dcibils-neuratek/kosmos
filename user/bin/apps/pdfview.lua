@@ -1148,7 +1148,7 @@ local function keep_place(force)
 
   local ok, why = store:set("recent", recentdocs.format(recent))
 
-  if not ok then print("pdfview: where it was left not kept: " .. tostring(why)) end
+  if not ok then print("pdfview: couldn't save the page you were on: " .. tostring(why)) end
 end
 
 local function open(file)
@@ -1268,7 +1268,7 @@ local function open(file)
 
     top = math.max(0, math.min(math.floor(y), total_h - view_h()))
     side_follow()
-    print(("pdfview: opened where it was left: page %d, %s"):format(current, zoom_label()))
+    print(("pdfview: opened at the last page read: page %d, %s"):format(current, zoom_label()))
   end
 
   -- At the top of the recent documents, whether it was there or not.
@@ -1534,7 +1534,7 @@ function act.copy()
 
   local taken = wmproto.copy(text)
 
-  said = taken and "copied" or "the clipboard did not take it"
+  said = taken and "copied" or "couldn't copy it"
   print(("pdfview: copied %d characters of %d"):format(taken or 0, #text))
 end
 

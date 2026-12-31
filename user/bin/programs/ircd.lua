@@ -108,7 +108,7 @@ local function identity()
 
   local ok, why = prefs.write("ircd/identity", { key = hex(key), cert = hex(cert) })
 
-  if not ok then net:note("the key could not be kept: " .. tostring(why)) end
+  if not ok then net:note("couldn't save the key: " .. tostring(why)) end
 
   return key, cert
 end
@@ -424,7 +424,7 @@ local function welcome(p)
   num(p, "005", "CASEMAPPING=rfc1459", "CHANTYPES=#", "PREFIX=(ov)@+", "CHANMODES=,k,l,imnt",
       "NICKLEN=" .. NICK_MOST, "CHANNELLEN=" .. ROOM_MOST, "TOPICLEN=" .. TOPIC_MOST, "MODES=4",
       "ELIST=MU", "CHATHISTORY=" .. REPLAY_MOST, "NETWORK=" .. conf.network,
-      "are supported by this server")
+      "are available on this server")
   num(p, "422", "There is no message of the day")
 
   net:note(("%s  %s joined%s"):format(p.address, p.nick, p.account and ", signed in" or ""))
@@ -494,7 +494,7 @@ function does.AUTHENTICATE(p, a)
 
   if not p.caps.sasl or piece == "*" then
     p.sasl = nil
-    return num(p, "906", "Signing in was given up")
+    return num(p, "906", "You stopped signing in")
   end
 
   if not p.sasl then
@@ -548,7 +548,7 @@ function does.NICK(p, a)
   local want = a[1] or ""
 
   if #want > NICK_MOST or not want:match("^[%a%[%]\\`_^{|}][%w%[%]\\`_^{|}%-]*$") then
-    return num(p, "432", want:match("^[^ :]+$") and want or "*", "That name cannot be used")
+    return num(p, "432", want:match("^[^ :]+$") and want or "*", "You can't use that name")
   end
 
   local holder, owner = nicks[fold(want)], listed(want)
@@ -623,7 +623,7 @@ local function room_run(p, name)
 end
 
 local function told_topic(p, r)
-  if r.topic == "" then return num(p, "331", r.name, "No topic is set") end
+  if r.topic == "" then return num(p, "331", r.name, "There is no topic") end
 
   num(p, "332", r.name, r.topic)
   if r.topic_by then num(p, "333", r.name, r.topic_by, tostring(r.topic_at)) end
@@ -644,7 +644,7 @@ local function join(p, name, word)
 
   if r and not r.invited[p] and not runs(p, r) then
     if r.modes.i then return num(p, "473", r.name, "Cannot join: by invitation only") end
-    if r.keyword and r.keyword ~= word then return num(p, "475", r.name, "Cannot join: it asks for a key") end
+    if r.keyword and r.keyword ~= word then return num(p, "475", r.name, "Cannot join: it needs a key") end
     if r.limit and r.count >= r.limit then return num(p, "471", r.name, "Cannot join: it is full") end
   end
 
@@ -836,7 +836,7 @@ end
 
 function does.AWAY(p, a)
   p.away = a[1] and a[1] ~= "" and a[1]:sub(1, 200) or nil
-  num(p, p.away and "306" or "305", p.away and "You are marked as away" or "You are no longer away")
+  num(p, p.away and "306" or "305", p.away and "You are now away" or "You are no longer away")
 
   for m in around(p) do
     if m.caps["away-notify"] then

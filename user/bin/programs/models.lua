@@ -200,7 +200,7 @@ if verb == "load" and words[2] then
 
   if not r then print("models: " .. why) return end
 
-  print(("models: %s is loaded"):format(r.model))
+  print(("models: loaded %s"):format(r.model))
   return
 end
 

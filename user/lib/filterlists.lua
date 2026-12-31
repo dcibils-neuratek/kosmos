@@ -39,7 +39,7 @@ M.LISTS = {
     address = "https://easylist.to/easylist/easyprivacy.txt" },
   { id = "easylist-cookie", title = "EasyList Cookie", what = "Cookie banners, hidden",
     address = "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt" },
-  { id = "acceptable", title = "Acceptable Ads", what = "Adverts eyeo allows, let through",
+  { id = "acceptable", title = "Acceptable Ads", what = "Lets through adverts eyeo allows",
     address = "https://easylist-downloads.adblockplus.org/exceptionrules.txt",
     undoes = true },
 }
@@ -106,7 +106,7 @@ local function each()
 
     if id and not known[id] then
       known[id] = true
-      out[#out + 1] = { id = id, title = id, what = "Put there by hand" }
+      out[#out + 1] = { id = id, title = id, what = "You put it there" }
     end
   end
 
@@ -202,7 +202,7 @@ function M.add(address)
   if not host then return nil, "a list's address starts with https://" end
 
   for _, l in ipairs(each()) do
-    if l.address == address then return nil, l.title .. " is that list already" end
+    if l.address == address then return nil, "you already have that list as " .. l.title end
   end
 
   local name = path:match("([^/]+)%.[^/.]*$") or path:match("([^/]+)/?$") or host
@@ -228,7 +228,7 @@ function M.remove(id)
     if l.id ~= id then left[#left + 1] = l end
   end
 
-  if #left == #now_kept("added") then return nil, "that list was not added here" end
+  if #left == #now_kept("added") then return nil, "you did not add that list here" end
 
   fetched[id] = nil
   kept:set{ added = left, fetched = fetched }
@@ -312,7 +312,7 @@ function M.update(id, get)
   local status, _, text = http.parse(reply)
 
   if status ~= 200 then return nil, ("the server answered %d"):format(status) end
-  if how and how.short then return nil, "the list came cut short" end
+  if how and how.short then return nil, "the list ends too early" end
 
   local title = text:sub(1, 4096):match("%[Adblock[^%]]*%]") and filters.header(text)
 
@@ -327,7 +327,7 @@ function M.update(id, get)
     local rules, counts = filters.convert(text)
 
     if #rules == 0 and not l.undoes then return nil, "it has no filters JetSki can use" end
-    if #rules > filters.MAX_RULES then return nil, "it is longer than WebKit takes" end
+    if #rules > filters.MAX_RULES then return nil, "it is too long for WebKit" end
 
     files.make_folder(DIR)
     if not l.undoes then

@@ -296,7 +296,7 @@ local function parser(toks)
     if is("=") or is("+=") or is("-=") or is("*=") or is("/=") then
       local op = next_tok().v
 
-      if target.e ~= "var" and target.e ~= "comp" then fail(t.line, "only a variable can be assigned to") end
+      if target.e ~= "var" and target.e ~= "comp" then fail(t.line, "you can only assign to a variable") end
 
       return { s = "set", target = target, op = op, v = expr(), line = t.line }
     end
@@ -564,7 +564,7 @@ local function gen(prog, simd)
   local function dst(v) return ("r%d.0<1>:%s"):format(v.r, v.t == "b" and "d" or v.t) end
 
   local function scalar_type(v)
-    if v.k == "vec" then fail(line_now, "a vec3 where a number is wanted") end
+    if v.k == "vec" then fail(line_now, "a vec3 where a number belongs") end
     return v.t
   end
 
@@ -572,7 +572,7 @@ local function gen(prog, simd)
   local function as(v, t)
     if v.k == "vec" then
       if t == "v" then return v end
-      fail(line_now, "a vec3 where a number is wanted")
+      fail(line_now, "a vec3 where a number belongs")
     end
 
     if t == "v" then
@@ -1092,7 +1092,7 @@ local function gen(prog, simd)
   local function store(e, n, line)
     local bti, is_table = buffer_index(e.args[1], line)
 
-    if is_table then fail(line, e.args[1].name .. " is a table, which is only read") end
+    if is_table then fail(line, e.args[1].name .. " is a read-only table") end
     local block = alloc(R * (1 + n))
     local v = eval(e.args[3])
 
@@ -1510,7 +1510,7 @@ local function gen(prog, simd)
         local v = eval(s.v)
 
         if s.op ~= "=" then v = arith(s.op:sub(1, 1), target, v, s.line) end
-        if target.k == "uni" or target.k == "imm" then fail(s.line, "a constant cannot be assigned to") end
+        if target.k == "uni" or target.k == "imm" then fail(s.line, "you can't assign to a constant") end
 
         move(target, v)
       end)

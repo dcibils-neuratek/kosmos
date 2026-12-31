@@ -31,4 +31,4 @@ for i = 1, n do
 end
 
 print(("%d process%s burning for ten seconds."):format(n, n == 1 and "" or "es"))
-print("Watch with `htop 5` or `monitor` here, or Processes on the desktop.")
+print("Watch with `htop 5` or `monitor` here, or System Monitor on the desktop.")

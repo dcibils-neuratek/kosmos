@@ -2421,7 +2421,7 @@ local function insert_picture(file, bytes)
     bytes, why = use("/Kosmos/Libraries/pictures.lua").as_png(file)
 
     if not bytes then
-      said = file:match("([^/]+)$") .. " cannot go in: " .. tostring(why)
+      said = ("Couldn't insert %s: %s"):format(file:match("([^/]+)$"), tostring(why))
       frame()
       return
     end
@@ -2440,7 +2440,7 @@ local function insert_picture(file, bytes)
   local surface = decode(bytes)
 
   if not surface then
-    said = file:match("([^/]+)$") .. " is not a picture this reads"
+    said = ("%s is not a picture Write can read"):format(file:match("([^/]+)$"))
     frame()
     return
   end
@@ -3738,7 +3738,7 @@ function sink:paste_picture()
     if png then
       insert_picture("Pasted Picture.png", png)
     else
-      said = "The picture could not be pasted: " .. why
+      said = "Couldn't paste the picture: " .. why
       frame()
     end
   end)

@@ -51,7 +51,7 @@ return function(_ENV)
 
   function read_people()
     win:ask(READ, nil, function(list, why)
-      if list then took(list) else print("mail: the contacts were not read: " .. tostring(why)) end
+      if list then took(list) else print("mail: couldn't read the contacts: " .. tostring(why)) end
     end, "people")
   end
 

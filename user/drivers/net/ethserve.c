@@ -52,7 +52,7 @@ static uint32_t attach(struct ethserve *e, long cap, struct say_line *line)
         e->ring_cap = -1;
         say_begin(line);
         say_text(line, e->name);
-        say_text(line, ": the stack that had it has ended; the new one takes it");
+        say_text(line, ": the old network stack ended; the new one has it now");
         say_send(e->console, line);
     }
 

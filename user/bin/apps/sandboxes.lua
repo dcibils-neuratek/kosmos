@@ -1110,45 +1110,47 @@ win:add(detail)
 -- in place of the cards, scrolled with the wheel.
 --------------------------------------------------------------------------
 
-local LEAD = "A sandbox is a small machine of its own, with one operating system in it. Its programs run on "
-  .. "this processor directly, at its speed, inside walls the processor itself keeps - Intel's VT-x on a PC, "
-  .. "EL2 on an ARM board - and they reach only what you gave it."
+local LEAD = "A sandbox is a small machine with one operating system in it. Its programs run "
+  .. "directly on this processor, at full speed. The processor keeps them apart - with Intel's VT-x "
+  .. "on a PC, EL2 on an ARM board - and they reach only what you gave it."
 
 -- Each card: its title, then paragraphs, bullets ({ lead, rest }) or rows ({ term, words, true }).
 local HELP = {
   left = {
     { "Not a whole PC", {
       "QEMU and VirtualBox imitate a whole computer - its firmware, graphics card, disks and USB - so they "
-      .. "can start anything, slowly. A sandbox does not: it has a console, a clock and a few virtio devices "
-      .. "for folders and the network, and nothing else.",
-      "So it runs a system that starts from a kernel and has virtio drivers - Linux: Alpine, Debian, a "
-      .. "minimal Ubuntu - and not Windows or an installer's ISO. That is why one starts in under a second "
-      .. "and costs almost nothing while it waits." } },
+      .. "can start anything, slowly. A sandbox has only a console, a clock and a few virtio "
+      .. "devices for folders and the network.",
+      "It runs Linux systems that start from a kernel and have virtio drivers: Alpine, Debian, a "
+      .. "minimal Ubuntu. It can't run Windows or an installer's ISO. A sandbox starts in under a "
+      .. "second and costs almost nothing while it waits." } },
     { "Only for this machine's processor", {
-      "The guest's instructions are this processor's own: x86-64 Linux on a PC, ARM64 Linux on an ARM "
-      .. "board such as a Raspberry Pi. Running the other kind would mean translating every instruction, "
-      .. "which is what emulators do and why they are slow. Alpine comes for both, so a sandbox is defined "
-      .. "the same way on either." } },
+      "A sandbox runs programs made for this processor: x86-64 Linux on a PC, ARM64 Linux on an ARM "
+      .. "board such as a Raspberry Pi. The other kind needs an emulator, which translates every "
+      .. "instruction and is slow. Alpine comes for both, so you set up a sandbox the same way on "
+      .. "either." } },
     { "What it is for", {
       { "Something from elsewhere, kept apart", "a tool, a compiler, a script from the internet. It sees "
         .. "only the folders you give it, read only if you say, and the network only if you allow it." },
-      { "Linux's programs without porting them", "Kosmos is not Unix; Linux's software runs here as itself." },
+      { "Linux's programs without porting them", "Kosmos is not Unix, but Linux's software runs "
+                                                 .. "here unchanged." },
       { "A task, thrown away", "starts in about a second, does one thing, says how it ended, and is gone." },
-      { "A service, kept running", "a small server answering on a port Kosmos carries in, started with "
-        .. "Kosmos if you like." },
-      { "Fast and light", "nothing is emulated, and a sandbox costs the memory you give it." } } },
+      { "A service, kept running", "a small server that answers on a port of this machine. It can "
+        .. "start with Kosmos." },
+      { "Fast and light", "a sandbox emulates no processor, and costs the memory you give it." } } },
   },
   right = {
     { "How it works", {
-      { "Images", "the systems you can start, installed like any package with Get Image… and kept in "
-        .. "/Home/Sandboxes/Images.", true },
-      { "A sandbox", "a name, an image and what it is given - its definition, in /Home/Sandboxes/<name>. "
-        .. "Change it in its Settings; it takes effect at its next start.", true },
-      { "Its kind", "a task runs one command and is thrown away; a service keeps running; a shell is a "
+      { "Images", "the systems you can start. Install them with Get Image…, like any package. They "
+        .. "stay in /Home/Sandboxes/Images.", true },
+      { "A sandbox", "a name, an image and what you give it, saved in /Home/Sandboxes/<name>. "
+        .. "Change it in its Settings. Changes take effect at its next start.", true },
+      { "Its kind", "a task runs one command, then disappears; a service keeps running; a shell is a "
         .. "prompt you type into, in its Console.", true },
-      { "Folders", "a folder of /Home, seen inside where you choose - read only, or read and write.", true },
-      { "Network", "none; outgoing only, through Kosmos's own connections; or ports, Kosmos's carried in "
-        .. "to the guest's.", true } } },
+      { "Folders", "a folder of /Home that appears inside where you choose, read only or read and "
+                   .. "write.", true },
+      { "Network", "none; outgoing only, through Kosmos's connections; or ports, where Kosmos "
+        .. "passes its port to the sandbox's.", true } } },
     { "At the prompt", { mono = true,
       "sandbox run alpine -- uname -a",
       "sandbox new web --image alpine --service \\",
@@ -1551,7 +1553,7 @@ local function make_form(put, ox, oy, fw, s, editing)
 
     if f.network.on == 3 then
       if (f.port_field.text or "") ~= "" then add_port() end
-      if #f.ports == 0 then return nil, "Ports wants a port - 3001:3000" end
+      if #f.ports == 0 then return nil, "Ports needs a port, like 3001:3000" end
 
       -- Ports, new, reach out as well, as the sheet always had it; an
       -- edited sandbox keeps whether it reached out.
@@ -1587,7 +1589,8 @@ function new_sandbox()
 
   sheet = ui.sheet{ w = SW, h = 560 }                  -- its heading below, as drawn
   sheet:put(ui.label{ x = 20, y = 18, w = SW - 40, text = "New sandbox", role = "heading" })
-  sheet:put(ui.label{ x = 20, y = 44, w = SW - 40, text = "A small operating system, given only what you choose here.",
+  sheet:put(ui.label{ x = 20, y = 44, w = SW - 40, text = "A small operating system that gets only "
+                                                          .. "what you choose here.",
                       role = "label", color = "text_dim" })
 
   form = make_form(function(w) sheet:put(w) end, 20, 80, SW - 40,

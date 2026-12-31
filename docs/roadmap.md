@@ -571,6 +571,15 @@ image and runs it.
 
 ## The wishlist
 
+**Kosmos in other languages** (Diego, 31 December 2026). Every label and
+message in a text file per application, so that somebody can translate the
+whole system without reading code. Designed in `languages.md`, T1 to T6, and
+agreed the same day; T1 and T2 in Release 1 (R1-32).
+
+**No passive voice, and simple words, in every message** (Diego, 31 December
+2026). Under way; `hig.md` 11 has the rule and `tools/test_voice.py` holds it
+(R1-31).
+
 Not in order, and nothing here is promised. Roughly by how much each one
 unblocks.
 

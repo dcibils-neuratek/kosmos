@@ -477,7 +477,7 @@ try("Password", rs:type("Password", "Wrong1"))
 try("Connect", rs:press("Connect"))
 ''')
         refused = line(r"screens: refused: ([^\r\n]*)", mark, 20)
-        check(refused is not None and "did not take that password" in refused.group(1),
+        check(refused is not None and "refused that password" in refused.group(1),
               "a wrong password was not said in the window", guest.seen[mark:])
         check(len(locked.seen("refused")) == 1, "the server did not refuse one answer: %r"
               % locked.seen("refused"))

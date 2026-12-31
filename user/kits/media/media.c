@@ -173,12 +173,13 @@ static struct media_source *open_source(const struct media_io *io, int whole, co
     s->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
     if (container && !(format = av_find_input_format(container))) {
         media_close(s);
-        say(why, room, "media: not a container this kit reads", 0);
+        say(why, room, "media: Kosmos can't read this container", 0);
         return NULL;
     }
     if (container && !declared(s->avio, container)) {
         media_close(s);
-        say(why, room, "media: these bytes are not the container they were declared", 0);
+        say(why, room, "media: these bytes are not the container they claim to "
+                       "be", 0);
         return NULL;
     }
     r = avformat_open_input(&s->fmt, NULL, format, NULL);
@@ -187,13 +188,13 @@ static struct media_source *open_source(const struct media_io *io, int whole, co
         av_free(s->avio->buffer);
         avio_context_free(&s->avio);
         free(s);
-        say(why, room, "media: not a container this kit reads", r);
+        say(why, room, "media: Kosmos can't read this container", r);
         return NULL;
     }
     r = whole ? avformat_find_stream_info(s->fmt, NULL) : 0;
     if (r < 0) {
         media_close(s);
-        say(why, room, "media: its streams cannot be read", r);
+        say(why, room, "media: couldn't read its streams", r);
         return NULL;
     }
     return s;
@@ -403,7 +404,7 @@ struct media_decoder *media_decoder_open_with(const struct media_source *s, int 
     r = avcodec_open2(d->ctx, codec, NULL);
     if (r < 0) {
         media_decoder_close(d);
-        say(why, room, "media: the decoder would not open", r);
+        say(why, room, "media: couldn't open the decoder", r);
         return NULL;
     }
     d->source_bits = source_bits(st->codecpar->codec_id,

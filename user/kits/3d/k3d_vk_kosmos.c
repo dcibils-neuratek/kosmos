@@ -899,7 +899,7 @@ static int l_terrain_deepest(lua_State *L)
     lua_Integer z = luaL_checkinteger(L, 2);
 
     luaL_argcheck(L, z >= (lua_Integer)g->choice.root && z <= (lua_Integer)g->deepest_most, 2,
-                  "a zoom from the root's to the deepest the terrain was made with");
+                  "a zoom from the terrain's root to its deepest");
     g->choice.deepest = (unsigned)z;
     return 0;
 }
@@ -2362,7 +2362,7 @@ static uint8_t *read_whole(const char *path, size_t *n, const char **why)
 
         if (got <= 0) {
             free(bytes);
-            *why = "the file could not be read";
+            *why = "couldn't read the file";
             return NULL;
         }
         at += (uint64_t)got;
@@ -2452,7 +2452,7 @@ static int l_window_model(lua_State *L)
         if (!k3d_vk_model(&w->renderer, &m->parts[i],
                           (const struct k3d_vk_model_vertex *)p->vertices, p->nvertices,
                           p->indices, p->nindices)) {
-            why = w->v.why[0] ? w->v.why : "a part would not go on the device";
+            why = w->v.why[0] ? w->v.why : "couldn't put a part on the device";
             goto refused;
         }
     }
@@ -2642,7 +2642,7 @@ static int l_window_shape(lua_State *L)
         if (!k3d_vk_model(&w->renderer, &m->parts[i],
                           (const struct k3d_vk_model_vertex *)p->vertices, p->nvertices,
                           p->indices, p->nindices)) {
-            why = w->v.why[0] ? w->v.why : "a part would not go on the device";
+            why = w->v.why[0] ? w->v.why : "couldn't put a part on the device";
             goto refused;
         }
     }

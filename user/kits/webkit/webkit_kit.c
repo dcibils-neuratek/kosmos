@@ -80,7 +80,7 @@ static int id_of(lua_State *L)
 {
     struct view *v = luaL_checkudata(L, 1, VIEW);
 
-    luaL_argcheck(L, v->id != 0, 1, "a view that was closed");
+    luaL_argcheck(L, v->id != 0, 1, "this view is closed");
     return v->id;
 }
 
@@ -113,7 +113,7 @@ static int l_view(lua_State *L)
     id = webkit_view(w, h, &options);
     if (!id) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the view was not made");
+        lua_pushliteral(L, "couldn't make the view");
         return 2;
     }
     v = lua_newuserdatauv(L, sizeof *v, 0);
@@ -1197,7 +1197,7 @@ static int v_printed(lua_State *L)
         return 1;
     }
     lua_pushnil(L);
-    lua_pushstring(L, why[0] ? why : "nothing was printed");
+    lua_pushstring(L, why[0] ? why : "WebKit printed nothing");
     return 2;
 }
 
@@ -1250,7 +1250,7 @@ static int v_saved(lua_State *L)
         return 1;
     }
     lua_pushnil(L);
-    lua_pushstring(L, why[0] ? why : "nothing was saved");
+    lua_pushstring(L, why[0] ? why : "WebKit saved nothing");
     return 2;
 }
 

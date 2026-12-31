@@ -108,7 +108,7 @@ local function watch_folder_of(name, k)
     k.told = ok and true or false
     by_folder_code[k.code] = name
     print(("autod: %s %s"):format(path, k.told and "tells when it changes"
-                                       or ("is looked at every five seconds - " .. tostring(why))))
+                                       or ("can't tell when it changes, so autod checks it every five seconds - " .. tostring(why))))
   end
 end
 
@@ -440,7 +440,7 @@ local function ended(name, k, run)
     print(("autod: %s failed - %s"):format(name, run.why))
 
     if not k.failing and notify_ok then
-      notify.post{ title = name .. " failed", body = run.why }
+      notify.post{ title = ("%s failed"):format(name), body = run.why }
     end
 
     k.failing = true
@@ -479,7 +479,7 @@ local function start_script(q, k)
   local ok, why, id = run("/Kosmos/Programs/autoscript.lua", q.name, true)
 
   if not ok then
-    run_of.why, run_of.ms = "it could not be started: " .. tostring(why), 0
+    run_of.why, run_of.ms = "couldn't start it: " .. tostring(why), 0
     ended(q.name, k, run_of)
     return
   end
@@ -500,10 +500,10 @@ local function watch_scripts()
     local k = known[s.name]
 
     if not alive[id] then
-      end_script(id, false, "it ended before it was done")
+      end_script(id, false, "it ended before it finished")
     elseif not (k and k.a) or (k.a.on == false and s.run.trigger ~= "by hand") then
       sys.kill(id)
-      end_script(id, false, "it was turned off while it ran")
+      end_script(id, false, "you turned it off while it ran")
     end
   end
 

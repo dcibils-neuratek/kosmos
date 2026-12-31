@@ -588,7 +588,7 @@ def main():
 
         said, _ = run("stale", "run:", 180)
         check(said is not None
-              and ("stale was built for another Kosmos (protocols 0000000000000000, and "
+              and ("stale is for another Kosmos (protocols 0000000000000000, and "
                    "this system's %s): build it again - make install-apps" % STAMP) in said,
               "stale.elf, built for other protocols, was not refused with the sentence "
               "that says so: %r" % said)

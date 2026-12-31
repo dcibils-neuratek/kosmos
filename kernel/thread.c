@@ -1082,7 +1082,7 @@ void thread_adopt_idle_here(void)
     struct thread *idle = this_cpu()->idle_thread;
 
     if (idle == NULL) {
-        panic("thread: this processor was given no idle thread");
+        panic("thread: this processor has no idle thread");
     }
 
     current = idle;
@@ -2953,7 +2953,7 @@ void thread_exit(void)
 
     /*
      * **Named as leaving before it is marked dead**, and that is the fix for
-     * "thread_exit: a dead thread was scheduled".
+     * "thread_exit: a dead thread ran again".
      *
      * Between the mark below and the end of `switch_into`, this thread is
      * still running on its stacks and its registers are not saved.
@@ -3014,5 +3014,5 @@ void thread_exit(void)
      */
     switch_into(current, next);
 
-    panic("thread_exit: a dead thread was scheduled");
+    panic("thread_exit: a dead thread ran again");
 }

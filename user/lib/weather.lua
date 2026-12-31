@@ -1129,7 +1129,7 @@ function weather.forecast(place, now)
   local attributes = fs.getattr(path)
 
   if not attributes then
-    return nil, "no forecast kept yet"
+    return nil, "no saved forecast yet"
   end
 
   if not now then
@@ -1147,13 +1147,13 @@ function weather.forecast(place, now)
     local text, why = fs.read(path)
 
     if type(text) ~= "string" then
-      return nil, "the forecast kept could not be read: " .. tostring(why)
+      return nil, "couldn't read the saved forecast: " .. tostring(why)
     end
 
     local decoded, decode_why = weather.decode(text)
 
     if not decoded then
-      return nil, "the forecast kept is broken: " .. tostring(decode_why)
+      return nil, "the saved forecast is damaged: " .. tostring(decode_why)
     end
 
     forecast = decoded
@@ -1190,7 +1190,7 @@ local function keep_on_disk(path, text)
   local wrote, write_why = fs.write(part, text)
 
   if not wrote then
-    return nil, "the forecast could not be kept: " .. tostring(write_why)
+    return nil, "couldn't save the forecast: " .. tostring(write_why)
   end
 
   if fs.getattr(path) then
@@ -1200,7 +1200,7 @@ local function keep_on_disk(path, text)
   local moved, move_why = fs.send(part, { type = "rename", to = path })
 
   if not moved then
-    return nil, "the forecast could not be put in place: " .. tostring(move_why)
+    return nil, "couldn't replace the saved forecast: " .. tostring(move_why)
   end
 
   decoded_cache[path] = nil

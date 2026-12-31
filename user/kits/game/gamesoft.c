@@ -970,7 +970,7 @@ static bool opt_vec3(lua_State *L, int idx, const char *name, double *out)
 static void need_vec3(lua_State *L, int idx, const char *name, double *out)
 {
     if (!opt_vec3(L, idx, name, out)) {
-        luaL_error(L, "%s: a table of three numbers is required", name);
+        luaL_error(L, "%s: needs a table of three numbers", name);
     }
 }
 

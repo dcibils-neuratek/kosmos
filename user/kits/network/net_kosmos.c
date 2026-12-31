@@ -147,18 +147,18 @@ static const char *sentence(uint32_t status)
     switch (status) {
     case NET_ERR_BAD_OP:      return "the network stack did not understand the request";
     case NET_ERR_NO_CARD:     return "this machine has no network";
-    case NET_ERR_NO_ROUTE:    return "no route to it: this machine has no address, "
-                                     "or nothing here knows the way";
-    case NET_ERR_UNREACHABLE: return "nobody answered for that address";
+    case NET_ERR_NO_ROUTE:    return "no route to it: this machine has no "
+                                     "address, or no router knows the way";
+    case NET_ERR_UNREACHABLE: return "nothing answered at that address";
     case NET_ERR_FULL:        return "too many at once";
     case NET_ERR_BAD_ADDRESS: return "that is not an address";
     case NET_ERR_REFUSED:     return "connection refused";
     case NET_ERR_CLOSED:      return "the connection is over";
-    case NET_ERR_TIMEOUT:     return "nobody answered in time";
+    case NET_ERR_TIMEOUT:     return "no answer in time";
     case NET_ERR_NO_HANDLE:   return "no such connection";
-    case NET_ERR_NO_RESOLVER: return "no DNS server is configured";
+    case NET_ERR_NO_RESOLVER: return "there is no DNS server set";
     case NET_ERR_NO_NAME:     return "there is no such name";
-    case NET_ERR_IN_USE:      return "that port is bound already";
+    case NET_ERR_IN_USE:      return "something already uses that port";
     default:                  return "the network stack did not answer";
     }
 }
@@ -752,7 +752,7 @@ static int l_connect(lua_State *L)
 
     if (out.cap_plus_one == 0) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the stack opened it but sent no rings");
+        lua_pushliteral(L, "the network stack opened it but sent no rings");
         return 2;
     }
 
@@ -762,7 +762,7 @@ static int l_connect(lua_State *L)
     if (at < 0) {
         (void)kosmos_cap_drop(region);
         lua_pushnil(L);
-        lua_pushliteral(L, "the rings could not be mapped");
+        lua_pushliteral(L, "couldn't map the rings");
         return 2;
     }
 
@@ -790,7 +790,7 @@ static int l_write(lua_State *L)
 {
     struct ring_handle *h = checkring(L, 1);
 
-    luaL_argcheck(L, !h->datagram, 1, "a port for datagrams is written with send");
+    luaL_argcheck(L, !h->datagram, 1, "use send to write to a datagram port");
 
     size_t len = 0;
     const char *text = luaL_checklstring(L, 2, &len);
@@ -836,7 +836,7 @@ static int l_read(lua_State *L)
 {
     struct ring_handle *h = checkring(L, 1);
 
-    luaL_argcheck(L, !h->datagram, 1, "a port for datagrams is read with receive");
+    luaL_argcheck(L, !h->datagram, 1, "use receive to read a datagram port");
 
     uint32_t read = h->ring->in_read;
     uint32_t ready = tcp_ring_ready(tcp_ring_acquire(&h->ring->in_write),
@@ -888,7 +888,7 @@ static int l_read_into(lua_State *L)
 {
     struct ring_handle *h = checkring(L, 1);
 
-    luaL_argcheck(L, !h->datagram, 1, "a port for datagrams is read with receive");
+    luaL_argcheck(L, !h->datagram, 1, "use receive to read a datagram port");
 
     uint8_t *at = (uint8_t *)(uintptr_t)luaL_checkinteger(L, 2);
     lua_Integer cap = luaL_checkinteger(L, 3);
@@ -1119,7 +1119,7 @@ static int l_accept(lua_State *L)
     if (at < 0) {
         (void)kosmos_cap_drop(region);
         lua_pushnil(L);
-        lua_pushliteral(L, "the rings could not be mapped");
+        lua_pushliteral(L, "couldn't map the rings");
         return 2;
     }
 
@@ -1409,7 +1409,7 @@ static int l_udp(lua_State *L)
 
     if (out.cap_plus_one == 0) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the stack bound it but sent no rings");
+        lua_pushliteral(L, "the network stack bound it but sent no rings");
         return 2;
     }
 
@@ -1419,7 +1419,7 @@ static int l_udp(lua_State *L)
     if (at < 0) {
         (void)kosmos_cap_drop(region);
         lua_pushnil(L);
-        lua_pushliteral(L, "the rings could not be mapped");
+        lua_pushliteral(L, "couldn't map the rings");
         return 2;
     }
 
@@ -1526,7 +1526,7 @@ static int l_tun(lua_State *L)
 
     if (out.cap_plus_one == 0) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the stack opened it but sent no rings");
+        lua_pushliteral(L, "the network stack opened it but sent no rings");
         return 2;
     }
 
@@ -1536,7 +1536,7 @@ static int l_tun(lua_State *L)
     if (at < 0) {
         (void)kosmos_cap_drop(region);
         lua_pushnil(L);
-        lua_pushliteral(L, "the rings could not be mapped");
+        lua_pushliteral(L, "couldn't map the rings");
         return 2;
     }
 
@@ -1559,7 +1559,7 @@ static struct ring_handle *checkdatagram(lua_State *L)
     struct ring_handle *h = checkring(L, 1);
 
     luaL_argcheck(L, h->datagram, 1, "a connection is a stream: write and read");
-    luaL_argcheck(L, h->ring != NULL, 1, "that port has been let go");
+    luaL_argcheck(L, h->ring != NULL, 1, "that port is closed");
     return h;
 }
 

@@ -44,11 +44,11 @@ if heat then
           heat.limit_w, heat.burst_w and ("%.0f W"):format(heat.burst_w) or "no more"))
   end
 
-  print(heat.held == "hot" and "  held back now: too hot"
-        or heat.held == "power" and "  held back now: at its power limit"
-        or "  held back by neither its heat nor its power limit")
+  print(heat.held == "hot" and "  slower now: too hot"
+        or heat.held == "power" and "  slower now: at its power limit"
+        or "  neither heat nor its power limit slows it")
 else
-  print("  says nothing of its heat or its power to this kernel")
+  print("  does not report its heat or power")
 end
 
 if not speeds then
@@ -69,4 +69,4 @@ print(("  over %d s, against a reference of %.0f MHz"):format(seconds, hz / 1e6)
 local leaning = b[1] and b[1].speed_leaning
 
 print(leaning and ("  the processor chooses its own speed, leaning %d of 255 to saving power"):format(leaning)
-      or "  the speed is the firmware's: the processor has no control of its own, or was told not to use it")
+      or "  the firmware sets the speed: the processor can't choose one, or Kosmos leaves that off")

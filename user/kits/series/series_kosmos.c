@@ -138,7 +138,7 @@ static int l_new(lua_State *L)
 
     bytes = series_size(&c);
     if (bytes == 0) {
-        return luaL_error(L, "series: %d series of %d columns is not a shape a ring has",
+        return luaL_error(L, "series: a ring can't have %d series of %d columns",
                           (int)c.series, (int)c.columns[0]);
     }
 
@@ -148,7 +148,7 @@ static int l_new(lua_State *L)
     memory = (void *)(((uintptr_t)(box + 1) + 7u) & ~(uintptr_t)7u);
     s = series_make(memory, &c);
     if (s == NULL) {
-        return luaL_error(L, "series: the ring could not be made");
+        return luaL_error(L, "series: couldn't make the ring");
     }
     *box = s;
 
@@ -189,7 +189,8 @@ static int l_push(lua_State *L)
     now = luaL_optinteger(L, 3, 0);
 
     if (r->counter_hz != 0 && lua_isnoneornil(L, 3)) {
-        return luaL_error(L, "series: a ring with coarser steps is pushed with the counter");
+        return luaL_error(L, "series: a push to a ring with coarser steps needs "
+                             "the counter");
     }
 
     values_of(L, 2, r->series, values);

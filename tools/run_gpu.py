@@ -154,7 +154,7 @@ def main():
         check(got is not None and got.startswith("line 2: no instruction frobnicate"),
               "the Compute Kit did not say the kernel's mistake by its line: %r" % got)
         got = said("gpu: no Intel", mark, 30)
-        check(got == "GPU this driver knows",
+        check(got == "GPU that Kosmos knows",
               "gpu kernel did not say there is no GPU here: %r" % got)
 
         deadline = time.monotonic() + 30

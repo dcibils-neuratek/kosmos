@@ -19,7 +19,7 @@ local words = use("/Kosmos/Libraries/files.lua").words(args)
 local verb = words[1]
 
 if not fs.has_mail_keys() then
-  print("mailpass: this program was not handed mail's passwords")
+  print("mailpass: this program has no access to mail's passwords")
   return
 end
 

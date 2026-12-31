@@ -71,11 +71,11 @@ function signalpath.of(o)
         src.lossless and kind .. " " .. format_words(src.rate, src.bits)
         or (src.bitrate or 0) > 0 and ("%s %d kbps"):format(kind, src.bitrate // 1000)
         or kind .. " " .. format_words(src.rate))
-  stage("Decoded", src.lossless and "every sample as it was recorded" or "back into samples",
+  stage("Decoded", src.lossless and "every sample, unchanged" or "back into samples",
         format_words(src.rate, src.lossless and src.bits or nil))
 
   if src.gain then
-    stage("Even Volume", "played as loud as the other songs", ("%+.1f dB"):format(src.gain), true,
+    stage("Even Volume", "as loud as the other songs", ("%+.1f dB"):format(src.gain), true,
           "Even Volume", "Turn Even Volume off to keep the samples as they are.")
   end
 
@@ -131,17 +131,17 @@ function signalpath.of(o)
 
   if #by > 0 then
     -- Advice only where following it is enough.
-    return out, "Changed by " .. listed(by) .. "." .. (#by == 1 and advice and " " .. advice or ""), false
+    return out, "What changes it: " .. listed(by) .. "." .. (#by == 1 and advice and " " .. advice or ""), false
   end
 
   -- Something the stages above have no name for.
-  if not st.exact then return out, "Changed on the way to the speaker.", false end
+  if not st.exact then return out, "Something changes it on the way to the speaker.", false end
 
   if src.lossless then
     return out, "Bit-perfect. Every sample in the file reaches the speaker as it is.", true
   end
 
-  return out, ("Nothing is changed after decoding. %s leaves out some of the sound when a file is made.")
+  return out, ("Nothing changes after decoding. A file in %s leaves out some of the sound.")
               :format(kind), true
 end
 

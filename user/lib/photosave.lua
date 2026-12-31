@@ -46,7 +46,7 @@ end
 local function make(a, to)
   local kind = KINDS[tostring(to:lower():match("%.(%a+)$"))]
 
-  if not kind then return nil, "a picture is saved as png, jpg or webp" end
+  if not kind then return nil, "save a picture as png, jpg or webp" end
 
   local ok, why = write(a, to, { kind = kind })
 
@@ -95,7 +95,7 @@ function save.copy(a)
   if not there then
     ok, why = make(a, a.to)
   elseif not kind then
-    ok, why = nil, "a picture is saved as png, jpg or webp"
+    ok, why = nil, "save a picture as png, jpg or webp"
   else
     local spare
 

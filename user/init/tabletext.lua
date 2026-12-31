@@ -68,7 +68,7 @@ local function number(n)
   if math.type(n) == "integer" then return ("%d"):format(n) end
 
   if n ~= n or n == math.huge or n == -math.huge then
-    return nil, "a number that is not a number cannot be stored"
+    return nil, "a file can't store infinity or what is not a number"
   end
 
   local s
@@ -90,7 +90,7 @@ local function scalar(v)
   if t == "number" then return number(v) end
   if t == "boolean" then return tostring(v) end
 
-  return nil, "a " .. t .. " cannot be stored in a file"
+  return nil, "a file can't store a " .. t
 end
 
 -- Keys in an order that does not change: numbers, then strings, then
@@ -136,8 +136,8 @@ end
 encode = function(v, indent, path)
   if type(v) ~= "table" then return scalar(v) end
 
-  if path[v] then return nil, "a table that holds itself cannot be stored" end
-  if #indent // 2 >= DEPTH then return nil, "tables more than 32 deep cannot be stored" end
+  if path[v] then return nil, "a file can't store a table that contains itself" end
+  if #indent // 2 >= DEPTH then return nil, "a file can't store tables more than 32 deep" end
 
   local n, only = sequence(v)
 
@@ -189,7 +189,7 @@ encode = function(v, indent, path)
   for _, k in ipairs(keys) do
     if type(k) ~= "string" and type(k) ~= "number" and type(k) ~= "boolean" then
       path[v] = nil
-      return nil, "a key that is a " .. type(k) .. " cannot be stored"
+      return nil, "a file can't store a key that is a " .. type(k)
     end
   end
 
@@ -216,7 +216,7 @@ end
 -- The whole file for `t`: its first line, then the table. Nil and why for
 -- what cannot be stored.
 function M.encode(t)
-  if type(t) ~= "table" then return nil, "only a table is stored as a table" end
+  if type(t) ~= "table" then return nil, "only a table can go in a table file" end
 
   local s, why = encode(t, "", {})
 
@@ -332,7 +332,7 @@ function M.decode(text)
               or text:match("^-?%.%d+", at)
               or text:match("^-?%d+", at)
 
-    if not s then fail("a value was expected") end
+    if not s then fail("expected a value") end
 
     local n = tonumber(s)
 
@@ -371,12 +371,12 @@ function M.decode(text)
         key = value(depth)
         skip()
 
-        if text:sub(at, at) ~= "]" then fail("']' was expected after a key") end
+        if text:sub(at, at) ~= "]" then fail("expected ']' after a key") end
 
         at = at + 1
         skip()
 
-        if text:sub(at, at) ~= "=" then fail("'=' was expected after a key") end
+        if text:sub(at, at) ~= "=" then fail("expected '=' after a key") end
 
         at = at + 1
 
@@ -417,7 +417,7 @@ function M.decode(text)
       elseif sep == "" then
         fail("a table that does not end")
       elseif sep ~= "}" then
-        fail("',' or '}' was expected")
+        fail("expected ',' or '}'")
       end
     end
   end
@@ -435,15 +435,15 @@ function M.decode(text)
 
     local word = text:match("^[%a_][%w_]*", at)
 
-    if word then fail("only values are read, not '" .. word .. "'") end
+    if word then fail("expected a value, found '" .. word .. "'") end
 
-    fail("a value was expected")
+    fail("expected a value")
   end
 
   local ok, result = pcall(function()
     skip()
 
-    if text:sub(at, at) ~= "{" then fail("the table was expected, '{'") end
+    if text:sub(at, at) ~= "{" then fail("expected the table, '{'") end
 
     local t = value(0)
 

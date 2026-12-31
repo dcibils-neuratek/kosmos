@@ -389,11 +389,11 @@ def main():
         fails.append("a place given to five decimals was not asked for at two: %r" % asked)
 
     if "the source answered 500" not in said.get("500", "") \
-            or "what was kept" not in said.get("500", "") or "48 hours" not in said.get("500", ""):
+            or "the last one saved" not in said.get("500", "") or "48 hours" not in said.get("500", ""):
         fails.append("a 500 was not said, with the last good forecast read: %r"
                      % said.get("500", "")[-400:])
 
-    if "could not be fetched" not in said.get("half", "") or "what was kept" not in said.get("half", ""):
+    if "couldn't fetch" not in said.get("half", "") or "the last one saved" not in said.get("half", ""):
         fails.append("half an answer was not refused with the last good one kept: %r"
                      % said.get("half", "")[-400:])
 
@@ -494,7 +494,7 @@ def main():
                      % said.get("shown"))
 
     if "sub \"Offline" not in (said.get("offline") or "") \
-            or "could not be fetched" not in said.get("offline_why", ""):
+            or "weather: couldn't fetch " not in said.get("offline_why", ""):
         fails.append("a failed refresh did not keep the forecast and say Offline: %r"
                      % said.get("offline"))
 

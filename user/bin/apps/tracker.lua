@@ -992,7 +992,7 @@ function places:eject(it)
   status.text = "ejecting " .. name
 
   win:ask_with(sticks.PATH, "eject", { path = it.path, name = name }, function(ok, why)
-    status.text = ok and (name .. " can be removed") or tostring(why)
+    status.text = ok and ("You can remove %s"):format(name) or tostring(why)
     print(("tracker: eject %s: %s"):format(name, ok and "done" or tostring(why)))
     self:look_at_drives(true)
   end)
@@ -1224,7 +1224,7 @@ function columns_save(c)
   if columns_from and columns_from == where then
     local ok, why = fs.setattr(where, { columns = line })
 
-    if not ok then status.text = "Could not keep this folder's columns: " .. tostring(why) end
+    if not ok then status.text = "Couldn't save this folder's columns: " .. tostring(why) end
   else
     local kept = prefs.read("tracker") or {}
 
@@ -1689,7 +1689,7 @@ forget.on_click = function()
   if not s then return end
 
   net.pending = { op = "forget", address = s.address, was_asked = s.rec ~= nil }
-  status.text = (s.name or s.address) .. " is forgotten"
+  status.text = ("Forgot %s"):format(s.name or s.address)
   win.poll_wait_ticks = 1
   win.dirty = true
 end
@@ -1708,7 +1708,7 @@ local function start_launcher(path, name)
   local program = tostring(a.program or "")
 
   if program == "" then
-    status.text = name .. ": a launcher that names no program"
+    status.text = name .. ": this launcher has no program"
     return
   end
 
@@ -1740,7 +1740,7 @@ function open_selected()
   elseif e.kind == "directory" then
     visit(path_of(e))
   elseif e.kind == "service" then
-    status.text = e.name .. " is a service: applications ask it, and it holds no files"
+    status.text = e.name .. " is a service for applications. It has no files"
   elseif types.kind_of(path_of(e), e.attrs) == "zip" then
     -- A zip opens by being extracted, here (`roadmap.md` 6v, answer 1).
     extract_zip(path_of(e))
@@ -2482,7 +2482,7 @@ function listing.shown(path, listed, why)
 
     if not backdrop then
       print(("tracker: %s %s"):format(path, told and "tells when it changes"
-                                           or ("is looked at as before - " .. tostring(no))))
+                                           or ("can't tell when it changes - " .. tostring(no))))
     end
   end
 
@@ -2710,7 +2710,7 @@ function show_seen(s)
 
   count.text = ""
   status.text = (s.name or s.address) .. " \u{b7} not signed in \u{b7} "
-                .. "nothing asked of it"
+                .. "not contacted"
   places.selected = "#server:" .. s.address
   print("tracker: seen " .. s.address .. ", not signed in")
   win.dirty = true
@@ -2938,7 +2938,7 @@ function delete_selected()
     local ok, why
 
     if from == files.TRASH then
-      ok, why = nil, "the Trash does not go in the Trash"
+      ok, why = nil, "you can't put the Trash in the Trash"
     elseif files.in_trash(from) then
       ok, why = files.remove(from)
     else
@@ -3078,7 +3078,7 @@ local function do_paste()
   local text, moving = from_clipboard()
 
   if not text or text == "" then
-    status.text = text and "nothing has been copied" or tostring(moving)
+    status.text = text and "nothing to paste" or tostring(moving)
     return false
   end
 
@@ -3282,7 +3282,7 @@ local function run_query(text)
   -- thing this window wants.
   --
   if #rows_out == 0 then
-    status.text = ("nothing here carries %s = %s"):format(field, value)
+    status.text = ("nothing here has %s = %s"):format(field, value)
   else
     status.text = ("%s is %s, anywhere under %s"):format(field, value, where)
   end
@@ -3904,7 +3904,7 @@ end
 local function unpin(path)
   local p = placelib.find(placelib.read(fs), path, side.volumes())
 
-  if p then unpin_place(p) else status.text = path .. " is not pinned" end
+  if p then unpin_place(p) else status.text = path .. " isn't in the sidebar" end
 end
 
 --
@@ -4253,7 +4253,7 @@ function win:on_dropped(ok, count, err)
     -- Refreshed even so. A drop that moved four of six and then failed has
     -- still changed this directory.
     show(where)
-    status.text = tostring(err or "the drop was refused")
+    status.text = tostring(err or "couldn't move it here")
   end
 end
 

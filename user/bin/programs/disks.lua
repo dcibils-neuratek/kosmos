@@ -25,7 +25,7 @@ local function holds(r, unit, p)
   local first, why = r:read(unit, p.first, 1)
 
   if not first then
-    return tostring(why):find("disk server holds", 1, true) and "Kosmos, in use"
+    return tostring(why):find("disk server uses", 1, true) and "Kosmos, in use"
            or ("not read: " .. tostring(why))
   end
 

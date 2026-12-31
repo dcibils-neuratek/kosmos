@@ -56227,3 +56227,21 @@ alone. `machine` counted ten devices, as QEMU has, and the line of the first
 was not in the form the test reads. Another server's line in the middle of it
 is likely and not confirmed: the text was not kept. The check now prints the
 report when it fails.
+
+### 18.1462 Every message in the active voice (0.12.550)
+
+Diego saw passive messages all over the screen, although the rule had been
+agreed. The rule was half a line in `hig.md` and nothing held it.
+
+`tools/test_voice.py` now reads every string in `user`, `kernel`, `arch`,
+`hal` and `boot`, 77,054 of them, and fails on one in the passive voice.
+Words that describe a state, such as "connected" or "damaged", are allowed.
+It runs with the host's tests. Its first catch was the release note about it.
+
+About 1,700 messages changed. The whole gate passed 297 of 310 suites. The
+other 13 were waiting for the old words, and passed once they had the new
+ones. The players, `x86-crossfade` and `x86-equaliser` starved under load and
+passed alone.
+
+What it does not see: a sentence that is active and still hard to read, and
+words put together from pieces with a verb in one and "be" in another.

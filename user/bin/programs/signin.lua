@@ -33,7 +33,7 @@ local ssid = joined()
 
 for _ = 1, 10 do
   if not ssid or joined() ~= ssid then
-    print("signin: no Wi-Fi network is joined")
+    print("signin: this machine is not on a Wi-Fi network")
     return
   end
 
@@ -53,7 +53,7 @@ for _ = 1, 10 do
 
   if found == "signin" then
     use("/Kosmos/Libraries/notify.lua").post{
-      title = ssid .. " needs you to sign in",
+      title = ("%s needs you to sign in"):format(ssid),
       body = "It has a page to fill in before you can use the internet.",
       actions = { { "Sign in", "signin open" } },
     }

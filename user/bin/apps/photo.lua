@@ -863,7 +863,7 @@ local function to_trash()
 
   -- The turned picture would be written back after the file had gone.
   if turning[current] then
-    notice("This picture is still being turned")
+    notice("Still turning this picture")
     return
   end
 
@@ -1221,7 +1221,7 @@ local function mark_up()
         print(("photo: marked up %s, %d marks, %dx%d"):format(path, n, mw, mh))
         show(path)
       else
-        print("photo: the marked picture was not written: " .. tostring(why))
+        print("photo: couldn't write the marked picture: " .. tostring(why))
       end
     end,
     on_cancel = function()
@@ -1422,7 +1422,7 @@ local function leave_edit()
   asking.on_cancel = close_sheet
   win:add(asking)
   win.dirty = true
-  print("photo: asking before the edit is lost")
+  print("photo: asking before losing the edit")
 end
 
 -- A tool's button or key: to that tool, or away from it when it is on.
@@ -1499,7 +1499,8 @@ local function save_as()
 
   local chooser = use("/Kosmos/Libraries/panel.lua").save{
     start = dir, name = name_, as_value = kind,
-    as = { { "jpg", "JPEG", "jpg" }, { "png", "PNG, nothing lost", "png" }, { "webp", "WebP", "webp" } },
+    as = { { "jpg", "JPEG", "jpg" }, { "png", "PNG, full quality", "png" },
+           { "webp", "WebP", "webp" } },
     on_choose = function(path, as)
       local ext = path:lower():match("%.(%a+)$")
 

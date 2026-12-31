@@ -41,7 +41,7 @@ p.caption { font-size: 14px; color: #6b7280; margin-top: 0; }
 local memory  = ui.label{ x = 16, y = 42, w = 388, text = "" }
 local named   = ui.label{ x = 16, y = 70, w = 388, text = "" }
 local names   = ui.list{ x = 16, y = 104, w = 388, h = 240, items = {} }</pre>
-<p>A list shows rows of words, and scrolls when there are more than fit. Its <code>items</code> can be replaced whenever the program likes; the list draws what it was last given.</p>
+<p>A list shows rows of words, and scrolls when there are more than fit. Its <code>items</code> can change whenever the program likes; the list draws what it was last given.</p>
 
 <h2>Asking the kernel</h2>
 <pre>local alive = {}
@@ -51,7 +51,7 @@ for _, p in ipairs(sys.processes() or {}) do
 end
 
 table.sort(alive, function(a, b) return (a.held or a.pages or 0) > (b.held or b.pages or 0) end)</pre>
-<p><code>sys.processes()</code> asks Nebula, the kernel, for its table of processes: a name, an id, how many pages of memory each holds, and more. Any program may ask. Knowing that a process exists is not being able to reach it - to talk to one, you need to have been given a way to, and Notes in lesson 3 was given <code>/Home</code> and nothing else.</p>
+<p><code>sys.processes()</code> asks Nebula, the kernel, for its table of processes: a name, an id, how many pages of memory each holds, and more. Any program may ask. Knowing that a process exists is not being able to reach it - to talk to one, you need a way to it, and Notes in lesson 3 has <code>/Home</code> and nothing else.</p>
 <p>A page is 4 KB, so each row is its name and its pages times four, the largest first.</p>
 
 <h2>Asking a server</h2>
@@ -78,8 +78,8 @@ local up = sys.ticks() // counter_hz</pre>
 function clock:tick() look() end
 
 win:add(clock)</pre>
-<p>A view with a <code>tick</code> is called once a second by its window, between everything else the window does. This one has no size and draws nothing; it is only the clock. <code>look</code> asks everything again and says the window is dirty, and the window draws what it now knows.</p>
-<p class="note">Why not ask while drawing? Because a window draws whenever it must - when it is uncovered, when the pointer passes over a button - and a question to a server may have to wait for its answer. A window that waits while it draws is a window that stops answering the person in front of it. So in Kosmos a window draws only what it already knows, and asks on a clock of its own.</p>
+<p>A window calls the <code>tick</code> of its views once a second, between everything else it does. This one has no size and draws nothing; it is only the clock. <code>look</code> asks everything again and says the window is dirty, and the window draws what it now knows.</p>
+<p class="note">Why not ask while drawing? Because a window draws whenever it must - when another window moves off it, when the pointer passes over a button - and a question to a server may have to wait for its answer. A window that waits while it draws is a window that stops answering the person in front of it. So in Kosmos a window draws only what it already knows, and asks on a clock of its own.</p>
 
 <h2>Run it</h2>
 <p>Press <kbd>F5</kbd>. Start something else from the Deskbar and watch it appear in the list a second later; close it and watch it go.</p>

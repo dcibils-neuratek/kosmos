@@ -207,7 +207,7 @@ static bool switch_to_acpi(const struct acpi_ec_facts *f)
     }
 
     if ((pc_in16((uint16_t)f->pm1a_cnt) & PM1_SCI_EN) != 0) {
-        kputs("acpi: SCI_EN was already set - ACPI mode\n");
+        kputs("acpi: SCI_EN is already on - ACPI mode\n");
         return true;
     }
 
@@ -339,7 +339,7 @@ void ec_init(void)
     kputx(ec_data, 2);
     kputs(", status 0x");
     put_hex8(status);
-    kputs(" - its events are asked for from now on\n");
+    kputs(" - Kosmos reads its events from now on\n");
 
     /* The controller's GPE, from the ECDT, to clear once its events are
      * collected - tidiness rather than need, since the SCI stays masked. */
@@ -357,7 +357,8 @@ void ec_init(void)
     }
 
     if (!thinkpad) {
-        kputs("ec: not a ThinkPad, so its battery and brightness keys are left alone\n");
+        kputs("ec: not a ThinkPad, so Kosmos ignores its battery and "
+              "brightness keys\n");
     } else if (!battery_fixed) {
         read_battery();
     }
@@ -587,7 +588,7 @@ static void event(int q)
         put_hex8((unsigned)q);
         kputs(code == KEY_BRIGHTNESSUP ? " - brightness up\n"
               : code == KEY_BRIGHTNESSDOWN ? " - brightness down\n"
-              : " - nothing is bound to it, said once\n");
+              : " - it does nothing here; the log says this once\n");
 
         if (code == 0) {
             unknown_said[q >> 5] |= 1u << (q & 31);

@@ -174,7 +174,7 @@ print(("beep: %d Hz, %d ms of sound in %d ms, %d periods")
       :format(hz, ms, elapsed, sent))
 
 if not paced then
-  print("      the backend took it as fast as it was offered, so there is"
+  print("      the backend took it as fast as beep sent it, so there is"
         .. " no latency here to measure")
 end
 

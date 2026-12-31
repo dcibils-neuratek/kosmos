@@ -77,7 +77,7 @@ static struct k3d_view *check_view(lua_State *L, int index)
     struct k3d_view *v = (struct k3d_view *)luaL_checkudata(L, index, VIEW_MT);
 
     if (v->depth == NULL) {
-        luaL_error(L, "this 3D view has been freed");
+        luaL_error(L, "this 3D view no longer exists");
     }
 
     return v;
@@ -171,7 +171,7 @@ static void triangles(lua_State *L, struct k3d_object *o, int t)
     bool yup, ok;
 
     if (o->kind != K3D_MESH) {
-        luaL_error(L, "only a mesh is given its triangles");
+        luaL_error(L, "only a mesh can take triangles");
     }
 
     lua_getfield(L, t, "vertices");
@@ -231,7 +231,7 @@ static void triangles(lua_State *L, struct k3d_object *o, int t)
     free(idx);
 
     if (!ok) {
-        luaL_error(L, "a mesh whose faces name points it does not have");
+        luaL_error(L, "the mesh's faces name points it doesn't have");
     }
 }
 
@@ -622,7 +622,7 @@ static struct k3d_target target_at(lua_State *L, struct k3d_view *v,
     struct k3d_target t;
 
     if (px == NULL) {
-        luaL_error(L, "that surface has been freed");
+        luaL_error(L, "that surface no longer exists");
     }
 
     if (x < 0 || y < 0 || x + v->w > (lua_Integer)sw || y + v->h > (lua_Integer)sh) {
@@ -999,7 +999,7 @@ static struct gpu_scene *check_gpu_scene(lua_State *L)
     struct gpu_scene *gs = (struct gpu_scene *)luaL_checkudata(L, 1, GPU_SCENE_MT);
 
     if (!gs->made) {
-        luaL_error(L, "this GPU scene has been let go");
+        luaL_error(L, "this GPU scene no longer exists");
     }
 
     return gs;
@@ -1422,7 +1422,8 @@ static void soup_of(lua_State *L, int t, struct k3d_soup *s)
 
             memcpy(&v, tr + i * 4, 4);
 
-            if (v >= s->npos) luaL_error(L, "a triangle naming a point there is not");
+            if (v >= s->npos) luaL_error(L, "a triangle names a point that "
+                                            "doesn't exist");
         }
     }
 }
@@ -1503,7 +1504,7 @@ static struct job *live_job(lua_State *L)
     struct job *j = check_job(L, 1);
 
     if (j->r == NULL) {
-        luaL_error(L, "this render has been stopped");
+        luaL_error(L, "this render has stopped");
     }
 
     return j;
@@ -1517,7 +1518,7 @@ static int l_job_paint(lua_State *L)
     lua_Integer x = luaL_checkinteger(L, 3), y = luaL_checkinteger(L, 4);
 
     if (px == NULL) {
-        return luaL_error(L, "that surface has been freed");
+        return luaL_error(L, "that surface no longer exists");
     }
 
     if (x < 0 || y < 0 || x + j->w > (lua_Integer)sw || y + j->h > (lua_Integer)sh) {

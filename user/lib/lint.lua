@@ -35,10 +35,10 @@ lint.ABSENT = {
   os = "the date is use(\"/Kosmos/Libraries/clock.lua\"), a duration sys.ticks, and a "
        .. "program ends with sys.exit",
   debug = "and no debugger yet",
-  package = "a library is use(\"/Kosmos/Libraries/...\")",
-  require = "a library is use(\"/Kosmos/Libraries/...\")",
-  dofile = "a file is run with run",
-  loadfile = "a file is read with fs.read and loaded with load",
+  package = "use(\"/Kosmos/Libraries/...\") loads a library",
+  require = "use(\"/Kosmos/Libraries/...\") loads a library",
+  dofile = "use run to run a file",
+  loadfile = "use fs.read to read a file and load to load it",
 }
 
 --------------------------------------------------------------------------

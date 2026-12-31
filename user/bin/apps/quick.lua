@@ -392,7 +392,7 @@ local function wifi_list()
     local words = nil
 
     if not look then words = "Looking\u{2026}"
-    elseif s.radio == "none" then words = "No Wi-Fi radio was found."
+    elseif s.radio == "none" then words = "No Wi-Fi radio found."
     elseif s.state == "off" then words = "Wi-Fi is off."
     elseif #nets == 0 then words = "Looking\u{2026}" end
 

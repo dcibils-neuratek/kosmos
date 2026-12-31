@@ -444,7 +444,7 @@ wmproto.REMOTE = "/Running/wm/remote"
 
 -- What a press is refused with while a person is asked whether it may be
 -- made (`wm/consent.lua`); `automate.lua` waits and tries again.
-wmproto.ASKING = "a person is being asked"
+wmproto.ASKING = "Kosmos is waiting for a person's answer"
 
 --
 -- A copy of the screen, not yet watched: `{ w, h, cap, at, surface }` -
@@ -566,18 +566,18 @@ function wmproto.watched(screen)
   -- **Let go only when the window manager says so.** Any failure used to
   -- mean "watch again", and watching again is the whole screen copied: when
   -- `watched` itself failed (a rectangle it could not pack, the M700, 8
-  -- October), every pass became a full copy. Now only "nothing is watched"
+  -- October), every pass became a full copy. Now only "nobody is watching"
   -- is a copy let go; anything else is said once and the copy kept.
   --
   if type(r) ~= "table" or type(r.rects) ~= "string" then
-    if why == "nothing is watched" or not screen.watching then
+    if why == "nobody is watching" or not screen.watching then
       screen.watching = false
       return nil
     end
 
     if screen.said ~= why then
       screen.said = why
-      print("wmproto: the screen's changes could not be had: " .. tostring(why))
+      print("wmproto: couldn't get the screen's changes: " .. tostring(why))
     end
 
     return {}

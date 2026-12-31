@@ -516,7 +516,7 @@ local APPLY = {
   dock_size = function(size)
     local ok, why = fs.write("/Running/Deskbar/size", tostring(size))
 
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+    if not ok then print("preferences: couldn't tell the Deskbar: " .. tostring(why)) end
 
     return true
   end,
@@ -524,7 +524,7 @@ local APPLY = {
   dock_magnify = function(percent)
     local ok, why = fs.write("/Running/Deskbar/magnify", tostring(percent))
 
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+    if not ok then print("preferences: couldn't tell the Deskbar: " .. tostring(why)) end
 
     return true
   end,
@@ -532,7 +532,7 @@ local APPLY = {
   bar = function(where)
     local ok, why = fs.write("/Running/Deskbar/bar", tostring(where))
 
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+    if not ok then print("preferences: couldn't tell the Deskbar: " .. tostring(why)) end
 
     return true
   end,
@@ -540,7 +540,7 @@ local APPLY = {
   dock = function(how)
     local ok, why = fs.write("/Running/Deskbar/dock", tostring(how))
 
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+    if not ok then print("preferences: couldn't tell the Deskbar: " .. tostring(why)) end
 
     return true
   end,
@@ -550,7 +550,7 @@ local APPLY = {
   dock_edge = function(edge)
     local ok, why = fs.write("/Running/Deskbar/edge", tostring(edge))
 
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+    if not ok then print("preferences: couldn't tell the Deskbar: " .. tostring(why)) end
 
     return true
   end,
@@ -558,7 +558,7 @@ local APPLY = {
   dock_align = function(align)
     local ok, why = fs.write("/Running/Deskbar/align", tostring(align))
 
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+    if not ok then print("preferences: couldn't tell the Deskbar: " .. tostring(why)) end
 
     return true
   end,
@@ -1098,7 +1098,7 @@ local function choose_wallpaper(it, row)
           local ok, why = files.copy(path, dest)
 
           if not ok then
-            print("preferences: the picture was not copied: " .. tostring(why))
+            print("preferences: couldn't copy the picture: " .. tostring(why))
             dest = path
           end
         end
@@ -1784,7 +1784,7 @@ local function control_for(it, x, y, changed)
                        local name, why = machinename.set(text)
 
                        print("preferences: the machine's name "
-                             .. (name and "is " .. name or "was not kept: " .. tostring(why)))
+                             .. (name and "is " .. name or "not saved: " .. tostring(why)))
                      end }
   end
 
@@ -1902,7 +1902,7 @@ local function control_for(it, x, y, changed)
                          local ok, why = settings.set(it, v)
 
                          if not ok then
-                           print("preferences: the time zone was not kept: "
+                           print("preferences: couldn't save the time zone: "
                                  .. tostring(why))
                          end
                          set_zone(nil)
@@ -1982,8 +1982,8 @@ local function control_for(it, x, y, changed)
                       -- A refusal reaches the log, as it reached Startup
                       -- Apps' own window when that was where this was set.
                       if not ok then
-                        print("preferences: what opens with the desktop was "
-                              .. "not kept: " .. tostring(why))
+                        print("preferences: couldn't save what opens with the desktop: "
+                              .. tostring(why))
                       end
                     end }
   end

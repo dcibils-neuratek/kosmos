@@ -313,7 +313,7 @@ function Session:body()
                                           self.tiles.size - r.out)
 
     if not got then
-      self:fail("protocol", "A rectangle that would not inflate: " .. tostring(why))
+      self:fail("protocol", "Couldn't decompress a rectangle: " .. tostring(why))
       return false
     end
 
@@ -382,7 +382,7 @@ function Session:pump()
         self.resized = true
         say("the screen is %dx%d now", w, h)
       elseif enc ~= rfb.RAW and enc ~= rfb.ZRLE then
-        self:fail("protocol", ("an encoding it was not asked for (%d)"):format(enc))
+        self:fail("protocol", ("an unexpected encoding (%d)"):format(enc))
       elseif x + w > self.w or y + h > self.h then
         self:fail("protocol", ("a rectangle %dx%d at %d,%d off a %dx%d screen")
                               :format(w, h, x, y, self.w, self.h))
@@ -533,7 +533,7 @@ local function first_window(fill, warn)
 
     g:text(x, y, ui.fitted(title_of(), self.w - 52, "title"), theme.text, nil, "title")
     y = y + gfx.height("title") + 4
-    g:text(x, y, ui.fitted("Its password is the one set in its screen sharing - on a Mac, under "
+    g:text(x, y, ui.fitted("Use its screen sharing password. On a Mac, it is under "
                            .. "\u{201c}VNC viewers may control screen with password\u{201d}.",
                            self.w - 52, "ui"), theme.text_dim, nil, "ui")
 
@@ -684,10 +684,10 @@ local function first_window(fill, warn)
       local p = session.problem
 
       said = p == "password" and (session.password and
-               (("%s did not take that password. It is the one in its screen sharing settings, "
-                 .. "not the computer's own."):format(session:where()))
+               (("%s refused that password. Use the one in its screen sharing "
+                 .. "settings."):format(session:where()))
                or "It asks for a password.")
-             or p == "apple" and ("Only Apple's sign-in is offered - turn on \u{201c}VNC viewers may "
+             or p == "apple" and ("It offers only Apple's sign-in. Turn on \u{201c}VNC viewers may "
                                   .. "control screen with password\u{201d} on the Mac.")
              or tostring(session.why)
       tell("refused: %s", said)

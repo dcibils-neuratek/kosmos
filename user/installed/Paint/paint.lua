@@ -188,7 +188,7 @@ local function restack()
   local stack = doc:describe()
   local ok, why = cv:set(stack)
 
-  if not ok then print("paint: the stack was refused: " .. tostring(why)) end
+  if not ok then print("paint: couldn't set the layers: " .. tostring(why)) end
 
   print(("paint: stack %d entries"):format(#stack))
   canvas_dirty = true
@@ -636,7 +636,7 @@ local function composite()
 
   local ok, why = cv:render(surface, f.level, f.x, f.y, f.w, f.h, 0, 0)
 
-  if not ok then print("paint: the canvas could not be composited: " .. tostring(why)) end
+  if not ok then print("paint: couldn't composite the canvas: " .. tostring(why)) end
 
   ui.lend_picture(CANVAS, surface)
   shown = f

@@ -64,7 +64,7 @@ function body:draw(g)
   g:line_icon(24 + (56 - 30) // 2, 22 + (56 - 30) // 2, w.icon, theme.accent, 30)
   g:text(96, 24, w.ask, theme.text, face, "heading")
   g:text(96, 24 + gfx.height("heading") + 6,
-         "Every application is asked to close first.", theme.text_dim, face)
+         "Kosmos asks every application to close first.", theme.text_dim, face)
   g:text(96, 24 + gfx.height("heading") + 6 + gfx.height() + 10,
          ("%s by itself in %d s"):format(w.doing, left), theme.text, face, "mono")
 end

@@ -376,7 +376,7 @@ void ntfs_server(long endpoint, long blocks_cap, long console_cap, long disks_ca
 
         if (kosmos_call(blocks, &msg, &rep) != 0 || rep.length < sizeof(out)
             || (memcpy(&out, rep.data, sizeof(out)), out.error != BLOCK_OK)) {
-            say(console, "ntfs: the USB driver would not take its buffer\n");
+            say(console, "ntfs: the USB driver refused its buffer\n");
             return;
         }
 
@@ -399,8 +399,8 @@ void ntfs_server(long endpoint, long blocks_cap, long console_cap, long disks_ca
 
         if (disk_at < 0 || kosmos_call(disks, &msg, &rep) != 0 || rep.length < sizeof(out)
             || (memcpy(&out, rep.data, sizeof(out)), out.error != BLOCK_OK)) {
-            say(console, "ntfs: the SATA driver would not take its buffer; "
-                         "only sticks are read\n");
+            say(console, "ntfs: the SATA driver refused its buffer; only USB "
+                         "sticks will open\n");
             disks = -1;
         } else {
             disk_region = (uint8_t *)(uintptr_t)disk_at;

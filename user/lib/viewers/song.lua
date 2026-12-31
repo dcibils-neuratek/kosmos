@@ -13,7 +13,7 @@ local viewer = {}
 function viewer.open(view, path, _, place)
   local song, why = media.open(path)
 
-  if not song then return nil, "it would not play: " .. tostring(why) end
+  if not song then return nil, "couldn't play it: " .. tostring(why) end
 
   local tags, cover = media.tags(path) or {}, media.cover(path)
   local seconds = song.info.seconds or 0

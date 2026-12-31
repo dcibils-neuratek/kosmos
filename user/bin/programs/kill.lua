@@ -47,14 +47,14 @@ if not id then
   end
 
   if #found == 0 then
-    print("kill: nothing running is called " .. want)
+    print("kill: no running program has the name " .. want)
     return
   end
 
   if #found > 1 then
-    print(("kill: %d processes are called %s: %s")
+    print(("kill: %d processes have the name %s: %s")
           :format(#found, want, table.concat(found, " ")))
-    print("  say which one by its id")
+    print("  choose one by its id")
     return
   end
 

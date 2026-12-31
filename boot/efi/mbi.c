@@ -184,7 +184,7 @@ static const char *parse_tags(const uint8_t *file, uint64_t size,
     }
 
     if (entry < load_addr || entry >= load_end_addr) {
-        return "the kernel's entry point is not inside what is loaded";
+        return "the kernel's entry point is outside the kernel";
     }
 
     out->header_offset = (uint32_t)at;
@@ -231,8 +231,8 @@ const char *mb2_image_parse(const uint8_t *file, uint64_t prefix_bytes,
         }
 
         if (at + length > prefix_bytes) {
-            return "the kernel's Multiboot 2 header runs past what was read "
-                   "of it";
+            return "the kernel's Multiboot 2 header runs past the bytes the "
+                   "loader read";
         }
 
         return parse_tags(file, size, at, length, out);

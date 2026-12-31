@@ -137,7 +137,7 @@ function sign_in(s)
 
   if not s.stream.tls then
     if not s.can.STLS then
-      s:fail("the server does not offer STLS, and will not be sent a password in the clear")
+      s:fail("the server does not offer STLS, so Mail won't send your password unencrypted")
       return
     end
 

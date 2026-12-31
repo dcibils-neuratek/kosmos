@@ -474,7 +474,8 @@ bool iwxsim_transmit(struct iwxsim *s, const uint8_t tfd[IWX_TFD_BYTES], uint16_
     unsigned header, pad, length;
     uint32_t flags, rate;
 
-    if (!s->queue) return refuse(s, "a frame on a queue the firmware was not given");
+    if (!s->queue) return refuse(s, "a frame on a queue the firmware doesn't "
+                                    "have");
     if ((tbs != 2 && tbs != 3) || first != IWX_FIRST_TB || le64(tfd + 14) != le64(tfd + 4) + first) {
         return refuse(s, "a TFD whose buffers are not a head and a body");
     }
@@ -501,7 +502,8 @@ bool iwxsim_transmit(struct iwxsim *s, const uint8_t tfd[IWX_TFD_BYTES], uint16_
     if (body) memcpy(frame + header, at(le64(tfd + 24)), body);
     if (frame[1] & 0x40u) {
         if ((flags & TX_ENCRYPT_DIS) || !s->pairwise_key) {
-            return refuse(s, "a protected frame the firmware has no key for, or is told not to encrypt");
+            return refuse(s, "a protected frame with no key in the firmware, or "
+                             "marked not to encrypt");
         }
         frame[1] &= (uint8_t)~0x40u;            /* the air seals it under the pairwise key */
         s->sealed++;

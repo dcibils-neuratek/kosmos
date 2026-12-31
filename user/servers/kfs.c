@@ -26,35 +26,37 @@ const char *kfs_why(int status)
     case KFS_OK:            return "done";
     case KFS_E_DISK:        return "the disk refused";
     case KFS_E_NOT_KFS:     return "not a kosmos filesystem";
-    case KFS_E_VERSION:     return "a version of the format this does not understand";
-    case KFS_E_BLOCK_SIZE:  return "blocks of a size this does not understand";
+    case KFS_E_VERSION:     return "Kosmos doesn't know this version of the "
+                                   "format";
+    case KFS_E_BLOCK_SIZE:  return "Kosmos doesn't know this block size";
     case KFS_E_LAYOUT:      return "the superblock's layout does not make sense";
     case KFS_E_TOO_SMALL:   return "the disk is too small to hold a filesystem";
     case KFS_E_NO_FILE:     return "no such file";
     case KFS_E_NOT_DIR:     return "not a directory";
     case KFS_E_IS_DIR:      return "that is a directory";
-    case KFS_E_TAKEN:       return "that name is taken";
+    case KFS_E_TAKEN:       return "that name already exists";
     case KFS_E_NOT_EMPTY:   return "the directory is not empty";
     case KFS_E_FULL:        return "the disk is full";
     case KFS_E_NO_INODES:   return "no inodes left";
-    case KFS_E_FRAGMENTED:  return "the file is in more pieces than one write keeps";
+    case KFS_E_FRAGMENTED:  return "the file is in too many pieces for one "
+                                   "write";
     case KFS_E_OPEN:        return "a transaction is already open";
-    case KFS_E_NOT_OPEN:    return "no transaction is open";
+    case KFS_E_NOT_OPEN:    return "there is no open transaction";
     case KFS_E_TOO_BIG:     return "more blocks changed than the journal can hold";
     case KFS_E_DOTS:        return "a path may not contain . or ..";
     case KFS_E_ROOT:        return "the root has no parent";
     case KFS_E_NAME_LONG:   return "a name longer than 255 bytes";
     case KFS_E_NAME_EMPTY:  return "a name cannot be empty";
-    case KFS_E_INTO_ITSELF: return "a directory cannot be moved into itself";
+    case KFS_E_INTO_ITSELF: return "you can't move a directory into itself";
     case KFS_E_NO_INODE:    return "no such inode";
     case KFS_E_BAD_INODE:   return "an inode claims more extents than fit in one";
-    case KFS_E_BAD_DIR:     return "a directory entry is malformed";
+    case KFS_E_BAD_DIR:     return "a directory entry is damaged";
     case KFS_E_ATTRS_BIG:   return "more attributes than fit in a block";
     case KFS_E_NOT_ATTRS:   return "this is not an attribute block";
-    case KFS_E_DIR_BIG:     return "a directory larger than this can edit";
+    case KFS_E_DIR_BIG:     return "the directory is too large to edit";
     case KFS_E_BLOCK_LONG:  return "a block write longer than a block";
     case KFS_E_PAST_END:    return "a write in place past the file's end";
-    default:                return "an error this does not know";
+    default:                return "an unknown error";
     }
 }
 

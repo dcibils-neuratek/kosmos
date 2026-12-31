@@ -136,7 +136,7 @@ def main():
         drive("press|Monthly limit Change\u2026;type|Dollars a month|0.0005;press|Save")
         check(said("xavier: services shown", 4), "the limit was not saved")
         out = drive("press|Done;type|Question|More?;press|Ask")
-        check(said("xavier: not answered, This month"), "a question past the limit was asked")
+        check(said("xavier: not answered, You reached this month"), "a question past the limit was asked")
         out = drive("wait|0")
         check("words/More?" in out, "the question was lost: " + out[-900:])
         picture("limit")

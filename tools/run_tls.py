@@ -250,10 +250,10 @@ def main():
 
     for command, reason, what in (
             (commands[1], "the certificate is for another name", "another name"),
-            (commands[2], "the certificate is out of its dates", "an expired certificate"),
-            (commands[3], "the certificate is signed by nobody this machine trusts",
+            (commands[2], "the certificate has expired or isn't valid yet", "an expired certificate"),
+            (commands[3], "this machine doesn't trust who signed the certificate",
              "an authority it was not given"),
-            (commands[4], "the certificate is signed by nobody this machine trusts",
+            (commands[4], "this machine doesn't trust who signed the certificate",
              "no --cacert, where Mozilla's roots do not include the test's")):
         said = answer_to("fetch " + command)
 
@@ -268,7 +268,7 @@ def main():
     want = len(b"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n"
                b"Content-Length: %d\r\n\r\n" % len(BIG)) + len(BIG)
 
-    if ("%d bytes" % want) not in big or "cut short" in big:
+    if ("%d bytes" % want) not in big or "ends too early" in big:
         fails.append("a page of many TLS records, closed as soon as it was sent, "
                      "did not come whole: %r" % big[-300:])
 

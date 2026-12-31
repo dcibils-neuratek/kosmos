@@ -62,7 +62,7 @@ end
 
 if verb == "check" then
   if not login_door then
-    print("locktest: this program was not handed the login door")
+    print("locktest: this program has no access to the login door")
     return finish()
   end
 
@@ -80,7 +80,7 @@ if verb == "check" then
 end
 
 if not lock_door then
-  print("locktest: this program was not handed the lock door")
+  print("locktest: this program has no access to the lock door")
   return finish()
 end
 

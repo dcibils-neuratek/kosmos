@@ -1261,7 +1261,7 @@ const char *edid_status_name(int status)
     case EDID_OK:           return "ok";
     case EDID_ERR_SHORT:    return "shorter than a block";
     case EDID_ERR_HEADER:   return "not an EDID header";
-    case EDID_ERR_CHECKSUM: return "the base block's checksum is wrong";
+    case EDID_ERR_CHECKSUM: return "the base block has a wrong checksum";
     case EDID_ERR_VERSION:  return "not EDID version 1";
     default:                return "unknown";
     }

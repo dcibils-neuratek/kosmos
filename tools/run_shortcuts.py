@@ -207,7 +207,7 @@ def main():
         h = re.search(r"HANDLE (\d+)", out)
         mark = len(guest.seen)
         sneak = session.run("/Temporary/sneak.lua %s" % (h.group(1) if h else "0")).decode(errors="replace")
-        refused = line(r"wm: listening refused for Listener, which does not have the keyboard", mark)
+        refused = line(r"wm: refused to let Listener listen, since it does not have the keyboard", mark)
         if not h or not refused or "SNEAK nil" not in sneak \
            or "wm: listening for keys" in guest.seen[mark:]:
             fails.append("a window without the keyboard was let listen: %r, %r"
@@ -355,7 +355,7 @@ def main():
             line(r"shortcuts: changing hide", mark, 10)
             time.sleep(0.5)
             super_("q")
-            taken = line(r"shortcuts: Super Q is already used by Close Window", mark, 10)
+            taken = line(r"shortcuts: Close Window already uses Super Q", mark, 10)
             use = line(r"shortcuts: links [^\r\n]*use at (\d+),(\d+)", mark, 10)
             time.sleep(1)
             keep("changing")

@@ -292,7 +292,7 @@ do
   if type(text) == "string" then
     local list, why = feeds.opml_read(text)
 
-    if not list then say("Following.opml not read: " .. tostring(why)) end
+    if not list then say("couldn't read Following.opml: " .. tostring(why)) end
 
     for _, entry in ipairs(list or {}) do add_channel(entry) end
   end
@@ -322,7 +322,7 @@ local function failed(ch, why)
   ch.last = t
   ch.next = t + feeds.next_look(ch)
   write_channel(ch)
-  say(("%s failed (%d in a row): %s; next look in %d s")
+  say(("%s failed (%d in a row): %s; next check in %d s")
       :format(ch.id, ch.failures, tostring(why), ch.next - t))
 end
 
@@ -357,7 +357,7 @@ local function took(ch, status, head, body, final)
 
   if #new > 0 or #changed > 0 then write_stories(ch.id) end
 
-  say(("%s %d: %d new, %d changed; next look in %d s")
+  say(("%s %d: %d new, %d changed; next check in %d s")
       :format(ch.id, status, fresh, #changed, ch.next - t))
   return fresh > 0
 end
@@ -393,7 +393,7 @@ local function look(due)
       elseif not reply then
         failed(ch, why or "no reply")
       elseif how.short then
-        failed(ch, "the reply was cut short")
+        failed(ch, "the reply ends too early")
       else
         local status, head, body = http.parse(reply)
         local location = feeds.head_fields(head)["location"]
@@ -410,7 +410,7 @@ local function look(due)
                                   permanent = p.permanent and (status == 301 or status == 308) }
           end
         elseif #body > MAX_FEED then
-          failed(ch, ("a feed of %d bytes, more than %d"):format(#body, MAX_FEED))
+          failed(ch, ("the feed is %d bytes; the most is %d"):format(#body, MAX_FEED))
         else
           local final = (p.hops > 0 and p.permanent and (status == 200 or status == 304))
                         and p.address or nil
@@ -491,7 +491,7 @@ end
 local function follow(req)
   local address = type(req.address) == "string" and feeds.web_address(nil, req.address)
 
-  if not address then return { ok = false, why = "a channel is an http or https address" } end
+  if not address then return { ok = false, why = "a channel needs an http or https address" } end
 
   local ch = channel_named({ address = address })
 
@@ -552,7 +552,7 @@ local function answer_one(req, cap)
     local code = math.tointeger(req.code)
 
     if not cap or cap < 0 or not code then
-      return { ok = false, why = "a watch is a code and an endpoint passed with it" }
+      return { ok = false, why = "a watch needs a code and an endpoint" }
     end
 
     watchers[cap] = { code = code }
@@ -570,7 +570,7 @@ local function answer_one(req, cap)
   end
 
   if t == "article" then
-    return { ok = false, why = "an article is fetched from N4 on, with the Article Kit" }
+    return { ok = false, why = "newsd can't fetch articles" }
   end
 
   return { ok = false, why = "newsd does not know " .. tostring(t) }
@@ -623,7 +623,7 @@ while true do
     local ok, err = coroutine.resume(look_co)
 
     if not ok then
-      say("a look stopped on an error: " .. tostring(err))
+      say("a check stopped on an error: " .. tostring(err))
       for _, ch in ipairs(channels) do ch.looking = nil end
     end
 

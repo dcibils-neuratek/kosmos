@@ -1016,7 +1016,7 @@ static void say_refused(const struct iwx_mpdu *m)
     refused++;
     if (refused & (refused - 1u)) return;
     say_begin(&line);
-    say_text(&line, "iwx: a sealed frame was refused, status ");
+    say_text(&line, "iwx: refused an encrypted frame, status ");
     say_hex(&line, m->status, 8);
     say_text(&line, ", ");
     say_dec(&line, refused);
@@ -1443,7 +1443,8 @@ static void station_work(void)
         bss = iwx_heard_find(&radio.heard, radio.ctl.bss.bssid);
         if (bss == NULL || !iwx_ctl_associate(&radio.ctl, bss, station.aid)) {
             if (radio.ctl.stage == IWX_CTL_FAILED) return;
-            say(console, "iwx: asked to associate with a network the firmware was not told");
+            say(console, "iwx: asked to associate with a network the firmware "
+                         "doesn't know");
         }
         station.aid = 0;
         return;
@@ -1473,7 +1474,8 @@ static void station_work(void)
             return;
         }
         station.held_length = 0;
-        say(console, "iwx: asked to join a network no scan heard, or on a channel the NVM refuses");
+        say(console, "iwx: asked to join a network no scan found, or on a "
+                     "channel the NVM refuses");
     }
     station_tune();
 }
@@ -1501,7 +1503,7 @@ static bool on_stage(enum iwx_ctl_stage stage)
         return true;
     }
     if (stage == IWX_CTL_ASSOCIATED && !station.keying) {
-        say_network("iwx: the firmware is associated with ", &radio.ctl.bss);
+        say_network("iwx: the firmware joined ", &radio.ctl.bss);
         station_take();
         return true;
     }
@@ -1734,7 +1736,7 @@ static void station_look(void)
     }
     station.looked_at = now;
     if (kosmos_process_ended(station.pid)) {
-        say(console, "iwx: the Wi-Fi station ended; its network is left");
+        say(console, "iwx: the Wi-Fi station ended; leaving its network");
         station_leave();
         station.orphan = true;
         station.announced = station.called = false;
@@ -1783,7 +1785,8 @@ static void station_attach(const struct message *msg, uint64_t sender, long cap)
             station_announce();
             rep.radio = station.ring->radio;
             rep.generation = 1;
-            say(console, station.announced ? "iwx: the Wi-Fi station attached, and the radio is offered to it"
+            say(console, station.announced ? "iwx: the Wi-Fi station attached; "
+                                             "offering it the radio"
                                            : "iwx: the Wi-Fi station attached; no radio yet");
         }
     }
@@ -2334,7 +2337,8 @@ static void live(uint32_t line)
     if (radio.irq < 0) {
         radio.irq = kosmos_irq_claim(line);
         if (radio.irq < 0) {
-            say(console, "iwx: its interrupt could not be claimed; looking every 10 ms");
+            say(console, "iwx: couldn't claim its interrupt; checking every 10 "
+                         "ms");
         }
     }
     if (start_fw()) {
@@ -2351,7 +2355,7 @@ static bool find(struct dev_info *dev)
     radio.regs = (uintptr_t)kosmos_dev_map(dev->base, (dev->size + PAGE - 1u) / PAGE);
 
     if ((long)radio.regs < 0) {
-        say(console, "iwx: the radio's registers could not be mapped");
+        say(console, "iwx: couldn't map the radio's registers");
         return false;
     }
 
@@ -2438,9 +2442,9 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
 
     if (radio.device.family != IWX_FAMILY_22000) {
         say(console, radio.device.family == IWX_FAMILY_NONE
-                     ? "iwx: a revision iwx itself refuses; left alone"
+                     ? "iwx: iwx refuses this revision; not using it"
                      : "iwx: an AX210 or later, which wants the third context "
-                       "info and a PNVM; left alone");
+                       "info and a PNVM; not using it");
         rest(0);
     }
 
@@ -2460,7 +2464,7 @@ bool iwx_server(long console_cap, long door, long station_door, long frames)
         say_begin(&line);
         say_text(&line, "iwx: ");
         say_text(&line, radio.device.firmware);
-        say_text(&line, " was refused, error ");
+        say_text(&line, " is not usable, error ");
         say_dec(&line, (unsigned long)-err);
         say_send(console, &line);
         rest(0);

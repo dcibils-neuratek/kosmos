@@ -622,7 +622,7 @@ function client:take(bytes)
     elseif offered[rfb.APPLE] then
       return failed(self, "apple", "it offers only Apple's own sign-in")
     else
-      return failed(self, "refused", "it offers no sign-in this speaks")
+      return failed(self, "refused", "it offers no sign-in that Kosmos supports")
     end
 
     self.security = choice

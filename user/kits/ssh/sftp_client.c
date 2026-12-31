@@ -259,7 +259,7 @@ const char *sftpc_error_text(int err)
     case SFTPC_BAD_MESSAGE: return "the server could not read the request";
     case SFTPC_UNSUPPORTED: return "the server does not do that";
     case SFTPC_ENDED:       return "the connection has ended";
-    case SFTPC_PROTOCOL:    return "the server answered something that cannot be read";
+    case SFTPC_PROTOCOL:    return "Kosmos can't read the server's answer";
     case SFTPC_BUSY:        return "too many requests are waiting";
     case SFTPC_TOO_LONG:    return "too long to send";
     case SFTPC_NOT_READY:   return "the server has not answered yet";
@@ -588,7 +588,7 @@ static void got_packet(struct sftpc *c, const uint8_t *p, size_t n)
     }
     struct sftpc_slot *at = find_slot(c, id);
     if (!at) {
-        protocol(c, "an answer to nothing that was asked");
+        protocol(c, "an answer to no request");
         return;
     }
     struct sftpc_slot s = give_slot(c, at);
@@ -626,7 +626,7 @@ static void got_packet(struct sftpc *c, const uint8_t *p, size_t n)
         uint32_t hn;
         if (expected(s.req) != SFTP_HANDLE || ssh_get_str(&r, &h, &hn) ||
             hn == 0 || hn > SFTPC_HANDLE_MAX) {
-            protocol(c, "a HANDLE that cannot be used");
+            protocol(c, "an unusable HANDLE");
             return;
         }
         rp.handle = h;
@@ -639,7 +639,7 @@ static void got_packet(struct sftpc *c, const uint8_t *p, size_t n)
         struct sftpc_entry e;
         if (expected(s.req) != SFTP_NAME || ssh_get_u32(&r, &count) ||
             count > (r.n - r.at) / 12) {        /* two strings and flags each */
-            protocol(c, "a NAME that cannot be read");
+            protocol(c, "an unreadable NAME");
             return;
         }
         walk = r;
@@ -659,13 +659,13 @@ static void got_packet(struct sftpc *c, const uint8_t *p, size_t n)
     }
     case SFTP_ATTRS:
         if (expected(s.req) != SFTP_ATTRS || sftpc_get_attrs(&r, &rp.attrs)) {
-            protocol(c, "an ATTRS that cannot be read");
+            protocol(c, "an unreadable ATTRS");
             return;
         }
         break;
     case SFTP_EXTENDED_REPLY:
         if (s.tag != &LIMITS_TAG) {
-            protocol(c, "an EXTENDED_REPLY to nothing that asked for one");
+            protocol(c, "an EXTENDED_REPLY to no request");
             return;
         }
         if (ssh_get_u64(&r, &c->lim_packet) || ssh_get_u64(&r, &c->lim_read) ||
@@ -676,7 +676,7 @@ static void got_packet(struct sftpc *c, const uint8_t *p, size_t n)
         ready(c);
         return;
     default:
-        protocol(c, "a reply of a kind SFTP v3 does not have");
+        protocol(c, "a reply SFTP v3 doesn't have");
         return;
     }
 
@@ -773,7 +773,7 @@ int sftpc_input(struct sftpc *c, const uint8_t *bytes, size_t n)
         }
         if (type != SFTP_DATA) {
             if (len > c->cap) {
-                protocol(c, "a reply larger than this client takes");
+                protocol(c, "the reply is too large");
                 break;
             }
             memcpy(c->buf, c->head + 4, 5);
@@ -792,7 +792,7 @@ int sftpc_input(struct sftpc *c, const uint8_t *bytes, size_t n)
         uint32_t id = rd32(c->head + 5), dn = rd32(c->head + 9);
         struct sftpc_slot *s = find_slot(c, id);
         if (!s || s->req != SFTP_READ) {
-            protocol(c, "DATA for nothing that was read");
+            protocol(c, "DATA with no READ");
             break;
         }
         if (dn > s->want || len != 9u + dn) {

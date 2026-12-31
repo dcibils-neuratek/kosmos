@@ -94,7 +94,7 @@ static void report(long console, unsigned which,
         break;
 
     case BACKLIGHT_INCONSISTENT:
-        say_text(&line, " on, and its numbers do not hang together");
+        say_text(&line, " on, and its numbers make no sense");
         break;
 
     case BACKLIGHT_ON:
@@ -146,8 +146,7 @@ static bool bring_up(long console)
     mapped = kosmos_dev_map((unsigned long)dev.base, 1);
 
     if (mapped < 0) {
-        say(console, "backlight: the backlight registers could not be "
-                     "mapped\n");
+        say(console, "backlight: couldn't map the backlight registers\n");
         return false;
     }
 

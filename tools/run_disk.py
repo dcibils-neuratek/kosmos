@@ -272,7 +272,7 @@ def main():
         # a second architecture is good for and why it is in `make test`
         # now.
         #
-        # `mounted()` does print "it was blank, so it has been formatted",
+        # `mounted()` does print "the disk was blank, so Kosmos formatted it",
         # and that is deliberately *not* what this looks for: the mount is
         # lazy, the first thing to touch the filesystem is init itself, and
         # the line is written before the console server is serving anyone.
@@ -600,7 +600,7 @@ def main():
 
         checks += 1
 
-        if "not something you can set" not in first:
+        if "you can't set `size`" not in first:
             raise Failure(
                 "setting `size` was not refused out loud. Quietly dropping "
                 "it leaves the caller believing it was stored.\n" + first

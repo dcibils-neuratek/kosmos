@@ -962,7 +962,7 @@ void vmm_machine_run(unsigned long index)
         }
 
         if (why != VCPU_EXIT_TRAP) {
-            vmm_tell("the vCPU would not run: ", (unsigned long)why, c);
+            vmm_tell("couldn't run the vCPU: ", (unsigned long)why, c);
             stop();
         }
 
@@ -1023,7 +1023,7 @@ void vmm_machine_run(unsigned long index)
             }
 
             if (!done) {
-                vmm_tell("the guest touched what is not there, at ", r->ipa | (r->address & 0xfff), r->pc);
+                vmm_tell("the guest used an address with nothing at it: ", r->ipa | (r->address & 0xfff), r->pc);
                 stop();
             }
             break;

@@ -957,7 +957,7 @@ static bool find_widgets(void)
         kputu(hda.announced_ms);
         kputs(" ms after reset and did not answer its root node in ");
         kputu(hda.root_ms);
-        kputs(" ms, so nothing about it is known");
+        kputs(" ms, so Kosmos knows nothing about it");
         boot_fact_end();
         return false;
     }

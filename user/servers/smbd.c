@@ -747,7 +747,7 @@ static int tree_connect(struct smb2_server *server, struct smb2_context *smb2,
     }
 
     if (name == NULL || i == share_count) {
-        said("asked for a share that is not offered: ", name != NULL ? name : "?", NULL);
+        said("asked for a share that doesn't exist: ", name != NULL ? name : "?", NULL);
         free((void *)full);
         return refuse(smb2, SMB2_TREE_CONNECT, SMB2_STATUS_BAD_NETWORK_NAME);
     }
@@ -2319,7 +2319,7 @@ static uint32_t start(const struct smbd_start *st)
             /* At boot `/Home`, where the keyring keeps its file, may not be
              * there yet: asked again each second until it answers. */
             account_pending = true;
-            said("waiting for the keyring to hold ", st->account, "'s password");
+            said("waiting for the keyring to have ", st->account, "'s password");
         } else {
             return st->account[0] == '\0' || keyring >= 0 ? SMBD_ERR_NO_ACCOUNT
                                                           : SMBD_ERR_KEYRING;
@@ -2588,7 +2588,7 @@ void smbd_server(long net_cap, long console_cap, long disk_cap, long door_cap,
     inner = kosmos_endpoint();
 
     if (door < 0 || inner < 0 || kosmos_thread_start(door_main, 0) < 0) {
-        said("no door to be told what to share; sharing nothing", NULL, NULL);
+        said("couldn't open its door; sharing nothing", NULL, NULL);
         return;
     }
 
@@ -2605,7 +2605,7 @@ void smbd_server(long net_cap, long console_cap, long disk_cap, long door_cap,
         if (account_pending) {
             if (account_from_keyring(asked.account)) {
                 account_pending = false;
-                said("the keyring holds ", asked.account, "'s password now");
+                said("the keyring has ", asked.account, "'s password now");
             } else {
                 if (kosmos_receive(inner, &msg, &sender, 0, A_SECOND) == 0) {
                     answer(&msg, sender);
@@ -2636,7 +2636,7 @@ void smbd_server(long net_cap, long console_cap, long disk_cap, long door_cap,
         /* It would not listen - no address yet, or the port taken: said,
          * and tried again in a second, answering the door meanwhile. */
         snprintf(code, sizeof code, " (%d)", listen_error);
-        said("could not serve on port ", port, code);
+        said("couldn't serve on port ", port, code);
 
         if (kosmos_receive(inner, &msg, &sender, 0, A_SECOND) == 0) {
             answer(&msg, sender);

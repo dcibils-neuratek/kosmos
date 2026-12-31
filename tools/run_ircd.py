@@ -360,7 +360,7 @@ def window(guest, session, check, shots):
     # The server set up again: another certificate, and a person to say so.
     joined = guest.seen.count("dan joined")
     step("again")
-    guest.wait_for("chat: KOSMOS is not the server remembered", "the sheet for a changed certificate")
+    guest.wait_for("chat: KOSMOS is not the server Chat knows", "the sheet for a changed certificate")
     check(guest.seen.count("dan joined") == joined, "Chat joined a server whose certificate changed")
     step("trust")
     for _ in range(60):

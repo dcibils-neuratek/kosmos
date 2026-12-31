@@ -124,7 +124,7 @@ static int l_inflate(lua_State *L)
      */
     err = kosmos_inflated_size(source, source_len, work, &destlen);
     if (err != GUNZIP_WHOLE) {
-        return luaL_error(L, "inflate: the data would not inflate (%d)", err);
+        return luaL_error(L, "inflate: couldn't inflate the data (%d)", err);
     }
 
     if (destlen == 0) {
@@ -236,7 +236,7 @@ static int l_inflate_into(lua_State *L)
     }
 
     if (err != GUNZIP_WHOLE) {
-        return luaL_error(L, "inflate_into: would not inflate (%d)", err);
+        return luaL_error(L, "inflate_into: couldn't inflate (%d)", err);
     }
 
     lua_pushinteger(L, (lua_Integer)destlen);
@@ -272,7 +272,7 @@ static int l_inflated_size(lua_State *L)
 
     err = kosmos_inflated_size(source, src_len, work, &destlen);
     if (err != GUNZIP_WHOLE) {
-        return luaL_error(L, "inflated_size: would not inflate (%d)", err);
+        return luaL_error(L, "inflated_size: couldn't inflate (%d)", err);
     }
 
     lua_pushinteger(L, (lua_Integer)destlen);

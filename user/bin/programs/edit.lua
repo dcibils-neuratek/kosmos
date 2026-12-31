@@ -36,9 +36,9 @@ local screen = gfx.screen()
 if not screen then
   -- The desktop's while it runs: a program at a prompt is not handed it.
   if fs.getattr("/Running/wm") then
-    print("edit: the desktop has the screen; Text Editor is the same in a window")
+    print("edit: the desktop is using the screen; open Text Editor instead")
   else
-    print("edit: this process was not given the screen")
+    print("edit: this program has no access to the screen")
   end
   return
 end
@@ -330,5 +330,5 @@ sys.screen_take(false)
 back:free()
 
 if dirty then
-  print(("edit: %s was not saved"):format(path))
+  print(("edit: you left without saving %s"):format(path))
 end

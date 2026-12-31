@@ -119,7 +119,7 @@ print("the last column is what the query costs above the round trip that "
 
 if best <= 0 then
   print("qbench: the query costs no more than the round trip carrying it, "
-        .. "so there is nothing here to be flat or sloped about")
+        .. "so there is no slope to measure")
   return
 end
 
@@ -128,7 +128,7 @@ print(("slowest / fastest: %.2f"):format(ratio))
 
 if ratio <= SLOPE then
   print(("PASS: flat. %dx the nodes costs the query %.0f%% more, not %dx. "
-         .. "The index is being used."):format(SIZES[#SIZES] // SIZES[1],
+         .. "The query uses the index."):format(SIZES[#SIZES] // SIZES[1],
                                                (ratio - 1) * 100,
                                                SIZES[#SIZES] // SIZES[1]))
 else

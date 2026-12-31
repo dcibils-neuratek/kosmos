@@ -237,8 +237,8 @@ def main():
         said = guest.run("system")
         check("Kosmos %s, started from place 1" % version in said, "the first start", said)
 
-        for name, why in (("unsigned", "it is not signed by Kosmos"),
-                          ("another", "it is not signed by Kosmos"),
+        for name, why in (("unsigned", "Kosmos did not sign it"),
+                          ("another", "Kosmos did not sign it"),
                           ("damaged", "it is damaged"),
                           ("arm", "it is for another kind of processor"),
                           ("older", "it is older than this one")):
@@ -246,7 +246,7 @@ def main():
             check("system: not done: " + why in said, "one that is %s was not refused" % name, said)
 
         said = guest.run('print("SAID", use("/Kosmos/Libraries/selfupdate.lua").started())')
-        check("this program may not say so" in said, "the prompt could say Kosmos was up", said)
+        check("this program may not do that" in said, "the prompt could say Kosmos was up", said)
         check(record() == before, "a refused update changed the stick's record")
 
         said = guest.run("system install /Home/good", 150)
@@ -261,7 +261,7 @@ def main():
         said = guest.run("system")
         check("started from place 2" in said and "starts next" not in said, "it did not start from place 2", said)
         said = guest.run("system back", 60)
-        check("the Kosmos from before is the next to start" in said, "going back was refused", said)
+        check("the Kosmos from before starts next" in said, "going back was refused", said)
         guest.close()
 
         guest = Stick(stick, work)
@@ -299,7 +299,7 @@ def main():
         said = guest.run("system")
         check("A new one starts next, from place 2" in said, "what pkg brought is not next to start", said)
         said = guest.run("pkg update")
-        check("everything installed is the version offered" in said, "it was offered again", said)
+        check("every installed package is up to date" in said, "it was offered again", said)
         said = guest.run('print("LEFT", #(fs.list("/Home/System/Update") or {}))')
         check("LEFT\t0" in said or "LEFT 0" in said, "its files were left on the disk", said)
         guest.close()

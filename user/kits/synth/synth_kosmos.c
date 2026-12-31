@@ -618,7 +618,7 @@ static int post_at(lua_State *L, enum cmd_kind kind, int a, int b, double v,
     }
 
     if (head - __atomic_load_n(&cmd_tail, __ATOMIC_ACQUIRE) >= CMDS) {
-        return luaL_error(L, "the Synth Kit's engine is not keeping up");
+        return luaL_error(L, "the Synth Kit's engine is too slow");
     }
 
     cmds[head % CMDS] = c;

@@ -282,7 +282,7 @@ function M.new(spec)
       { 8, "The package's power, against PL1 and PL2",
         h.watts and ("%.1f W, PL1 %s, PL2 %s"):format(h.watts, said(h.limit_w, "%.0f W"),
                                                     said(h.burst_w, "%.0f W")) or UNMEASURED },
-      { 9, "Where it was held", held },
+      { 9, "What held it back", held },
       { 54, "The GPU's power", said(gpu_watts(), "%.2f W") },
       { 102, "The battery", b and ("%d%%, %s"):format(b.percent, tostring(b.state or "-"))
                             or "none on this machine" },

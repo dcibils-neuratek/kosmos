@@ -579,7 +579,7 @@ void vmm_server(long running_cap, long ram_cap, long setup_cap, long more1, long
                     struct say_line line;
 
                     say_begin(&line);
-                    say_text(&line, "Kosmos would not answer on port ");
+                    say_text(&line, "Kosmos couldn't answer on port ");
                     say_dec(&line, from[i]);
                     say_text(&line, ", for the guest's ");
                     say_dec(&line, to[i]);

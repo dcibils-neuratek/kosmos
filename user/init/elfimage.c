@@ -98,8 +98,8 @@ const char *elfimage_plan(const unsigned char *f, size_t n, uint64_t file_len,
     }
 
     if (le(f + 16, 2) == 3) {
-        return "position-independent, which Kosmos does not load - a program is "
-               "linked at the base, as the system's own image is";
+        return "position-independent, which Kosmos does not load - link it "
+               "at the base, as the system's own image does";
     }
 
     if (le(f + 16, 2) != 2) {
@@ -211,7 +211,7 @@ const char *elfimage_plan(const unsigned char *f, size_t n, uint64_t file_len,
         }
 
         if ((flags & PF_R) == 0) {
-            return "a segment that cannot be read";
+            return "a segment without read permission";
         }
 
         if (loads > 0 && vaddr < prev_end) {
@@ -278,7 +278,7 @@ const char *elfimage_head(const unsigned char head[16],
     uint64_t rx_bytes;
 
     if (le(head, 8) != KOSMOS_MAGIC) {
-        return "no Kosmos header at its start - it was not built for Kosmos";
+        return "no Kosmos header at its start - build it for Kosmos";
     }
 
     rx_bytes = le(head + 8, 8);

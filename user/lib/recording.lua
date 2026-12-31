@@ -97,7 +97,7 @@ function session:stop(path)
 
   if not bytes then return nil, why end
   if not path then return bytes end
-  if wrote ~= bytes then return nil, "the file could not be written: " .. tostring(werr) end
+  if wrote ~= bytes then return nil, "couldn't write the file: " .. tostring(werr) end
 
   return bytes
 end

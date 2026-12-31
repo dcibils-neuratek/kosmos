@@ -165,7 +165,7 @@ static int hand_over(lua_State *L, unsigned char *bytes, size_t len, uint64_t ba
     at = kosmos_mem_map(cap);
     if (at < 0) {
         kosmos_cap_drop(cap);
-        *why = "the image's region would not map";
+        *why = "couldn't map the image's region";
         return 0;
     }
 
@@ -194,7 +194,7 @@ static int l_build(lua_State *L)
 
     luaL_checktype(L, 1, LUA_TTABLE);
     lua_getfield(L, 1, "reader");
-    luaL_argcheck(L, lua_isfunction(L, -1), 1, "a reader is wanted");
+    luaL_argcheck(L, lua_isfunction(L, -1), 1, "it needs a reader");
     /* Where an image starts: this machine's, as the kit was built for it,
      * unless the caller says otherwise. */
     lua_getfield(L, 1, "base");

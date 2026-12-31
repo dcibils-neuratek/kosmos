@@ -29,7 +29,7 @@ local function actions(e)
   return table.concat(out, " ")
 end
 
-local STALE = "quake3 was built for another Kosmos (protocols 321fc6c40cb14c40, and this "
+local STALE = "quake3 is for another Kosmos (protocols 321fc6c40cb14c40, and this "
               .. "system's 3d276f54b10042e1): build it again - make install-apps"
 
 -- Made for another Kosmos, with a server: Update and Open, and its size.
@@ -52,7 +52,7 @@ check(actions(e) == "close*", "stale, no server: buttons " .. actions(e))
 e = why.explain{ program = "/Home/Apps/Notes/notes.lua", kind = "start",
                  said = "/Home/Apps/Notes/notes.lua: no such program" }
 check(e.title == "notes did not start", "gone: a name from the file when there is no title: " .. e.title)
-check(e.why == "Its program is not on this machine any more.", "gone: why " .. e.why)
+check(e.why == "This machine no longer has its program.", "gone: why " .. e.why)
 check(actions(e) == "tracker< close*", "gone: buttons " .. actions(e))
 
 e = why.explain{ program = "/Home/Apps/Gone/gone.lua", kind = "start",
@@ -73,17 +73,17 @@ check(actions(e) == "close*", "else: buttons " .. actions(e))
 -- Not brought (install on request): Try again, and the server's silence said.
 e = why.explain{ title = "JetSki", kind = "install", server = "192.168.1.34:47701",
                  said = "the package server at 192.168.1.34:47701 did not answer: refused" }
-check(e.title == "JetSki could not be installed", "install: title " .. e.title)
+check(e.title == "Couldn't install JetSki", "install: title " .. e.title)
 check(e.why == "Couldn't reach the package server.", "install: why " .. e.why)
 check(actions(e) == "close retry*", "install: buttons " .. actions(e))
 
 e = why.explain{ title = "JetSki", kind = "install", server = "192.168.1.34:47701",
-                 said = "webkit - not installed: it would not open: bad zip" }
+                 said = "webkit - not installed: couldn't open it: bad zip" }
 check(e.why == "Couldn't download it from the package server.", "install, other: why " .. e.why)
 
 e = why.explain{ title = "Android on Kosmos", kind = "install", server = "192.168.1.34:47701",
-                 said = "android - not installed: it was made for other protocols (58dae127f1f5f89d; "
-                        .. "this is 19bf38a8d0fe1901) - build its package again from this tree" }
+                 said = "android - not installed: it needs other protocols (58dae127f1f5f89d; "
+                        .. "this Kosmos has 19bf38a8d0fe1901) - build its package again from this tree" }
 check(e.why == "The package server has a version made for another Kosmos.",
       "install, other protocols: why " .. e.why)
 

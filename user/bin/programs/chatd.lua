@@ -277,7 +277,7 @@ local function flush_history()
       if put == #text then
         file_sizes[path] = file_sizes[path] + #text
       else
-        print("chatd: history not kept in " .. path .. ": " .. tostring(why))
+        print("chatd: couldn't save history in " .. path .. ": " .. tostring(why))
         file_sizes[path] = nil
       end
     end
@@ -846,7 +846,7 @@ local function welcome(n)
 
   if n.met then
     event(n, server_conv(n), "info", nil,
-          "This server's certificate is remembered, and another will be refused. SHA256:" .. n.met)
+          "Chat remembers this server's certificate and will refuse another. SHA256:" .. n.met)
     n.met = nil
   end
 
@@ -1263,7 +1263,7 @@ handlers["BATCH"] = function(n, m)
     end
   elseif ref:sub(1, 1) == "-" then
     if n.batches[id] == "chathistory" then
-      note(n, ("missed in %s, played back: %d"):format(tostring(n.replay_of or "?"), n.replayed or 0))
+      note(n, ("messages missed in %s: %d"):format(tostring(n.replay_of or "?"), n.replayed or 0))
     end
 
     n.batches[id] = nil
@@ -1338,7 +1338,7 @@ local function finish_list(n, state, why)
 
   fs.write(info_path, list_info(l))
   note(n, ("channels listed: %d%s%s"):format(l.count,
-                                            state == "capped" and (", the rest let go past " .. LIST_MOST) or "",
+                                            state == "capped" and (", skipped the rest after " .. LIST_MOST) or "",
                                             (state ~= "done" and state ~= "capped") and (", " .. state .. ": " .. tostring(why)) or ""))
   after_event()
 
@@ -1591,9 +1591,9 @@ local function run_network(n)
     -- A server that bans this client is not asked again until a person
     -- presses Connect.
     if n.banned then
-      note(n, "banned by the server; waiting for Connect")
+      note(n, "the server banned you; waiting for Connect")
       set_state(n, "banned", n.banned)
-      event(n, server_conv(n), "error", nil, "Banned by the server: " .. n.banned)
+      event(n, server_conv(n), "error", nil, ("The server banned you: %s"):format(tostring(n.banned)))
       repeat pause(n, 3600) until n.stopped or n.asked_again
       n.banned, n.asked_again = nil, nil
       if n.stopped then break end
@@ -1683,7 +1683,7 @@ local function clean(t)
   if not c.host then return nil, "a network needs a host" end
 
   if not c.tls and not local_address(c.host) then
-    return nil, c.host .. " is not on this network, so it is spoken to with TLS"
+    return nil, c.host .. " is not on this network, so Chat needs TLS to connect to it"
   end
   if not c.nick or c.nick:find(" ", 1, true) then return nil, "a network needs a nickname" end
   if c.port < 1 or c.port > 65535 then return nil, "a port is 1 to 65535" end
@@ -1757,7 +1757,7 @@ local function add_kosmos_network()
       print(("chatd: the Kosmos network at %s:%d%s, as the boot word says"):format(host, port,
                                                                                    plain and ", without TLS" or ""))
     else
-      print("chatd: opt/kosmos/chat=" .. word .. " is not off nor <host>:<port>[/plain]; the default kept")
+      print("chatd: opt/kosmos/chat=" .. word .. " is neither off nor <host>:<port>[/plain]; using the default")
     end
   end
 
@@ -1782,7 +1782,7 @@ local function add_kosmos_network()
       channels = channels, sign_in = "none", at_login = true })
 
     if not ok then
-      print("chatd: the Kosmos network not written: " .. tostring(why))
+      print("chatd: couldn't write the Kosmos network: " .. tostring(why))
       return
     end
 
@@ -1943,7 +1943,7 @@ local function input(n, target, text)
   if text:sub(1, 2) == "//" then cmd, text = nil, text:sub(2) end
 
   local function say(to, words, action)
-    if not to or to == "" then return { ok = false, why = "nowhere to send it" } end
+    if not to or to == "" then return { ok = false, why = "there is nobody to send it to" } end
 
     -- The prefix the server will put in front, at its longest: this
     -- nickname, a ten-byte user and a 63-byte host.
@@ -2069,7 +2069,7 @@ local function answer_one(req, who, cap)
     local code = math.tointeger(req.code)
 
     if not cap or cap < 0 or not code then
-      return { ok = false, why = "a watch is a code and an endpoint passed with it" }
+      return { ok = false, why = "a watch needs a code and an endpoint" }
     end
 
     watchers[cap] = { code = code, last = 0 }
@@ -2199,8 +2199,8 @@ local function answer_one(req, who, cap)
 
       passwords[n.name .. "\0server"] = (not kept) and req.secret or nil
       if not kept then
-        note(n, "the server's password kept in memory until chatd ends, not in the keyring: "
-                .. tostring(why or "this chatd was not handed the irc door"))
+        note(n, "couldn't save the server's password in the keyring, so chatd remembers it only until it ends: "
+                .. tostring(why or "chatd has no access to the keyring"))
       end
 
       if n.session and not n.session.broken then n.reconnect = true else n.wake = true end
@@ -2235,8 +2235,8 @@ local function answer_one(req, who, cap)
       passwords[n.name] = nil
     else
       passwords[n.name] = req.secret
-      note(n, "a password kept in memory until chatd ends, not in the keyring: "
-              .. tostring(why or "this chatd was not handed the irc door"))
+      note(n, "couldn't save the password in the keyring, so chatd remembers it only until it ends: "
+              .. tostring(why or "chatd has no access to the keyring"))
     end
 
     -- Signed in with it: now, on the connection there is when it has
@@ -2386,7 +2386,7 @@ while true do
       for _, m in ipairs(msgs) do
         local ok, err = pcall(dispatch, n, m)
 
-        if not ok then note(n, ("a %s from the server was not taken: %s"):format(m.command, tostring(err))) end
+        if not ok then note(n, ("couldn't handle a %s from the server: %s"):format(m.command, tostring(err))) end
       end
 
       s:step(true)         -- what the lines just read asked to send, sent

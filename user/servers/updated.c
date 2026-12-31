@@ -318,7 +318,7 @@ static void work_main(unsigned long arg)
         found = false;
     }
 
-    say(console, e != UPDATE_OK ? "update: it could not be done\n"
+    say(console, e != UPDATE_OK ? "update: couldn't do it\n"
         : job == JOB_INSTALL ? "update: a new Kosmos is on the stick, for the next start\n"
         : job == JOB_BACK ? "update: the Kosmos from before starts next\n"
         : job == JOB_FINISHED ? "update: this start finished\n"
@@ -458,7 +458,7 @@ void updated_server(long endpoint, long blocks_door, long write_door, long conso
     at = cap < 0 ? -1 : kosmos_mem_map(cap);
 
     if (at < 0 || !ask(blocks, BLOCK_OP_OPEN, 0, 0, 0, cap, &rep)) {
-        say(console, "update: the USB driver would not take its buffer\n");
+        say(console, "update: the USB driver refused its buffer\n");
         return;
     }
 

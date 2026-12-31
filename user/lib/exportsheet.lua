@@ -186,10 +186,10 @@ function exportsheet.open(o)
     on_change = function(_, text)
       local n = tonumber(text:match("^%s*(%d+)%s*$"))
 
-      if not n or n < 1 then return say("The long side is a number of pixels.") end
+      if not n or n < 1 then return say("The long side must be a number of pixels.") end
       size, long, sizes.on = "custom", n, 4
       changed()
-    end, on_submit = go }, "In pixels. A picture is never made larger.")
+    end, on_submit = go }, "In pixels. Kosmos never makes a picture larger.")
 
   quality = s:row("Quality", ui.segments{ items = QUALITY_WORDS, on = index(QUALITIES, first("export_quality")),
     name = "Quality", on_change = changed })

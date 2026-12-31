@@ -314,7 +314,7 @@ def part1(image):
 
     expect("smtp", "true nil", "a message sent through SMTP with STARTTLS")
 
-    if "was refused" not in lines.get("smtp-refused", "") or "550" not in lines.get("smtp-refused", ""):
+    if "the server refused" not in lines.get("smtp-refused", "") or "550" not in lines.get("smtp-refused", ""):
         fails.append("a refused recipient was not said: %r" % lines.get("smtp-refused"))
 
     # And what the server now holds.
@@ -578,9 +578,9 @@ def part2(image):
         fails.append("a newsletter's facts, longer than one request to the disk, not kept: %r"
                      % (long_row,))
 
-    if "facts not kept" in said:
+    if "couldn't save the facts" in said:
         fails.append("maild said it could not keep a message's facts: "
-                     + said[said.find("facts not kept") - 80:][:200])
+                     + said[said.find("couldn't save the facts") - 80:][:200])
 
     if any(l.startswith("maild:") and mailpeer.PASSWORD in l for l in said.splitlines()):
         fails.append("maild printed the password")
@@ -1082,7 +1082,7 @@ def part3(image):
         fails.append("the second, in HTML: %r" % said.get("route"))
     if not re.match(r"\d+,\d+$", said.get("html", "")):
         fails.append("the route's HTML as text, the bar saying WebKit is missing: %r" % said.get("html"))
-    if said.get("kit") != ["no WebKit here; HTML is shown as text"]:
+    if said.get("kit") != ["no WebKit here; showing HTML as text"]:
         fails.append("Mail did not say it has no WebKit: %r" % said.get("kit"))
     if not said.get("install", "").startswith("true") or not said.get("pkg", "").startswith("pkg"):
         fails.append("Install WebKit did not start the package program: %r, %r"
@@ -2227,7 +2227,7 @@ def part6(image):
         n = [m for m in w.peer.sent if "Subject: From Lena\r\n" in m["data"]]
     if not n or "From: Lena Moreau <lena@example.com>\r\n" not in n[0]["data"]:
         fails.append("the message whose From was chosen did not go from Lena by Lena's server")
-    if not said.get("candidate", "").startswith("refused, the old one kept"):
+    if not said.get("candidate", "").startswith("did not work; keeping the old one"):
         fails.append("a kept account's wrong password, typed again in Add Account, was not refused "
                      "with the right one kept: %r" % said.get("candidate"))
     if not said.get("again", "").startswith(mailpeer.USER) or "account" not in said.get("lena_kept", "") \
@@ -3291,9 +3291,9 @@ def part9(image):
     # new refresh token could not be kept, and it was over 128 bytes.
     if not (peer.oauth and peer.oauth.long_given):
         fails.append("the provider never handed back a long refresh token")
-    if "new refresh token was not kept" in said:
+    if "couldn't save the new refresh token" in said:
         fails.append("a refresh token of 1,000 bytes not kept: "
-                     + said[said.find("new refresh token was not kept") - 40:][:200])
+                     + said[said.find("couldn't save the new refresh token") - 40:][:200])
     if not any(l[2:] == ("xoauth2",) and l[1] is False for l in peer.logins if len(l) == 3) \
             or sum(1 for l in peer.logins if len(l) == 3 and l[1]) < 3:
         fails.append("the refused token and the refreshed one did not reach IMAP: %r" % peer.logins)
@@ -3994,7 +3994,7 @@ def part10(image):
         guest.wait_for_line("mailsettings: change password for ", "Change Password's sheet", mark)
         spress("write", "field/New password", "not-the-word")
         spress("press", "button/Change")
-        said["refused"] = guest.wait_for_line("maild: %s: the new password refused" % who,
+        said["refused"] = guest.wait_for_line("maild: %s: the new password did not work" % who,
                                               "a wrong password refused", mark)
         said["refused_said"] = guest.wait_for_line("mailsettings: sheet says ", "the refusal said", mark)
         # What the sheet says last is the server's words, after "Signing in...".
@@ -4086,7 +4086,7 @@ def part10(image):
         fails.append("the signature added, named and written was not kept: %r %r %r"
                      % (said.get("files"), said.get("name_write"), said.get("text_write")))
 
-    if not said.get("refused", "").startswith(", the old one kept"):
+    if not said.get("refused", "").startswith("; keeping the old one"):
         fails.append("a wrong new password was not refused with the old one kept: %r" % said.get("refused"))
     sheet_said = re.findall(r"mailsettings: sheet says ([^\r\n]*)", seen)
     if not any("right name" in line for line in sheet_said):

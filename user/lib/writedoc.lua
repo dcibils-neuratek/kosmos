@@ -299,11 +299,11 @@ function writedoc.check(t)
   end
 
   if math.type(t.version) ~= "integer" or t.version < 1 then
-    return nil, "it does not say which version of the format it is"
+    return nil, "it does not give its format version"
   end
 
   if t.version > writedoc.VERSION then
-    return nil, ("it was made by a newer Kosmos Write (format %d; this one "
+    return nil, ("it needs a newer Kosmos Write (format %d; this one "
                  .. "reads %d)"):format(t.version, writedoc.VERSION)
   end
 

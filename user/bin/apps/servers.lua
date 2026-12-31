@@ -197,7 +197,7 @@ end
 -- wants them - each refusal said as it comes.
 local function start_sharing(c)
   if not fs.has_sharing() then
-    said = "this window was not handed smbd's door"
+    said = "this window has no access to file sharing"
     return
   end
 
@@ -207,7 +207,7 @@ local function start_sharing(c)
   end
 
   if c.account == "" then
-    said = "name the account a visitor signs in with first"
+    said = "first, name the account visitors sign in with"
     return
   end
 
@@ -424,7 +424,7 @@ local function state_of(s)
   if s.door then
     local st = sharing_state()
 
-    if not st then return "not handed smbd's door", status end
+    if not st then return "no file sharing access", status end
     if st.state == "stopped" then return "stopped", status end
     if st.state == "waiting" then
       return "waiting for the network", status
@@ -659,9 +659,9 @@ local function rekey_sheet()
   sheet = ui.sheet{ title = "Make a new key for this machine?", w = 420, h = 170,
                     on_close = function() sheet = nil end }
   sheet:put(ui.label{ x = 18, y = 58, w = 384,
-                      text = "Every machine that connected before will be told the key changed," })
+                      text = "Machines that connected before will see that the key changed," })
   sheet:put(ui.label{ x = 18, y = 80, w = 384,
-                      text = "and refuse until its line for this one is taken out." })
+                      text = "and refuse to connect until you remove their line for this one." })
   sheet:put(ui.button{ x = 420 - 18 - 140, y = 120, w = 140, h = 26, text = "Make New Key",
                        on_click = function()
                          local r = fs.send("/Running/wm", { type = "ssh_rekey" })
@@ -698,7 +698,7 @@ local function add_sheet()
                 end }
   sheet:put(f)
   sheet:put(ui.label{ x = 18, y = 100, w = 424,
-                      text = "What ~/.ssh/id_ed25519.pub holds, pasted; or its file" })
+                      text = "Paste ~/.ssh/id_ed25519.pub here, or choose the file" })
   sheet:put(ui.button{ x = 18, y = 144, w = 130, h = 26, text = "Choose File…",
                        on_click = function()
                          sheet:close()
@@ -764,7 +764,7 @@ local function make_key(name)
   private = nil
 
   if not ok then
-    said_and_rebuild("the key was not saved: " .. tostring(why))
+    said_and_rebuild("couldn't save the key: " .. tostring(why))
     return
   end
 
@@ -788,9 +788,9 @@ local function make_sheet()
   sheet = ui.sheet{ title = "Make a key for another machine", w = 460, h = 230,
                     on_close = function() sheet = nil end }
   sheet:put(ui.label{ x = 18, y = 56, w = 424,
-                      text = "A new key pair: its public half let in at once, its private" })
+                      text = "Makes a key pair and lets its public half in. The private" })
   sheet:put(ui.label{ x = 18, y = 76, w = 424,
-                      text = "half saved in " .. KEYS_FOLDER .. ", to copy to the other machine." })
+                      text = "half goes in " .. KEYS_FOLDER .. ". Copy it to the other machine." })
   f = ui.field{ x = 18, y = 112, w = 424, h = 26, text = "", hint = "its name: thinkpad",
                 on_enter = function(_, text)
                   sheet:close()
@@ -884,7 +884,7 @@ local function page_ssh(s)
         protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
         { label = "Sign in with",
-          note = "The password is set in Preferences, Lock",
+          note = "Set the password in Preferences, Lock",
           control = sign_in },
         { label = "Start with the machine", control = start_switch(s) } } },
     { name = "Host key", rows = {
@@ -1007,7 +1007,7 @@ local function share_folder(s, path)
 
   for _, sh in ipairs(c.shares) do
     if sh.path == path then
-      said = path .. " is shared already, as " .. sh.name
+      said = ("you already share %s as %s"):format(path, sh.name)
       return
     end
   end
@@ -1280,7 +1280,9 @@ local function person_sheet(c, at)
     end
 
     for i, other in ipairs(c.people) do
-      if i ~= at and other.name:lower() == name:lower() then return name .. " is listed already" end
+      if i ~= at and other.name:lower() == name:lower() then
+        return ("%s is already in the list"):format(name)
+      end
     end
 
     if password == "" and not at then return "give them a password" end
@@ -1306,7 +1308,7 @@ local function room_sheet(c, at)
     f.topic = s:row("Topic", ui.field{ w = 200, name = "Topic", text = room.topic or "" })
     f.run_by = s:row("Run by", ui.field{ w = 200, name = "Run by",
                                          text = table.concat(room.operators or {}, ", ") },
-                     "Names from People listed")
+                     "Names from the People list")
     return f
   end, function(f)
     local name = "#" .. trimmed(f.first.text):gsub("^#", "")
@@ -1314,7 +1316,9 @@ local function room_sheet(c, at)
     if #name < 2 or #name > 50 or name:find("[%s,%c]") then return "a room's name is one word" end
 
     for i, other in ipairs(c.channels) do
-      if i ~= at and other.name:lower() == name:lower() then return name .. " is listed already" end
+      if i ~= at and other.name:lower() == name:lower() then
+        return ("%s is already in the list"):format(name)
+      end
     end
 
     room.name, room.topic, room.operators = name, trimmed(f.topic.text), {}

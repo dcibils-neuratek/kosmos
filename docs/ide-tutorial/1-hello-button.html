@@ -29,7 +29,7 @@ p.caption { font-size: 14px; color: #6b7280; margin-top: 0; }
 <body>
 <p class="nav"><a href="index.html">Contents</a> - <a href="2-converter.html">Next: A unit converter</a></p>
 <h1>1. Hello, button</h1>
-<p class="lead">A window with a label and two buttons: one counts how many times it is pressed, and one starts again. It is the smallest whole application there is, and every other lesson grows from it.</p>
+<p class="lead">A window with a label and two buttons: one counts how many times you press it, and one starts again. It is the smallest whole application there is, and every other lesson grows from it.</p>
 <img src="counter.png" width="384" height="246" alt="The Counter window, pressed three times">
 <p class="caption">What you will have at the end of this lesson.</p>
 
@@ -52,7 +52,7 @@ local button = ui.button{ x = 24, y = 92, text = "Press me", go = true }</pre>
   label.text = ("Pressed %d %s."):format(count, count == 1 and "time" or "times")
   win.dirty = true
 end</pre>
-<p>What happens on a press: count, change the label's words, and say the window has changed - <code>win.dirty</code> - so it is drawn again.</p>
+<p>What happens on a press: count, change the label's words, and say the window has changed - <code>win.dirty</code> - so Astra draws it again.</p>
 <pre>win:add(label)
 win:add(button)
 win:run()</pre>
@@ -85,7 +85,7 @@ win:add(reset)</pre>
 </ul>
 
 <h2>How Kosmos does it</h2>
-<p><code>ui.window</code> asks Astra, the desktop, for a window: a message to its window manager, which answers with the window and its size. When your window is drawn, the UI kit sends what it looks like - the label's words, the button's shape - and Astra puts it on the screen with everything else. A press on the button comes back to your program as an event, which <code>win:run</code> collects and hands to <code>on_click</code>. Your program never touches the screen and never needs to: what it was not given, it cannot reach.</p>
+<p><code>ui.window</code> asks Astra, the desktop, for a window: a message to its window manager, which answers with the window and its size. To draw your window, the UI kit sends what it looks like - the label's words, the button's shape - and Astra puts it on the screen with everything else. A press on the button comes back to your program as an event, which <code>win:run</code> collects and hands to <code>on_click</code>. Your program never touches the screen and never needs to: it cannot reach anything else.</p>
 
 <h2>The real thing</h2>
 <p>Kosmos's own Calculator is this lesson grown up: a window, a label for the answer, and a grid of buttons. Open the IDE's <b class="ui">System</b> tab, then <code>/Kosmos/Apps</code>, then <code>calc.lua</code>, and read it.</p>

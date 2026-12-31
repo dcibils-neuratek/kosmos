@@ -81,7 +81,7 @@ loop.me = loop
 
 for _, case in ipairs({
   { { f = print }, "a function" },
-  { loop, "holds itself" },
+  { loop, "contains itself" },
   { { n = 0 / 0 }, "not a number" },
   { { n = math.huge }, "not a number" },
   { { [{}] = 1 }, "a key that is a table" },
@@ -113,7 +113,7 @@ local said = {}
 for _, case in ipairs({
   { "-- kosmos: table\n{ x = print }", "line 2", "print" },
   { "-- kosmos: table\n{ x = os.exit() }", "line 2", "os" },
-  { "-- kosmos: table\n{\n  a = 1,\n  b = 2\n  c = 3,\n}", "line 5", "'}' was expected" },
+  { "-- kosmos: table\n{\n  a = 1,\n  b = 2\n  c = 3,\n}", "line 5", "expected ',' or '}'" },
   { "-- kosmos: table\n{ a = \"no end }", "line 2", "does not end" },
   { "-- kosmos: table\n{ a = 1 } x = 2", "line 2", "after the table" },
   { "-- kosmos: table\n{ [{}] = 1 }", "line 2", "cannot be a key" },

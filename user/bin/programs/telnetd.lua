@@ -83,7 +83,7 @@ end
 
 if not has_password() and not BY_BOOT then
   print("telnetd: this machine has no password - set one in Preferences' "
-        .. "Lock page first; a shell for anyone on the network is not served")
+        .. "Lock page first; telnetd won't give everyone on the network a shell")
   return
 end
 
@@ -444,8 +444,8 @@ local function open(conn, from)
   end
 
   if not BY_BOOT then
-    send(s, "This machine has no password, and this command line was not "
-            .. "started by its boot line: set a password in Preferences' Lock page.\n")
+    send(s, "This machine has no password, and its boot line did not "
+            .. "start this command line: set a password in Preferences' Lock page.\n")
     s.leaving = true
     return
   end
@@ -478,7 +478,7 @@ local function check(s, line)
   local call, why = secret:send_later(login_door, OP_CHECK, { from = from })
 
   if not call then
-    send(s, "The password could not be checked: " .. tostring(why) .. "\n")
+    send(s, "Couldn't check the password: " .. tostring(why) .. "\n")
     s.leaving = true
     return
   end
@@ -530,7 +530,7 @@ local function checked(s)
       s.leaving = true
     end
   else
-    send(s, ("The password could not be checked (%d).\n"):format(r.error))
+    send(s, ("Couldn't check the password (%d).\n"):format(r.error))
     s.leaving = true
   end
 end

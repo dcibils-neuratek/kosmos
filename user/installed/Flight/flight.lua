@@ -2105,7 +2105,7 @@ local function search(text)
   SHEET.found = #SHEET.airports > 0 and { table.unpack(SHEET.airports) } or nil
   local n, why = tiles.find(text)
   if not n then
-    SHEET.said = #SHEET.airports == 0 and ("the search could not be asked: " .. tostring(why)) or nil
+    SHEET.said = #SHEET.airports == 0 and ("couldn't start the search: " .. tostring(why)) or nil
     return
   end
   SHEET.asked, SHEET.said = n, "Searching\u{2026}"
@@ -2125,7 +2125,7 @@ local function sheet_found()
     SHEET.found[#SHEET.found + 1] = with_field{ name = r.name, note = r.where, lon = r.lon,
                                                 lat = r.lat }
   end
-  SHEET.said = #SHEET.found == 0 and "Nowhere is called that" or nil
+  SHEET.said = #SHEET.found == 0 and "No place has that name" or nil
   say(("sheet found %d%s"):format(#list, list[1] and (" first " .. list[1].name .. (" at %.3f %.3f")
       :format(list[1].lat, list[1].lon)) or ""))
 end
@@ -2379,7 +2379,7 @@ SHEET.keys = { open = false, groups = {
     { "X", "the time faster: 1x, 2x, 3x, 4x, and back to 1x" },
     { "F1", "these keys; F1 or Esc closes them" } } },
   { "A gamepad", {
-    { "left stick", "the yoke: pitch and roll, as far as it is pushed" },
+    { "left stick", "the yoke: pitch and roll, as far as you push it" },
     { "triggers", "right opens the throttle, left closes it" },
     { "A  B", "A brakes, B a step of flaps" } } } } }
 
@@ -2415,7 +2415,7 @@ function SHEET.keys.draw(w)
   local s = SHEET.keys.surface
   s:fill(0, 0, sw, sh, GLASS)
   s:text(18, 14, "Keys", BRIGHT, nil, sheet_title)
-  s:text(18, 42, "Paused while these are shown. F1 or Esc goes back to flying.", DIM, nil, sheet_face)
+  s:text(18, 42, "Paused. F1 or Esc goes back to flying.", DIM, nil, sheet_face)
   local y, cap = 70, 120
   for _, gr in ipairs(SHEET.keys.groups) do
     s:fill(18, y, sw - 36, 1, LINE)
@@ -2547,7 +2547,7 @@ go_offline = function(reason, restarting)
   g = terrain()
   RUNWAYS = {}
   here = { name = "an invented island", code = "Offline: an invented island",
-           note = "the imagery and terrain could not be fetched", invented = true,
+           note = "couldn't get the imagery and terrain", invented = true,
            lon = ANCHOR.lon, lat = ANCHOR.lat }
   place_tower()
   place_said = nil

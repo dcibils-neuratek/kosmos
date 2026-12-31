@@ -158,7 +158,7 @@ int pb_open(struct pb *p, enum pb_kind kind, long rate, long channels,
     switch (kind) {
     case PB_WAV:
         if (!pcm_format_ok(rate, channels, bits)) {
-            p->why = "a WAV in a format this cannot play";
+            p->why = "Kosmos can't play this WAV's format";
             return -1;
         }
 
@@ -176,7 +176,7 @@ int pb_open(struct pb *p, enum pb_kind kind, long rate, long channels,
         return 0;                       /* each song says its format */
     }
 
-    p->why = "not a kind of sound this plays";
+    p->why = "Kosmos can't play this kind of sound";
     return -1;
 }
 
@@ -430,7 +430,7 @@ static void song_begin(struct pb *p, const struct pb_record *r)
     if (!song_valid(&s)) {
         p->have_song = 0;
         p->heard.refused++;
-        p->why = "a song in a format this cannot play";
+        p->why = "Kosmos can't play this song's format";
         return;
     }
 

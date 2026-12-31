@@ -92,7 +92,7 @@ local function test()
 
   for _, l in ipairs(lists.all()) do
     if l.on and l.here and not l.fetched then
-      print(("%s was not looked in; `filters update` fetches it"):format(l.title))
+      print(("couldn't look in %s; `filters update` fetches it"):format(l.title))
     end
   end
 end

@@ -36,13 +36,13 @@ local ZERO32 = ("\0"):rep(32)
 M.STATES = { [0] = "off", [1] = "connecting", [2] = "up" }
 M.ERRORS = {
   [1] = "the VPN did not understand that",
-  [2] = "that is not a VPN this can connect to",
-  [3] = "no private key is kept for that VPN",
-  [4] = "the keyring would not keep the key",
+  [2] = "Kosmos can't connect to that VPN",
+  [3] = "there is no private key for that VPN",
+  [4] = "the keyring did not save the key",
   [5] = "this machine has no network yet",
-  [6] = "the VPN's server could not be found",
-  [7] = "the network would not make the tunnel",
-  [8] = "no port for the VPN's datagrams",
+  [6] = "couldn't find the VPN's server",
+  [7] = "the network couldn't make the tunnel",
+  [8] = "there is no free port for the VPN",
 }
 
 local function fixed(s, n)
@@ -87,7 +87,7 @@ local function ask(op, config, key)
 
   if not ok then return nil, tostring(reply) end
   if type(reply) ~= "string" or #reply < REPLY_BYTES then
-    return nil, tostring(err or "this program was not handed the VPN")
+    return nil, tostring(err or "this program has no access to the VPN")
   end
 
   local e, state, name, public, endpoint, address, port, flags, problem, since,
@@ -232,7 +232,7 @@ function M.import(text, name)
   local conf, why = wgconf.read(text)
 
   if not conf then return nil, why end
-  if not conf.private then return nil, "the file has no PrivateKey: it is not a provider's" end
+  if not conf.private then return nil, "the file has no PrivateKey, so a VPN provider did not make it" end
 
   local public, kwhy = M.keep_key(name, conf.private)
 

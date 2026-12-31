@@ -120,7 +120,7 @@ struct debug_image *debug_open(debug_read_fn read, void *ctx, const char **why)
         size_t at;
         if (read_all(im, symoff + done, chunk, n)) {
             free(chunk);
-            return fail(im, why, "the symbol table is cut short");
+            return fail(im, why, "the symbol table ends too early");
         }
         for (at = 0; at < n; at += SYM_BYTES) {
             const unsigned char *s = chunk + at;

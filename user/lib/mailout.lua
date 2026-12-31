@@ -86,7 +86,7 @@ function mailout.write(path, spec, list)
 
     if not fr then
       for _, h in ipairs(held) do regions.free(h) end
-      return nil, tostring(f.name) .. " could not be read"
+      return nil, "couldn't read " .. tostring(f.name)
     end
 
     held[#held + 1] = fr

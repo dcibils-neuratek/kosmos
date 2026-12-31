@@ -538,7 +538,7 @@ int gfx_exif_turn(const uint8_t *bytes, size_t n, unsigned orientation,
             whole = ((size_t)bytes[start - 8] << 8 | bytes[start - 7]) - 8;
 
             if (whole != len) {
-                why = "its EXIF is cut short";
+                why = "its EXIF ends too early";
             } else {
                 change->at = start - 10;
                 change->remove = len + 10;

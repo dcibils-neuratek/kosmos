@@ -470,7 +470,7 @@ settings.ITEMS = {
   -- `rendering.lua`; the numbers under it are the mode in use, measured.
   --
   item{ category = "displays", group = "Rendering",
-        label = "Mode", note = "Tried at once; kept when you say so",
+        label = "Mode", note = "You see it at once, then choose to keep it",
         kind = "rendering", file = settings.APPEARANCE, key = "rendering",
         default = 2 },
 
@@ -487,7 +487,7 @@ settings.ITEMS = {
   --
   item{ category = "notifications", group = "Notifications",
         label = "Do Not Disturb",
-        note = "Banners are hidden; history keeps them",
+        note = "Hides banners; history keeps them",
         kind = "switch", file = settings.NOTIFICATIONS, key = "dnd",
         default = false },
 
@@ -514,7 +514,7 @@ settings.ITEMS = {
 
   -------------------------------------------------------------------- power
   item{ category = "power", group = "Power button",
-        label = "When it is pressed", kind = "choice",
+        label = "When you press it", kind = "choice",
         file = settings.POWER, key = "button", default = "off",
         choices = { { "off", "Shut down" }, { "menu", "Open the menu" },
                     { "nothing", "Do nothing" } } },
@@ -541,8 +541,8 @@ settings.ITEMS = {
   item{ category = "lock", group = "Checking a password",
         label = "Checking a password", kind = "lock_cost" },
   item{ category = "lock", group = "Checking a password",
-        label = "If it is forgotten",
-        note = "Saved passwords stay locked; files are kept",
+        label = "If you forget it",
+        note = "Saved passwords stay locked; you keep your files",
         kind = "value", value = "" },
 
   ----------------------------------------------------------------- keyboard
@@ -553,11 +553,11 @@ settings.ITEMS = {
   item{ category = "keyboard", group = "Dead keys in this layout",
         label = "Dead keys", kind = "keyboard_dead" },
   item{ category = "keyboard", group = "Repeat", label = "Delay",
-        note = "How long a key is held before it types again",
+        note = "How long to hold a key before it repeats",
         kind = "key_repeat", file = settings.KEYBOARD, key = "repeat_delay_ms",
         default = 500 },
   item{ category = "keyboard", group = "Repeat", label = "Rate",
-        note = "How fast it types while held, on every keyboard",
+        note = "How fast a held key repeats, on every keyboard",
         kind = "key_repeat", file = settings.KEYBOARD, key = "repeat_interval_ms",
         default = 33 },
   item{ category = "keyboard", group = "Super key",
@@ -586,7 +586,7 @@ settings.ITEMS = {
   -- the tick in Welcome's own ⋮: on a new /Home, and after an update.
   item{ category = "startup", group = "Welcome",
         label = "Show Welcome at startup",
-        note = "On a new Home, and after Kosmos is updated",
+        note = "On a new Home, and after an update",
         kind = "switch", file = settings.WELCOME, key = "startup", default = true },
 
   ---------------------------------------------------------------- date/time
@@ -644,17 +644,17 @@ settings.ITEMS = {
   item{ category = "system", group = "This machine", heading = false,
         label = "", kind = "machine" },
 
-  item{ category = "system", group = "What it is made of", heading = false,
+  item{ category = "system", group = "Parts", heading = false,
         label = "Name", note = "How other computers see this one", kind = "machine_name" },
-  item{ category = "system", group = "What it is made of",
+  item{ category = "system", group = "Parts",
         label = "Processor", kind = "fact", fact = "processor" },
-  item{ category = "system", group = "What it is made of",
+  item{ category = "system", group = "Parts",
         label = "Memory", kind = "fact", fact = "memory" },
-  item{ category = "system", group = "What it is made of",
+  item{ category = "system", group = "Parts",
         label = "Graphics", kind = "fact", fact = "graphics" },
-  item{ category = "system", group = "What it is made of",
+  item{ category = "system", group = "Parts",
         label = "Battery", kind = "rows", rows = "battery" },
-  item{ category = "system", group = "What it is made of",
+  item{ category = "system", group = "Parts",
         label = "Up for", kind = "fact", fact = "uptime" },
 
   item{ category = "system", group = "Kosmos",
@@ -1082,7 +1082,7 @@ function settings.drivers(read, write)
     groups[1] = { name = "Automation", items = {
       { category = "automation", group = "Automation", kind = "value", value = "",
         label = "Nothing has asked yet",
-        note = "You are asked the first time an automation uses an application" } } }
+        note = "Kosmos asks the first time an automation uses an application" } } }
   end
 
   return groups

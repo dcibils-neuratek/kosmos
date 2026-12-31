@@ -31,9 +31,9 @@ local ERRORS = {
   [2]  = "this machine has no network card",
   [3]  = "no route to the resolver",
   [5]  = "the stack has no room for another question",
-  [6]  = "that is not a name this understands",
+  [6]  = "that is not a valid name",
   [9]  = "the resolver did not answer in time",
-  [11] = "no resolver is configured; set one in Network preferences",
+  [11] = "there is no resolver; set one in Network preferences",
   [12] = "no such name",
 }
 

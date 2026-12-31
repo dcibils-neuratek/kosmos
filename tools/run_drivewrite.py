@@ -202,13 +202,13 @@ def main():
                     in lines, name + ": the big file does not read back")
         for what, words in (("not-empty", "the folder is not empty"),
                             ("exists", "something by that name is already there"),
-                            ("inside", "a folder cannot be moved into itself"),
+                            ("inside", "you can't move a folder into itself"),
                             ("name", "a name this drive cannot hold"),
                             ("nowhere", "no such path"), ("folder", "that is a folder")):
             must_be(fails, lines.count("refused %s %s" % (what, words)) == 3,
                     "%s was not refused on all three with: %s" % (what, words))
         for what in ("inside-disk", "inside-eject", "root"):
-            must_be(fails, "refused %s this drive can only be read" % what in lines,
+            must_be(fails, "refused %s you can't change this drive" % what in lines,
                     what + " was not refused as only read")
 
         # Left alone, the two that stay are put away. TRAVEL is ejected at once.
@@ -276,7 +276,7 @@ def main():
         session.run("/Temporary/list.lua")
         time.sleep(1)
         said = session.run("notify --list").decode(errors="replace")
-        must_be(fails, "PHOTOS was removed without Eject" in said, "no notice for PHOTOS: " + said)
+        must_be(fails, "PHOTOS unplugged without Eject" in said, "no notice for PHOTOS: " + said)
         must_be(fails, "TRAVEL was removed" not in said and "CAMERA was removed" not in said,
                 "a notice for a stick that was put away: " + said)
     finally:

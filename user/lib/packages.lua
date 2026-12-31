@@ -203,7 +203,7 @@ local function signed(server, name, key, opts)
     local signature = get(server, name .. ".sig", opts)
 
     if not signature or not lib("crypto").signed(text, (signature:gsub("%s+$", "")), key) then
-      return nil, "its list of packages is not signed by Kosmos", "unsigned"
+      return nil, "Kosmos did not sign its list of packages", "unsigned"
     end
   end
 
@@ -243,7 +243,7 @@ function packages.offer(server, opts)
   local p = packages.parse(text)[1]
 
   if not p or p.name ~= "kosmos" or not p.version or p.zip == 0 or #(p.sha256 or "") ~= 64 then
-    return nil, "the Kosmos it offers is not described"
+    return nil, "it does not describe the Kosmos it offers"
   end
 
   p.into = nil
@@ -324,7 +324,7 @@ local function verify(folder, manifest)
       return nil, ("%s is %d bytes, not %d"):format(f.path, size, f.size)
     end
     if sha ~= f.sha then
-      return nil, f.path .. " is not what was made: its SHA-256 differs"
+      return nil, f.path .. " is damaged: its SHA-256 differs"
     end
   end
 
@@ -394,7 +394,7 @@ function packages.hold(name, progress)
       if held and held.word == word then return true, word end
     else
       if not waited then
-        print(("packages: %s is being installed by another - waiting for it"):format(name))
+        print(("packages: another program is installing %s - waiting for it"):format(name))
         waited = true
       end
 
@@ -488,7 +488,7 @@ function packages.install_held(p, server, progress)
 
   -- With a signed index, the sum it gives is what makes the zip trusted.
   if key_for(server) and not (p.sha256 and p.sha256:match("^%x+$") and #p.sha256 == 64) then
-    return nil, "the signed list gives no sum for it", "damaged"
+    return nil, "the signed list has no SHA-256 for it", "damaged"
   end
 
   local ok, oops, wrong = lib("download").file(base(server) .. "/" .. p.name .. ".zip", archive,
@@ -503,7 +503,7 @@ function packages.install_held(p, server, progress)
     oops = tostring(oops)
     return nil, oops:match("^(.-answered %d+)") or oops,
            wrong == "wrong" and "damaged"
-           or oops:find("could not be written", 1, true) and written(oops) or "unreachable"
+           or oops:find("couldn't write", 1, true) and written(oops) or "unreachable"
   end
 
   -- Leftovers of an install that stopped halfway, first.
@@ -513,7 +513,7 @@ function packages.install_held(p, server, progress)
   ok, oops = lib("zip").extract{ from = archive, into = fresh }
   files.remove(archive)
 
-  if not ok then return nil, "it would not open: " .. tostring(oops), "damaged" end
+  if not ok then return nil, "couldn't open it: " .. tostring(oops), "damaged" end
 
   -- **Its manifest, held to this build and to its files.**
   local text = fs.read(files.join(fresh, "package.txt"))
@@ -521,10 +521,10 @@ function packages.install_held(p, server, progress)
   local refused, word = nil, "damaged"
 
   if not manifest or manifest.name ~= p.name then
-    refused = "it carries no manifest of its own"
+    refused = "it has no manifest with its name"
   elseif sys.protostamp and manifest.protocols ~= sys.protostamp then
     word = "other-version"
-    refused = ("it was made for other protocols (%s; this is %s) - build its "
+    refused = ("it needs other protocols (%s; this Kosmos has %s) - build its "
                .. "package again from this tree"):format(tostring(manifest.protocols),
                                                          tostring(sys.protostamp))
   else
@@ -542,7 +542,7 @@ function packages.install_held(p, server, progress)
     ok, oops = files.move(p.into, old)
     if not ok then
       files.remove(fresh)
-      return nil, "the installed one would not move: " .. tostring(oops), written(oops)
+      return nil, "couldn't move the installed one: " .. tostring(oops), written(oops)
     end
   end
 
@@ -550,7 +550,7 @@ function packages.install_held(p, server, progress)
 
   if not ok then
     if fs.getattr(old) then files.move(old, p.into) end
-    return nil, "the new one would not go in place: " .. tostring(oops), written(oops)
+    return nil, "couldn't put the new one in place: " .. tostring(oops), written(oops)
   end
 
   if fs.getattr(old) then files.remove(old) end
@@ -710,7 +710,7 @@ function packages.plan(names, by_name)
 
   local function visit(name, asked)
     if placed[name] then return true end
-    if visiting[name] then return nil, name .. " depends on itself, by way of others" end
+    if visiting[name] then return nil, name .. " depends on itself, through others" end
 
     local p = by_name[name]
 
@@ -972,7 +972,7 @@ function packages.remove(name)
   if not m then return nil, name .. " is not installed" end
 
   if not m.into then
-    return nil, name .. " was installed before manifests, so what it put there is not known - install it again first"
+    return nil, name .. " has no manifest, so Kosmos doesn't know which files are its own - install it again first"
   end
 
   local folders = {}
@@ -1127,7 +1127,7 @@ function packages.command(words, say, note)
     if #rest == 0 then say("which package? pkg remove <name>") return false end
 
     if table.concat(rest, " "):find("%f[%w]kosmos%f[%W]") then
-      say("kosmos - not removed: it is the system. `system back` goes back to the one before")
+      say("kosmos - you can't remove the system. `system back` returns to the version before")
       return false
     end
 
@@ -1143,7 +1143,7 @@ function packages.command(words, say, note)
       end
 
       if #still > 0 then
-        say(("%s is needed by %s - remove both with: pkg remove %s %s")
+        say(("can't remove %s without %s - remove both with: pkg remove %s %s")
             :format(name, table.concat(still, ", "), name, table.concat(still, " ")))
         return false
       end
@@ -1165,7 +1165,7 @@ function packages.command(words, say, note)
   end
 
   if not server then
-    say("no package server - the boot names none (opt/kosmos/packages); say one with --from <address:port>")
+    say("no package server - the boot gives none (opt/kosmos/packages); give one with --from <address:port>")
     return false
   end
 
@@ -1210,7 +1210,7 @@ function packages.command(words, say, note)
       if packages.installed(p.name) and not packages.current(p) then names[#names + 1] = p.name end
     end
 
-    if #names == 0 then say("everything installed is the version offered") return true end
+    if #names == 0 then say("every installed package is up to date") return true end
   elseif verb == "install" then
     names = rest
 
@@ -1234,7 +1234,7 @@ function packages.command(words, say, note)
   for _, n in ipairs(names) do asked[n] = true end
 
   for _, p in ipairs(plan) do
-    if not asked[p.name] then say(("%s first, which another depends on"):format(p.name)) end
+    if not asked[p.name] then say(("%s first: another package needs it"):format(p.name)) end
   end
 
   local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
@@ -1269,7 +1269,7 @@ function packages.command(words, say, note)
       left[#left + 1] = p.name
       done = done + (p.zip or 0)
       if note then note(("failed %s skipped"):format(p.name)) end
-      say(("%s - not updated: it needs %s, which was not"):format(p.name, after))
+      say(("%s - not updated: it needs %s, which failed"):format(p.name, after))
     else
       local before = packages.installed(p.name)
       local started = sys.ticks()

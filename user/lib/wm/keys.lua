@@ -586,7 +586,7 @@ return function(ctx)
 
     local b = ACTION[e.action]
 
-    if not b or b.fixed then return nil, e.action .. " cannot be moved" end
+    if not b or b.fixed then return nil, "you can't move " .. e.action end
 
     return { keys = e.keys, action = e.action }
   end

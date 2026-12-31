@@ -124,7 +124,7 @@ def main():
         _, _, shown = R.pixel_reader(dump)
         to(40, 300)
         mark2, saved2 = shoot()
-        wait(re.compile(r"screenshot: the thumbnail before put away"), mark2, "the first put away")
+        wait(re.compile(r"screenshot: put away the last thumbnail"), mark2, "the first put away")
         _, _, second = read_png(s.get(saved2.group(1)))
         box = [(x, y) for y in range(ty + 4, ty + th - 4, 4) for x in range(tx + 4, tx + tw - 4, 4)]
         seen = sum(1 for x, y in box if shown(x, y) != second(x, y))

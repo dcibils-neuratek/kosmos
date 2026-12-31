@@ -142,9 +142,9 @@ def main():
         # A key refused, then the right one.
         out = drive("press|Anthropic Add Key\u2026;type|Key|%s;press|Add Key" % WRONG)
         until = time.time() + 15
-        while "xavier: services: the key was refused" not in guest.seen and time.time() < until:
+        while "xavier: services: the service refused the key" not in guest.seen and time.time() < until:
             time.sleep(0.2)
-        check("xavier: services: the key was refused" in guest.seen, "a wrong key was not refused: " + out[-500:])
+        check("xavier: services: the service refused the key" in guest.seen, "a wrong key was not refused: " + out[-500:])
         picture("services-refused")
         check(WRONG not in out, "the key can be read by a script")
         drive("type|Key|%s;press|Add Key" % RIGHT)
@@ -162,9 +162,9 @@ def main():
         # Another address, and an address that is not one.
         drive("press|Another Address Add\u2026;type|Address|192.168.1.20;press|Add")
         until = time.time() + 15
-        while "An address begins with http" not in guest.seen and time.time() < until:
+        while "An address starts with http" not in guest.seen and time.time() < until:
             time.sleep(0.2)
-        check("An address begins with http" in guest.seen, "a bad address was taken")
+        check("An address starts with http" in guest.seen, "a bad address was taken")
         drive("type|Address|%s/other/;type|Key|%s;press|Add" % (here, ELSEWHERE))
         check(shown(4), "the other address was not taken")
 

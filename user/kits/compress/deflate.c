@@ -102,7 +102,7 @@ static int l_deflate_into(lua_State *L)
                                                     MZ_DEFAULT_STRATEGY);
 
     if (tdefl_init(d, NULL, NULL, (int)flags) != TDEFL_STATUS_OKAY) {
-        return luaL_error(L, "deflate_into: the deflater would not start");
+        return luaL_error(L, "deflate_into: couldn't start the deflater");
     }
 
     st = tdefl_compress(d, (const void *)src, &in_size, (void *)dst,
@@ -120,7 +120,7 @@ static int l_deflate_into(lua_State *L)
         return 2;
     }
 
-    return luaL_error(L, "deflate_into: would not deflate (%d)", (int)st);
+    return luaL_error(L, "deflate_into: couldn't deflate (%d)", (int)st);
 }
 
 /*
@@ -283,7 +283,7 @@ static int l_zstream_deflate(lua_State *L)
         }
 
         if (tdefl_init(z->d, NULL, NULL, (int)flags) != TDEFL_STATUS_OKAY) {
-            return luaL_error(L, "zstream: the deflater would not start");
+            return luaL_error(L, "zstream: couldn't start the deflater");
         }
     }
 
@@ -293,7 +293,7 @@ static int l_zstream_deflate(lua_State *L)
     st = zsync_deflate(z->d, in, left, onto_buffer, &b);
 
     if (st != TDEFL_STATUS_OKAY) {
-        return luaL_error(L, "zstream: would not deflate (%d)", (int)st);
+        return luaL_error(L, "zstream: couldn't deflate (%d)", (int)st);
     }
 
     luaL_pushresult(&b);
@@ -349,8 +349,8 @@ static int l_zstream_inflate(lua_State *L)
     if (result != GUNZIP_WHOLE) {
         lua_pushnil(L);
         lua_pushstring(L, result == GUNZIP_REFUSED
-                          ? "the stream inflates past the room it was given"
-                          : "the stream's bytes would not inflate");
+                          ? "the stream inflates past the room it has"
+                          : "couldn't inflate the stream's bytes");
         return 2;
     }
 

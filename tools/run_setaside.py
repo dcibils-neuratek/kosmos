@@ -76,8 +76,8 @@ def careful():
 
     try:
         guest.wait_for("telnetd: on port ", "telnetd listening")
-        guest.wait_for("is left out", "the drivers left out", 0)
-        guest.wait_for("setaside: told that these are left out: Wi-Fi, sound, Bluetooth, the graphics chip "
+        guest.wait_for("init: leaving out ", "the drivers left out", 0)
+        guest.wait_for("setaside: told you these stay off: Wi-Fi, sound, Bluetooth, the graphics chip "
                        "and the brightness", "the message", 0)
         guest.wait_for(" button Try Wi-Fi at ", "the message on the screen", 0)
         time.sleep(3)
@@ -106,7 +106,7 @@ def careful():
         mark = len(guest.seen)
         click(guest, "Try Wi-Fi")
         guest.wait_for(" button Try Sound at ", "the next part offered", since=mark)
-        check("left out: sound, Bluetooth, the graphics chip and the brightness" in guest.seen[mark:],
+        check("stay off: sound, Bluetooth, the graphics chip and the brightness" in guest.seen[mark:],
               "Wi-Fi is still said to be left out")
         time.sleep(1.5)
 
@@ -166,8 +166,8 @@ def main():
 
     try:
         guest.wait_for("telnetd: on port ", "telnetd listening")
-        guest.wait_for("setaside: told that e1000 is left off", "the driver left off and said", 0)
-        check(guest.seen.count("setaside: told that") == 1, "told of more than the one driver")
+        guest.wait_for("setaside: told you e1000 stays off", "the driver left off and said", 0)
+        check(guest.seen.count("setaside: told you") == 1, "told of more than the one driver")
         check(guest.seen.count("the Intel Ethernet driver started again") == 3,
               "the driver was not started three times first")
 
@@ -185,7 +185,7 @@ def main():
         click(x + w // 2, y + h // 2)
         guest.wait_for("setaside: e1000: started again", "Try Again starting the driver", since=mark)
         check("init: the Intel Ethernet driver started" in guest.seen[mark:], "init did not start it")
-        guest.wait_for("setaside: told that e1000 is left off", "told again when it failed again", since=mark)
+        guest.wait_for("setaside: told you e1000 stays off", "told again when it failed again", since=mark)
 
         session = S.connect(telnet)
         said = session.run("service").decode("utf-8", "replace")
@@ -198,11 +198,11 @@ def main():
 
         mark = len(guest.seen)
         session.run("kill backlight")
-        guest.wait_for("setaside: told that backlight is left off", "the backlight's end said", since=mark)
+        guest.wait_for("setaside: told you backlight stays off", "the backlight's end said", since=mark)
         said = session.run("setaside backlight").decode("utf-8", "replace")
-        check("it is not left off" in said, "a driver that cannot start again was started: " + said)
+        check("it is not off" in said, "a driver that cannot start again was started: " + said)
         said = session.run("setaside wgd").decode("utf-8", "replace")
-        check("it is not left off" in said, "one stopped on purpose was started: " + said)
+        check("it is not off" in said, "one stopped on purpose was started: " + said)
     except Exception as why:                    # noqa: BLE001 - said below
         fails.append("%s\n%s" % (str(why)[:400], guest.seen[-900:]))
     finally:

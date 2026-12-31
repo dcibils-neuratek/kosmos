@@ -281,7 +281,7 @@ static void port_lost(void)
     port.bound = false;
     port.ring = NULL;
     port.next_try = 0;
-    say_line("mdnsd: the network stack went; binding the port again");
+    say_line("mdnsd: the network stack stopped; binding the port again");
 }
 
 /* "There is something in the ring": a PUSH, and what it says of the port. */
@@ -1235,7 +1235,8 @@ static void keep_published(void)
     }
 
     if (publisheds_n > MDNS_KEPT_MOST) {
-        say_line("mdnsd: more published than a restart keeps; the first twelve kept");
+        say_line("mdnsd: a restart keeps only the first twelve published "
+                 "services");
     }
 
     __atomic_store_n(&kept->count, n, __ATOMIC_RELEASE);
@@ -1270,7 +1271,7 @@ static void recall_published(void)
     }
 
     if (again > 0) {
-        say_line("mdnsd: started again; what was published, announced again");
+        say_line("mdnsd: started again; announcing the same services again");
     }
 
     keep_published();

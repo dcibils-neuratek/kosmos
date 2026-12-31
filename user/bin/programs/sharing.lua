@@ -27,7 +27,7 @@ local words = use("/Kosmos/Libraries/files.lua").words(args)
 local verb = words[1]
 
 if not fs.has_sharing() then
-  print("sharing: this program was not handed smbd's door")
+  print("sharing: this program has no access to smbd")
   return
 end
 
@@ -52,7 +52,7 @@ local function show(r)
                                                        r.connections)
 
   if r.state == "waiting" then
-    line = line .. (" - the port would not open yet (%d)"):format(r.listen_error)
+    line = line .. (" - the port is not open yet (%d)"):format(r.listen_error)
   end
 
   print(line)
@@ -64,7 +64,7 @@ if verb == nil or verb == "state" then
 
 elseif verb == "account" and words[2] and words[3] then
   local r, why = fs.sharing_account(words[2], words[3])
-  if said(r, why) then print(("sharing: %s's password kept, as its NT hash"):format(words[2])) end
+  if said(r, why) then print(("sharing: saved %s's password, as its NT hash"):format(words[2])) end
 
 elseif verb == "folders" then
   local list = {}

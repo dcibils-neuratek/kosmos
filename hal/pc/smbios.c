@@ -260,7 +260,7 @@ void pc_capture_machine(void)
     length = where.length < TABLE_MOST ? where.length : TABLE_MOST;
 
     if (!reachable(where.address, length)) {
-        say("SMBIOS's table is above 4 GB, which is not mapped at boot");
+        say("SMBIOS's table is above 4 GB, out of reach at boot");
         return;
     }
 

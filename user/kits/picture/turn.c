@@ -39,7 +39,7 @@ static void turn_write(png_structp png, png_bytep bytes, png_size_t n)
     struct turn_job *j = png_get_io_ptr(png);
 
     if (j->io->write(j->io->user, bytes, n) != 0) {
-        png_error(png, "the file could not be written");
+        png_error(png, "couldn't write the file");
     }
 }
 
@@ -132,7 +132,7 @@ int picture_turn(const uint8_t *bytes, size_t n, unsigned orientation,
     int volatile result = PICTURE_BROKEN;
 
     if (picture_kind_of(bytes, n) != PICTURE_PNG || orientation < 1 || orientation > 8) {
-        *why = "only a PNG can be turned here";
+        *why = "this can turn only a PNG";
         return PICTURE_REFUSED;
     }
 

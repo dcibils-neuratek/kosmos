@@ -710,7 +710,7 @@ static void say_pci(struct say_line *line)
     say_text(line, "e1000: on PCI: ");
 
     if (command < 0) {
-        say_text(line, "its configuration could not be read");
+        say_text(line, "couldn't read its configuration");
         say_send(console, line);
         return;
     }
@@ -726,7 +726,7 @@ static void say_pci(struct say_line *line)
         say_text(line, "; descriptor rings ");
         say_hex(line, (unsigned long)rings & 0xFFFFu, 4);
         say_text(line, ((unsigned long)rings & FLUSH_DESC_REQUIRED) != 0
-                       ? ", a flush asked for" : ", no flush asked for");
+                       ? ", a flush request" : ", no flush request");
     }
 
     say_send(console, line);
@@ -855,7 +855,8 @@ static void pch_reset(struct say_line *line)
         say_text(line, "still pending after 80 ms");
     }
 
-    say_text(line, flag ? ", the flag taken" : ", the flag held by firmware");
+    say_text(line, flag ? ", the flag taken" : ", the firmware still has the "
+                                               "flag");
     say_text(line, "; after it CTRL ");
     say_hex(line, reg_read(REG_CTRL), 8);
     say_text(line, " STATUS ");
@@ -1021,7 +1022,7 @@ static bool bring_up(struct say_line *line)
 
     if (regs < 0) {
         say_begin(line);
-        say_text(line, "e1000: the card's registers could not be mapped");
+        say_text(line, "e1000: couldn't map the card's registers");
         say_send(console, line);
         return false;
     }
@@ -1248,7 +1249,7 @@ static void tx_watch(struct say_line *line)
                 say_begin(line);
                 say_text(line, "e1000: the card is sending again; ");
                 say_dec(line, card.refused);
-                say_text(line, " frames refused so far for want of room");
+                say_text(line, " frames refused so far for lack of room");
                 say_send(console, line);
             }
         }
@@ -1587,15 +1588,14 @@ void e1000_server(long console_cap, long frames_cap)
         say_dec(&line, card.intid);
 
         if (card.irq < 0) {
-            say_text(&line, " not claimed, so polled");
+            say_text(&line, " unavailable, so polling");
         }
 
         say_send(console, &line);
         say_link(&line);
     } else if (card.present) {
         say_begin(&line);
-        say_text(&line, "e1000: the card has no address of its own; "
-                        "not driven");
+        say_text(&line, "e1000: the card has no MAC address; not using it");
         say_send(console, &line);
         card.present = false;
     }

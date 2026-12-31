@@ -122,9 +122,9 @@ if how.ended then
 end
 
 if how.short and how.short.want then
-  print(("fetch: cut short: %d of the %d bytes the server said"):format(how.short.got, how.short.want))
+  print(("fetch: the reply ends too early: %d of the %d bytes the server said"):format(how.short.got, how.short.want))
 elseif how.short then
-  print(("fetch: cut short: %d bytes, and not the last chunk"):format(how.short.got))
+  print(("fetch: the reply ends too early: %d bytes, without the last chunk"):format(how.short.got))
 end
 
 print(("%d bytes"):format(#reply))

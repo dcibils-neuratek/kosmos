@@ -250,7 +250,7 @@ static int l_frame(lua_State *L)
     unsigned dropped = 0;
 
     if (!loaded) {
-        return luaL_error(L, "no ROM has been started");
+        return luaL_error(L, "no ROM is running");
     }
 
     if (scale < 1 || scale > (lua_Integer)SNES_SCALE_MAX) {
@@ -352,7 +352,7 @@ static int l_size(lua_State *L)
     int kind = luaL_checkoption(L, 1, NULL, kinds);
 
     if (!loaded) {
-        return luaL_error(L, "no ROM has been started");
+        return luaL_error(L, "no ROM is running");
     }
 
     lua_pushinteger(L, kept_size(kind));
@@ -374,7 +374,7 @@ static int l_save(lua_State *L)
     int bytes;
 
     if (!loaded) {
-        return luaL_error(L, "no ROM has been started");
+        return luaL_error(L, "no ROM is running");
     }
 
     bytes = kept_size(kind);
@@ -414,11 +414,11 @@ static int l_load(lua_State *L)
     lua_Integer bytes = luaL_checkinteger(L, 3);
 
     if (!loaded) {
-        return luaL_error(L, "no ROM has been started");
+        return luaL_error(L, "no ROM is running");
     }
 
     if (bytes <= 0 || bytes > (lua_Integer)ROM_MAX) {
-        return luaL_argerror(L, 3, "not the size of anything kept");
+        return luaL_argerror(L, 3, "no saved game has that size");
     }
 
     lua_pushboolean(L, kind == 0 ? snes_loadState(machine, at, (int)bytes)
@@ -441,7 +441,7 @@ static int l_frames(lua_State *L)
 static int l_reset(lua_State *L)
 {
     if (!loaded) {
-        return luaL_error(L, "no ROM has been started");
+        return luaL_error(L, "no ROM is running");
     }
 
     snes_reset(machine, false);

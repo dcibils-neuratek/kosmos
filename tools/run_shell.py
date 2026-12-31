@@ -242,7 +242,7 @@ def main():
 
         for marker, what in [
             ("MOVING AROUND", "the cheat sheet is not reachable as a command"),
-            ("WHAT IS DELIBERATELY MISSING",
+            ("WHAT KOSMOS LEAVES OUT",
              "the cheat sheet does not say what this system does not have"),
             ("fs - this process's namespace",
              'help "fs" - the call spelling - does not reach a topic'),

@@ -55,12 +55,12 @@ function sticks.eject(a)
   local notify = use("/Kosmos/Libraries/notify.lua")
 
   if ok then
-    notify.post{ title = a.name .. " can be removed",
-                 body = "Everything copied onto it is there." }
+    notify.post{ title = "You can remove " .. a.name,
+                 body = "Everything you copied is on it." }
     return true
   end
 
-  notify.post{ title = a.name .. " was not ejected", body = tostring(why) }
+  notify.post{ title = "Couldn't eject " .. a.name, body = tostring(why) }
   return nil, tostring(why)
 end
 
@@ -79,7 +79,7 @@ function sticks.finishing(name, left, rate)
     end
   end
 
-  return "Finishing " .. name .. " first", words .. ". It will say when it can come out."
+  return "Finishing " .. name .. " first", words .. ". Kosmos tells you when you can remove it."
 end
 
 -- Posts those words.
@@ -95,8 +95,8 @@ function sticks.question(names, volume)
   local what = #names == 1 and names[1] or (#names .. " items")
 
   return ("Delete %s from %s?"):format(what, volume),
-         "It does not go to the Trash: a stick is carried to other computers, "
-         .. "and the Trash is this one's."
+         "It does not go to the Trash: a stick goes to other computers, "
+         .. "and the Trash stays on this one."
 end
 
 -- Deletes each path for good and stops at the first that will not go. Returns

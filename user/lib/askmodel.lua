@@ -67,7 +67,7 @@ end
 -- What a service said went wrong, in words: its own, from the JSON errors
 -- come in, or what its status means.
 local STATUS = {
-  [401] = "the key was refused", [402] = "the account has no credit left",
+  [401] = "the service refused the key", [402] = "the account has no credit left",
   [403] = "the key may not use this model", [404] = "the service has no such model or address",
   [413] = "the conversation is too long to send", [429] = "too many questions at once; try again soon",
 }
@@ -97,7 +97,7 @@ function askmodel.post(address, headers, body, on_event, stopped)
 
     local value = json.decode(data)
 
-    if type(value) ~= "table" then wrong = "the service sent something that is not an answer" return end
+    if type(value) ~= "table" then wrong = "couldn't read the service's answer" return end
     over = on_event(value, name) == true
   end)
 
@@ -128,7 +128,7 @@ function askmodel.get(address, headers)
   local reply, why, how = http.get(address, { headers = headers })
 
   if not reply then return nil, why end
-  if how.short then return nil, "the list of models came cut short" end
+  if how.short then return nil, "the list of models ends too early" end
 
   local status, _, text = http.parse(reply)
 

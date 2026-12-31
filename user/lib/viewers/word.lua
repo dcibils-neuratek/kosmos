@@ -140,7 +140,7 @@ function viewer.open(view, path, named, place)
   local ok, doc, held, note = pcall(docxread.open, path)
 
   if not ok or not doc then
-    return nil, "it would not open: " .. tostring(ok and held or doc)
+    return nil, "couldn't open it: " .. tostring(ok and held or doc)
   end
 
   if note and note ~= "" then print("preview: " .. path .. ": " .. note) end

@@ -324,7 +324,7 @@ def main():
         failed_line = said("cafesa3d: script line ", mark, 30)
         check(failed_line is not None and failed_line.startswith("25: ")
               and "the box has no sise" in failed_line
-              and failed_line.endswith("nothing was made"),
+              and failed_line.endswith("nothing changed"),
               "a field the box has not got was not refused on line 25: %r" % failed_line)
 
         # A loop without end, stopped by its budget, and Cafesa3D answering.

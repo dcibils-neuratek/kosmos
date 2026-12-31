@@ -86,22 +86,22 @@ local function tell_careful(all)
 
   list = (list ~= "" and list .. " and " or "") .. names[#names]
   careful = notify.post{ title = "The last start did not finish",
-                         body = "Left off, since one may be why: " .. list .. ".",
+                         body = ("Kosmos left these off, since one may be the cause: %s."):format(list),
                          alert = true, urgent = true,
                          actions = { { "Try " .. parts[1][1], NAME .. " " .. parts[1][3][1] },
                                      #parts > 1 and { "Try All", NAME .. " all" } or nil } }
-  print("setaside: told that these are left out: " .. list)
+  print("setaside: told you these stay off: " .. list)
 end
 
 local function tell(s)
   local body = s.back and "It failed several times, so Kosmos turned it off. Everything else keeps working."
-               or "It failed, and stays off until the computer is restarted. Everything else keeps working."
-  local id = notify.post{ title = called(s) .. " stopped working",
+               or "It failed, and stays off until you restart the computer. Everything else keeps working."
+  local id = notify.post{ title = ("%s stopped working"):format(called(s)),
                           body = body, alert = true, urgent = true,
                           actions = s.back and { { "Try Again", NAME .. " " .. s.name } } or nil }
 
   told[s.name] = { deaths = s.deaths, id = id }
-  print("setaside: told that " .. s.name .. " is left off")
+  print("setaside: told you " .. s.name .. " stays off")
 end
 
 local function forget(name)
@@ -170,7 +170,7 @@ local function again(name)
     if s.name == name and s.gave_up and not s.running then return start{ name } end
   end
 
-  return { ok = false, error = "it is not left off" }
+  return { ok = false, error = "it is not off" }
 end
 
 local tick_hz = (sys.info() or {}).tick_hz or 250
@@ -188,6 +188,6 @@ while true do
 
   if type(req) == "table" and who then
     pcall(sys.reply, who, req.type == "again" and again(tostring(req.name))
-                          or { ok = false, error = "only `again` is asked of " .. NAME })
+                          or { ok = false, error = NAME .. " understands only `again`" })
   end
 end

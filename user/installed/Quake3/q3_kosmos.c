@@ -631,7 +631,7 @@ static int l_start(lua_State *L)
 static int l_frame(lua_State *L)
 {
     if (!running) {
-        return luaL_error(L, "Quake III has not been started");
+        return luaL_error(L, "Quake III is not running");
     }
 
     kosmos_exit_arm();

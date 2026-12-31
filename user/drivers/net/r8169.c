@@ -134,7 +134,7 @@ static void say_card(struct say_line *line, const struct dev_info *dev)
 
     say_text(line, ", interrupt ");
     say_dec(line, dev->intid);
-    say_text(line, card.irq < 0 ? " not claimed, so polled" : "");
+    say_text(line, card.irq < 0 ? " unavailable, so polling" : "");
     say_send(card.serve.console, line);
 }
 
@@ -144,7 +144,7 @@ static bool bring_up(struct say_line *line, const struct dev_info *dev)
     long regs = kosmos_dev_map(dev->base, (dev->size + 4095u) / 4096u);
 
     if (regs < 0) {
-        say_plain(line, "the card's registers could not be mapped");
+        say_plain(line, "couldn't map the card's registers");
         return false;
     }
 
@@ -152,7 +152,7 @@ static bool bring_up(struct say_line *line, const struct dev_info *dev)
     card.chip.bus = &bus;
 
     if (!r8169_identify(&card.chip)) {
-        begin(line, "a chip this does not drive, XID ");
+        begin(line, "a chip this driver doesn't know, XID ");
         say_hex(line, card.chip.xid, 3);
         say_send(card.serve.console, line);
         return false;
@@ -171,7 +171,7 @@ static bool bring_up(struct say_line *line, const struct dev_info *dev)
     }
 
     if (!r8169_start(&card.chip)) {
-        say_plain(line, "the card did not start, or has no address of its own");
+        say_plain(line, "the card did not start, or has no MAC address");
         return false;
     }
 

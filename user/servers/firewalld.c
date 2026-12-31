@@ -171,7 +171,7 @@ static void save_settings(void)
     char *text = fwconf_text(&conf, &length);
 
     if (text == NULL || (!file_write(SETTINGS, text, length) && on_disk())) {
-        note("the settings could not be saved", NULL, "");
+        note("couldn't save the settings", NULL, "");
     }
 
     free(text);
@@ -227,7 +227,7 @@ static void load_settings(void)
         fwconf_free(&conf);
         fwconf_init(&conf);
         bad_line = line > 0 ? (uint32_t)line : 1u;
-        note("the settings cannot be read, so nobody may connect", NULL, "");
+        note("can't read the settings, so nobody can connect", NULL, "");
     }
 }
 
@@ -280,7 +280,7 @@ static void send_rules(void)
         (void)fwconf_rules(&conf, more, extra, (void *)(uintptr_t)at, (uint64_t)pages * 4096u);
 
         if (!stack_ask(NET_OP_FW_RULES, cap)) {
-            note("the network stack did not take the rules", NULL, "");
+            note("the network stack did not accept the rules", NULL, "");
         }
 
         (void)kosmos_share_unmap((unsigned long)at, (unsigned long)pages);
@@ -384,7 +384,8 @@ static void save_events(void)
         return;
     }
 
-    n = (size_t)snprintf(text, room, "# Who the firewall stopped, for seven days.\n");
+    n = (size_t)snprintf(text, room, "# Who the firewall blocked in the last "
+                                     "seven days.\n");
 
     for (i = 0; i < event_count; i++) {
         const struct event *e = &events[i];
@@ -500,7 +501,8 @@ static void tell_new(const struct fw_network *n)
 {
     static struct message msg, back;
     struct notify_request *rq = (struct notify_request *)(void *)msg.data;
-    static const char NEW[] = "New network", BODY[] = "Treated as Public. Nobody on it can "
+    static const char NEW[] = "New network", BODY[] = "Kosmos treats it as "
+                                                      "Public. Nobody on it can "
                                                       "reach this computer.";
     static const char CHANGE[] = "Change\u2026", WINDOW[] = "firewall";
 

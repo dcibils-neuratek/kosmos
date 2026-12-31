@@ -111,7 +111,7 @@ for n = 1, rounds do
   sys.region_write(cap, 0, marker)
 
   if sys.region_read(cap, 0, #marker) ~= marker then
-    failed = ("round %d: a region did not hold what was written"):format(n)
+    failed = ("round %d: a region did not keep what stress wrote"):format(n)
     break
   end
 

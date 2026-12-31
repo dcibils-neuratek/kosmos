@@ -144,8 +144,8 @@ bool hal_fb_init(struct fb *out)
             break;
         case FB_SIZE_REFUSED:
             source = "virtio-gpu, 2D, each drawn rectangle sent to the host, "
-                     "at the size it was built for: opt/kosmos/fb asked for "
-                     "none it can show";
+                     "at the size of this build: opt/kosmos/fb asked for none "
+                     "it can show";
             break;
         default:
             source = "virtio-gpu, 2D, each drawn rectangle sent to the host";
@@ -163,7 +163,7 @@ bool hal_fb_init(struct fb *out)
             break;
         case FB_SIZE_REFUSED:
             source = "ramfb, which is QEMU's and has no equivalent on "
-                     "hardware, at the size it was built for: opt/kosmos/fb "
+                     "hardware, at the size of this build: opt/kosmos/fb "
                      "asked for none it can show";
             break;
         default:

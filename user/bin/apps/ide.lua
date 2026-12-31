@@ -220,7 +220,7 @@ local function out(text, colour)
 
   if #output.lines > OUTPUT_MOST then
     output:set("")
-    output:append(("(the Output was cleared at %d lines)\n"):format(OUTPUT_MOST),
+    output:append(("(Output cleared at %d lines)\n"):format(OUTPUT_MOST),
                   theme.text_dim)
   end
 
@@ -342,7 +342,7 @@ end
 local function close_file(f)
   if f.editor.dirty and not f.asked then
     f.asked = true
-    say(("%s is not saved - close it again to leave the changes"):format(base(f.path)))
+    say(("%s has unsaved changes - close it again to lose them"):format(base(f.path)))
     return
   end
 
@@ -922,7 +922,7 @@ local function build_now()
 
   local first = r.problems[1] or {}
 
-  say(("build: %d %s, the first %s:%d - %s; nothing was written")
+  say(("build: %d %s, the first %s:%d - %s; Build wrote nothing")
       :format(#r.problems, #r.problems == 1 and "problem" or "problems",
               base(first.file or "?"), first.line or 0, first.text or ""), theme.bad)
 
@@ -1314,7 +1314,7 @@ local function library_problems(f)
           line = n, column = column, last = column + #name - 1, kind = "error",
           text = ("%s has no %s%s It would be nil when the line runs."):format(owner, name,
                  near and (" - did you mean " .. near .. "?") or "."),
-          by = "asked of " .. base(path),
+          by = "checked in " .. base(path),
         }
       end
     end
@@ -1565,7 +1565,7 @@ function suggest:draw(g)
     y = y + 6
 
     local words = (e.doc and e.doc ~= "") and e.doc:gsub("\n%s*\n", "\n\n")
-                  or "Nothing is written above it in its source."
+                  or "Its source has no comment on it."
 
     for _, para in ipairs({ words:match("^(.-)\n\n") or words }) do
       for _, line in ipairs(ui.wrapped(para:gsub("\n", " "), DOC_W - 24, "ui")) do
@@ -2793,7 +2793,7 @@ local KINDS = {
     what = "A desktop application in Lua alone. Nothing to build: Run runs it.",
     templates = { { "HelloWindow", "Hello Window", "A window with a button that counts." } } },
   { id = "luac", name = "Lua and C app",
-    what = "Lua for the window and the orchestrating; C for the work that wants every cycle.",
+    what = "Lua runs the window and the app. C does the heavy work.",
     templates = { { "Mandelbrot", "Mandelbrot", "Draws the Mandelbrot set." },
                   { "SumBothWays", "Sum, both ways", "One loop in Lua and in C, timed side by side." } } },
   { id = "c", name = "C app",
@@ -2810,7 +2810,8 @@ local KINDS = {
       { "Weather",   "Weather",     "The Weather application and its library: HTTP, the place finder, a window of cards." },
       { "CubeLua",   "Cube in Lua", "The maths in Lua, the triangle fill in C: look at its time a frame." },
       { "CubeC",     "Cube in C",   "The same cube with all of it in C - the same time, measured beside it." },
-      { "Replicants", "Replicants", "A clock one program gives away and another runs, with no reach but what it asked for." },
+      { "Replicants", "Replicants", "One program shares a clock and another runs it, with only the "
+                                    .. "access it asked for." },
       { "GLGears",   "GL Gears",    "Brian Paul's gears, the oldest OpenGL demo there is: TinyGL, in C." },
       { "GLTeapot",  "GL Teapot",   "The Utah teapot, lit: TinyGL, in C." },
       { "GLSpin",    "GL Spin",     "Two spinning shapes: TinyGL, in C." },
@@ -2968,7 +2969,7 @@ local function create_project()
                    "/Home/Projects/" .. name
 
   if name == "" or name:find("/", 1, true) then
-    say("a project wants a name, without a slash", theme.bad)
+    say("a project needs a name without a slash", theme.bad)
     return
   end
 

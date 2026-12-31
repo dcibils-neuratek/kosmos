@@ -1900,7 +1900,7 @@ local function draw_props(s)
     if not can then
       if not gpu_said then
         gpu_said = true
-        print("cafesa3d: the GPU cannot be chosen: " .. tostring(why))
+        print("cafesa3d: can't use the GPU: " .. tostring(why))
       end
     end
 
@@ -2200,7 +2200,7 @@ function SCRIPT.draw(s)
   s:fill(x0 + 1, oy, w - 1, 1, theme.line_soft)
 
   if #SCRIPT.out == 0 then
-    s:text(x0 + 12, oy + 8, "Ctrl Enter runs it; what it prints is shown here.",
+    s:text(x0 + 12, oy + 8, "Ctrl Enter runs it. Its output appears here.",
            theme.text_dim, nil, "ui")
   end
 
@@ -2442,9 +2442,9 @@ function SCRIPT.run()
     if line then
       e:mark(tonumber(line), "error")
       e:go_to(tonumber(line), 1)
-      SCRIPT.say(("line %s: %s - nothing was made"):format(line, text), theme.bad)
+      SCRIPT.say(("line %s: %s - nothing changed"):format(line, text), theme.bad)
     else
-      SCRIPT.say(tostring(why) .. " - nothing was made", theme.bad)
+      SCRIPT.say(tostring(why) .. " - nothing changed", theme.bad)
     end
   end
 
@@ -2624,17 +2624,18 @@ function final.times(s, x, y, w)
 
         line = k >= 1 and ("%s %.1f times as fast."):format(final.names[who], k)
                or ("%s %.1f times slower."):format(final.names[who], 1 / k)
-        line = line .. (held.final and (" Held within the noise: blocks within %.1f%% (%.1f%% "
+        line = line .. (held.final and (" Matches within the noise: blocks within %.1f%% (%.1f%% "
                                         .. "allowed), the whole %.2f%%."):format(held.block * 100,
                                           held.bound * 100, held.whole * 100)
-                        or (" Held: %d of %d pixels within 2 levels, the worst %d apart."):format(
+                        or (" Matches: %d of %d pixels within 2 levels, the worst %d apart."):format(
                                           held.pixels - held.count, held.pixels, held.worst))
       else
-        line = held.final and ("%s: not the processor's picture - a block %.1f%% apart, the whole "
-                               .. "%.2f%% - so no speed is claimed."):format(final.names[who],
+        line = held.final and ("%s: the picture differs from the processor's. A block is %.1f%% "
+                               .. "apart, the whole %.2f%%. This shows no "
+                               .. "speed."):format(final.names[who],
                                  held.block * 100, held.whole * 100)
-               or ("%s: not the processor's picture - %d pixels more than 2 levels apart - so no "
-                   .. "speed is claimed."):format(final.names[who], held.count)
+               or ("%s: the picture differs from the processor's. %d pixels are more than 2 levels "
+                   .. "apart. This shows no speed."):format(final.names[who], held.count)
       end
 
       y = note(s, x, y, w, line) + 4
@@ -3328,13 +3329,13 @@ local function refuse(text) error({ refused = text }, 0) end
 
 local function script_number(v, what, spec)
   if type(v) ~= "number" then
-    refuse(("%s is %s, where a number is wanted"):format(what, type(v)))
+    refuse(("%s is %s, but must be a number"):format(what, type(v)))
   end
 
   local lo, hi = spec and spec.lo, spec and spec.hi
 
   if (lo and v < lo) or (hi and v > hi) then
-    refuse(("%s is %s, and it is from %s to %s"):format(what, fmt(v, 3),
+    refuse(("%s is %s, but must be from %s to %s"):format(what, fmt(v, 3),
            lo and fmt(lo, 3) or "anything", hi and fmt(hi, 3) or "anything"))
   end
 
@@ -3345,7 +3346,7 @@ end
 
 local function script_colour(v, what)
   if type(v) ~= "number" or v < 0 or v > 0xffffff or v % 1 ~= 0 then
-    refuse(("%s is not a colour: they are written 0xrrggbb"):format(what))
+    refuse(("%s is not a colour. Write it as 0xrrggbb"):format(what))
   end
 
   return v
@@ -3357,7 +3358,7 @@ local function script_three(v, what, spec, one_is_all)
   if type(v) == "number" and one_is_all then v = { v, v, v } end
 
   if type(v) ~= "table" or #v ~= 3 then
-    refuse(("%s is three numbers, { x, y, z }"):format(what))
+    refuse(("%s must be three numbers, { x, y, z }"):format(what))
   end
 
   return { script_number(v[1], what .. "'s x", spec), script_number(v[2], what .. "'s y", spec),
@@ -3447,7 +3448,7 @@ local function script_shape(kind, spec)
   for k, v in pairs(defaults.fields) do t[k] = copy(v) end
 
   if spec.name ~= nil then
-    if type(spec.name) ~= "string" or spec.name == "" then refuse("a name is words") end
+    if type(spec.name) ~= "string" or spec.name == "" then refuse("a name must be text") end
     t.name = spec.name
   end
 
@@ -3810,7 +3811,7 @@ function SAMPLES.read(bytes, dir)
       local pb, ib = buffers[m.buffer], buffers[m.index_buffer or m.buffer]
 
       if not pb or (m.indices and not ib) then
-        lost = ("its buffer %s could not be read"):format(missing[m.buffer]
+        lost = ("couldn't read its buffer %s"):format(missing[m.buffer]
                                                           or missing[m.index_buffer] or "")
       else
         if m.point_stride == 12 then
@@ -3865,7 +3866,7 @@ function SAMPLES.take(loaded, file, adding)
   for _, t in ipairs(loaded.things) do
     if adding and t.kind == "camera" then
       loaded.skipped = loaded.skipped + 1
-      loaded.why[#loaded.why + 1] = t.name .. ": a camera, and the scene has one"
+      loaded.why[#loaded.why + 1] = t.name .. ": a camera, but the scene already has one"
     else
       if adding then t.name = unique(t.name) end
 
@@ -4135,7 +4136,7 @@ function FILE.export(t)
       local stem = FILE.base(path):gsub("%.%w+$", "")
       local ok, bytes, beside = pcall(t.write, { name = stem, objects = objects }, FILE.KIT)
       local done = ok and type(bytes) == "string"
-      local why = ok and "the translator gave nothing to write" or bytes
+      local why = ok and "the translator returned nothing" or bytes
 
       if done then done, why = fs.write(path, bytes) end
 

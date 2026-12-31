@@ -1126,7 +1126,7 @@ done:
     free(r.nodes);
     if (!ok) {
         k3d_glb_free(out);
-        if (!*why) *why = "not a glTF file this reads";
+        if (!*why) *why = "not a glTF file Kosmos can read";
     }
     return ok;
 }

@@ -1,7 +1,7 @@
 # Welcome's first page (docs/welcome.md). A line each: lead, group, or
 # row icon | title | words | right, where right is "key ...", "open ..." or
 # "book ...". Icons are the line set's.
-lead Kosmos is an operating system built to feel quick: small programs that each do one job and ask each other for the rest, and a desktop that answers before you wait for it. These are the three things to try first.
+lead Kosmos is an operating system built to feel quick: small programs that each do one job and ask each other for the rest, and a desktop that answers at once. These are the three things to try first.
 
 group Start here
 row menu | The Kosmos menu | Every application and the places on this machine, at the left of the Deskbar. |

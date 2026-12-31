@@ -322,8 +322,8 @@ def main():
 
     check("no models in /Home/Models" in g("empty"), "an empty folder was not said: %r" % g("empty"))
     check(re.search(r"%s\s+42 downloads\s+phi2" % re.escape(REPO), g("search"))
-          and re.search(r"kosmos-test/other-GGUF\s+7 downloads\s+llama\s+a llama model: the LLM Kit "
-                        r"has a forward pass for phi2, qwen2 only", g("search"))
+          and re.search(r"kosmos-test/other-GGUF\s+7 downloads\s+llama\s+this is a llama model; "
+                        r"the LLM Kit only runs phi2, qwen2", g("search"))
           and "expand%5B%5D=gguf" in seen["api"][0],
           "the search did not list the repositories: %r" % g("search"))
     check(re.search(r"%s\s+8\.2 MB\s+F16" % re.escape(GOOD), g("files"))
@@ -342,21 +342,21 @@ def main():
           "the second get did not ask for the rest with a Range: %r" % asked_from)
     # Given up on, said so, and what came kept: the third asks from there.
     check(seen["stalled"]
-          and re.search(r"nothing heard from 10\.0\.2\.2:\d+ for 3 s", g("stalled"))
+          and re.search(r"10\.0\.2\.2:\d+ sent nothing for 3 s", g("stalled"))
           and "checked" not in g("stalled"),
           "the get that stopped hearing did not give up and say so: %r" % g("stalled"))
     check(len(asked_from) >= 2 and asked_from[1] > asked_from[0],
           "the get after the silence did not go on from what came: %r" % asked_from)
     check(("models: /Home/Models/%s, 8.2 MB, SHA-256 %s checked" % (GOOD, sums[GOOD])) in g("resumed"),
           "the resumed download was not whole and checked: %r" % g("resumed"))
-    check(re.search(r"models: %s is loaded" % re.escape(GOOD), g("load")),
+    check(re.search(r"models: loaded %s" % re.escape(GOOD), g("load")),
           "the downloaded model would not load: %r" % g("load"))
-    check(re.search(r"SHA-256 is [0-9a-f]{64}, not the 0{64} it should be - removed", g("wrong")),
+    check(re.search(r"SHA-256 is [0-9a-f]{64}; it should be 0{64} - removed", g("wrong")),
           "a file with the wrong sum was not refused for it: %r" % g("wrong"))
     check(re.search(r"%s\s+8\.2 MB\s+F16\s+loaded" % re.escape(GOOD), g("after"))
           and WRONG not in g("after"),
           "after it all, the folder is not the loaded model and no wrong one: %r" % g("after"))
-    check("is loaded; load another first" in g("rm"), "removing the loaded model was not refused: %r" % g("rm"))
+    check("is in use; load another first" in g("rm"), "removing the loaded model was not refused: %r" % g("rm"))
 
     if fails:
         for f in fails:

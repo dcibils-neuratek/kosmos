@@ -101,7 +101,7 @@ static struct doc *check_doc(lua_State *L, int i)
     struct doc *d = luaL_checkudata(L, i, CANVAS_MT);
 
     if (d->c == NULL) {
-        luaL_error(L, "canvas: this document was freed");
+        luaL_error(L, "canvas: this document no longer exists");
     }
 
     return d;
@@ -118,7 +118,7 @@ static const char *said(int r)
 {
     switch (r) {
     case CANVAS_NO_MEMORY: return "no memory";
-    case CANVAS_BUSY:      return "an undo step still holds it";
+    case CANVAS_BUSY:      return "an undo step still uses it";
     case CANVAS_BAD:       return "refused: not a plane, stack or rectangle the canvas has";
     default:               return "refused";
     }
@@ -223,7 +223,7 @@ static int l_plane(lua_State *L)
 
     if (channels != 1 && channels != 4) return fail(L, "a plane has 1 or 4 channels");
     if (fill < 0 || fill > 255) return fail(L, "a mask's fill is 0 to 255");
-    if (plane_find(d, id) != NULL) return fail(L, "the plane is there already");
+    if (plane_find(d, id) != NULL) return fail(L, "the plane already exists");
 
     r = canvas_plane_new(d->c, id, (unsigned)channels, (uint8_t)fill);
 
@@ -358,7 +358,7 @@ static int l_place(lua_State *L)
         opaque = no_alpha(pic);
     }
 
-    if (pic->rows == NULL) return fail(L, "the picture was freed");
+    if (pic->rows == NULL) return fail(L, "the picture no longer exists");
     if (x <= -(lua_Integer)pic->w || y <= -(lua_Integer)pic->h
         || x >= (lua_Integer)d->w || y >= (lua_Integer)d->h) {
         lua_pushboolean(L, 1);                  /* wholly outside: nothing to lay */
@@ -628,7 +628,7 @@ static int l_thumb(lua_State *L)
 
         if (canvas_get(d->c, id, 0, (long)yy, d->w, 1, row, (size_t)d->w * pxb) != CANVAS_OK) {
             free(row);
-            return fail(L, "the plane could not be read");
+            return fail(L, "couldn't read the plane");
         }
 
         for (unsigned tx = 0; tx < sw; tx++) {
@@ -789,7 +789,7 @@ static int l_write_layer(lua_State *L)
      */
     if (!write_at(path, &at, head, HEAD_BYTES, 1)
         || (count > 0 && !write_at(path, &at, index, (size_t)count * ENTRY_BYTES, 0))) {
-        why = "the file could not be written";
+        why = "couldn't write the file";
         goto done;
     }
 
@@ -808,7 +808,7 @@ static int l_write_layer(lua_State *L)
 
             if (canvas_get(d->c, id, (long)tx * CANVAS_TILE, (long)ty * CANVAS_TILE, bw, bh,
                            raw, (size_t)bw * pxb) != CANVAS_OK) {
-                why = "the plane could not be read";
+                why = "couldn't read the plane";
                 break;
             }
 
@@ -829,7 +829,7 @@ static int l_write_layer(lua_State *L)
 
                 if (tdefl_init(z, NULL, NULL, (int)flags) != TDEFL_STATUS_OKAY
                     || tdefl_compress(z, raw, &in, packed, &out, TDEFL_FINISH) != TDEFL_STATUS_DONE) {
-                    why = "a tile could not be deflated";
+                    why = "couldn't deflate a tile";
                     break;
                 }
 
@@ -838,7 +838,7 @@ static int l_write_layer(lua_State *L)
                 put64(e + 16, at);
 
                 if (!write_at(path, &at, packed, out, 0)) {
-                    why = "the file could not be written";
+                    why = "couldn't write the file";
                 }
             }
         }
@@ -848,7 +848,7 @@ static int l_write_layer(lua_State *L)
         uint64_t h0 = HEAD_BYTES;
 
         if (!write_at(path, &h0, index, (size_t)count * ENTRY_BYTES, 0)) {
-            why = "the file could not be written";
+            why = "couldn't write the file";
         }
     }
 
@@ -877,16 +877,17 @@ static int l_read_layer(lua_State *L)
     struct plane_rec rec;
     int made = 0;
 
-    if (plane_find(d, id) != NULL) return fail(L, "the plane is there already");
+    if (plane_find(d, id) != NULL) return fail(L, "the plane already exists");
 
     bytes = picture_file_read(path, TILES_MAX, &n, &why);
 
     if (bytes == NULL) return fail(L, why);
 
     if (n < HEAD_BYTES || memcmp(bytes, MAGIC, 8) != 0) { why = "not a layer's tiles"; goto done; }
-    if (get32(bytes + 8) != 1) { why = "a version of the tiles this does not read"; goto done; }
+    if (get32(bytes + 8) != 1) { why = "Kosmos can't read this version of the "
+                                       "tiles"; goto done; }
     if (get32(bytes + 12) != d->w || get32(bytes + 16) != d->h) {
-        why = "the tiles are of another size of document";
+        why = "the tiles belong to a document of another size";
         goto done;
     }
 
@@ -895,7 +896,7 @@ static int l_read_layer(lua_State *L)
     count = get32(bytes + 32);
 
     if (!((channels == 4 && bpc == d->depth / 8) || (channels == 1 && bpc == 1))) {
-        why = "the tiles are of another depth";
+        why = "the tiles have another depth";
         goto done;
     }
 
@@ -939,7 +940,7 @@ static int l_read_layer(lua_State *L)
         tile_box(d, tx, ty, &bw, &bh);
 
         if (kind == 1) {
-            if (len != 0 || (pxb < 8 && (v >> (pxb * 8)) != 0)) { why = "a tile that is not one"; break; }
+            if (len != 0 || (pxb < 8 && (v >> (pxb * 8)) != 0)) { why = "not a tile"; break; }
             r = canvas_fill(d->c, id, (long)tx * CANVAS_TILE, (long)ty * CANVAS_TILE, bw, bh, &v);
         } else if (kind == 2) {
             size_t want = (size_t)bw * bh * pxb, got;
@@ -956,7 +957,7 @@ static int l_read_layer(lua_State *L)
             r = canvas_put(d->c, id, (long)tx * CANVAS_TILE, (long)ty * CANVAS_TILE, bw, bh,
                            raw, (size_t)bw * pxb);
         } else {
-            why = "a tile of a kind this does not read";
+            why = "Kosmos can't read this kind of tile";
             break;
         }
 
@@ -1109,7 +1110,7 @@ static struct stroke *check_stroke(lua_State *L)
     struct stroke *s = luaL_checkudata(L, 1, STROKE_MT);
 
     if (!s->open) luaL_error(L, "canvas: this stroke is finished");
-    if (s->d->c == NULL) luaL_error(L, "canvas: this document was freed");
+    if (s->d->c == NULL) luaL_error(L, "canvas: this document no longer exists");
     return s;
 }
 

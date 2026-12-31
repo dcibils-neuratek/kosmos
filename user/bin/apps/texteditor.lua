@@ -266,7 +266,7 @@ function save_as(after)
     on_choose = function(chosen)
       -- The file that would not read, chosen again: still not written over.
       if unread and chosen == path then
-        note = "that file could not be read, so it is not saved over: choose another name"
+        note = "couldn't read that file, so Text Editor won't replace it. Choose another name"
         header.sub = note
         return
       end

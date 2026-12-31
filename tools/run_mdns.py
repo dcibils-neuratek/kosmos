@@ -475,7 +475,7 @@ def announced(image):
                    and read_name(r[4], r[5])[0] == INST for r in got):
             fails.append("mdnsd started again, Studio2 was not announced again: %r"
                          % [(r[0], r[1]) for r in got][:8])
-        if "mdnsd: started again; what was published, announced again" not in guest.seen[mark:]:
+        if "mdnsd: started again; announcing the same services again" not in guest.seen[mark:]:
             fails.append("mdnsd started again, and did not say it recalled what was published")
 
         seg.frames.clear()

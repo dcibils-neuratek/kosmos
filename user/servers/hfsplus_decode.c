@@ -771,7 +771,7 @@ bool hfsplus_mount(struct hfsplus_mount *m, hfsplus_read_fn read, void *ctx,
     m->ext_node = ext_node;
 
     if (!read(ctx, 1024u, 512u, cat_node)) {
-        *why = "the volume header could not be read";
+        *why = "couldn't read the volume header";
         return false;
     }
 
@@ -779,7 +779,7 @@ bool hfsplus_mount(struct hfsplus_mount *m, hfsplus_read_fn read, void *ctx,
         m->base = inner;
 
         if (!read(ctx, inner + 1024u, 512u, cat_node)) {
-            *why = "the wrapped volume's header could not be read";
+            *why = "couldn't read the wrapped volume's header";
             return false;
         }
     }
@@ -797,7 +797,7 @@ bool hfsplus_mount(struct hfsplus_mount *m, hfsplus_read_fn read, void *ctx,
             != HFSPLUS_OK
         || !hfsplus_btree_from(ext_node, 512u, &m->ext, why)) {
         if (*why == NULL) {
-            *why = "the extents file could not be read";
+            *why = "couldn't read the extents file";
         }
 
         return false;
@@ -807,7 +807,7 @@ bool hfsplus_mount(struct hfsplus_mount *m, hfsplus_read_fn read, void *ctx,
             != HFSPLUS_OK
         || !hfsplus_btree_from(cat_node, 512u, &m->cat, why)) {
         if (*why == NULL) {
-            *why = "the catalog could not be read";
+            *why = "couldn't read the catalog";
         }
 
         return false;

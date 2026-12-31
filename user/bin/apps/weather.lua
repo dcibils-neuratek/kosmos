@@ -363,7 +363,7 @@ local function store_answer(id, answer, why, fetched)
     end
   elseif fetched then
     place_state.failed = (answer and answer.why) or why or "no answer"
-    print(("weather: %s could not be fetched: %s"):format(id, tostring(place_state.failed)))
+    print(("weather: couldn't fetch %s: %s"):format(id, tostring(place_state.failed)))
   end
 end
 
@@ -1796,8 +1796,8 @@ local function search_for(text)
   local number, why = tiles.find(text)
 
   if not number then
-    search_status = "The search could not be asked"
-    print("weather: the search could not be asked: " .. tostring(why))
+    search_status = "Couldn't start the search"
+    print("weather: couldn't start the search: " .. tostring(why))
     win:paint()
     return
   end
@@ -1836,7 +1836,7 @@ local function took_found(number, status)
   search_number = nil
 
   if not list then
-    found_places, search_status = nil, "The search could not be answered"
+    found_places, search_status = nil, "The search failed"
     print("weather: the search: " .. tostring(why))
     refresh_sidebar()
     win:paint()
@@ -2035,11 +2035,11 @@ local function about_data()
   close_sheet()
 
   local SHEET_WIDTH = 480
-  local text = "The forecast is Open-Meteo's (open-meteo.com), its data under CC BY 4.0. "
-               .. "Every 30 minutes each place's latitude and longitude, rounded to two "
-               .. "decimals, is sent to it, with the name of this system. No account, no key, "
-               .. "and nothing about which place is home. A search sends the words typed, "
-               .. "when Return is pressed."
+  local text = "The forecast comes from Open-Meteo (open-meteo.com). Its data is under CC BY 4.0. "
+               .. "Every 30 minutes Weather sends it each place's latitude and longitude, rounded "
+               .. "to two decimals, and the name of this system. It sends no account, no key, and "
+               .. "nothing about which place is home. A search sends the words you typed when you "
+               .. "press Return."
   local lines = ui.wrapped(text, SHEET_WIDTH - 40, "ui", 8)
 
   sheet = ui.sheet{ title = "About the Data", w = SHEET_WIDTH }

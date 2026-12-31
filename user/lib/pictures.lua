@@ -225,7 +225,7 @@ function pictures.from(name)
   local decode, suffix = pictures.decoder(name)
 
   if not decode then
-    return nil, "this opens PNG, JPEG, GIF, WebP and SVG, and that is none of them"
+    return nil, "that is not a PNG, JPEG, GIF, WebP or SVG picture"
   end
 
   local path, offset, span = part_of(name)
@@ -436,7 +436,7 @@ end
 -- why.
 --
 function pictures.turn(path, orientation)
-  if not pictures.can_turn(path) then return nil, "only a JPEG or a PNG can be turned" end
+  if not pictures.can_turn(path) then return nil, "Kosmos can only turn a JPEG or a PNG" end
   if tostring(path):lower():match("%.png$") then return turn_png(path, orientation) end
 
   local size = (fs.getattr(path) or {}).size

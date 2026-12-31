@@ -339,7 +339,7 @@ static int l_start(lua_State *L)
      * same region and neither copies it.
      */
     if (kosmos_provide("doom1.wad", (const void *)at, len) != 0) {
-        return luaL_error(L, "the libc would not take the WAD");
+        return luaL_error(L, "the libc couldn't open the WAD");
     }
 
     running = 1;
@@ -387,7 +387,7 @@ static int l_frame(lua_State *L)
     unsigned y, rows, cols;
 
     if (!running) {
-        return luaL_error(L, "doom has not been started");
+        return luaL_error(L, "doom is not running");
     }
 
     doomgeneric_Tick();

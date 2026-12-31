@@ -25,7 +25,7 @@ end
 local back, rerr = fs.read("/Home/" .. name)
 
 if not back then
-  print("save: written, but could not be read back: " .. tostring(rerr))
+  print("save: wrote it, but couldn't read it back: " .. tostring(rerr))
   return
 end
 

@@ -112,7 +112,7 @@ static void plane_line(long console, unsigned pipe, unsigned plane,
     say_hex(&line, p->surface, 8);
 
     if (!mapped) {
-        say_text(&line, ", its GTT entry not read");
+        say_text(&line, ", its GTT entry unread");
     } else if (!present) {
         say_text(&line, ", its GTT entry not present");
     } else {
@@ -286,7 +286,7 @@ static void look(long console)
 
     if (kosmos_dev_find(DEV_INTEL_GPU, 0, &dev) != 0) {
         say_begin(&line);
-        say_text(&line, "intelgpu: no Intel GPU on this machine - nothing to look at");
+        say_text(&line, "intelgpu: no Intel GPU on this machine");
         say_send(console, &line);
         return;
     }
@@ -309,7 +309,7 @@ static void look(long console)
 
     if (mapped < 0) {
         say_begin(&line);
-        say_text(&line, "intelgpu: its registers could not be mapped: ");
+        say_text(&line, "intelgpu: couldn't map its registers: ");
         say_dec(&line, (unsigned long)-mapped);
         say_send(console, &line);
         return;
@@ -329,9 +329,10 @@ static void look(long console)
         gpu_irq = kosmos_irq_claim(dev.intid);
         say_begin(&line);
         say_text(&line, gpu_irq >= 0 ? "intelgpu: its interrupt is vector "
-                                     : "intelgpu: its interrupt could not be claimed, vector ");
+                                     : "intelgpu: couldn't claim its interrupt, "
+                                       "vector ");
         say_dec(&line, dev.intid);
-        say_text(&line, gpu_irq >= 0 ? "; fences are heard from it" : "; fences are polled");
+        say_text(&line, gpu_irq >= 0 ? "; it signals fences" : "; polling fences");
         say_send(console, &line);
     }
 
@@ -1816,7 +1817,8 @@ static uint32_t engine_start(struct engine *e)
         static bool said;
 
         if (!said) {
-            say(mocs_console, "intelgpu: this chip's engines are not programmed; the processor draws");
+            say(mocs_console, "intelgpu: Kosmos can't use this chip's engines; "
+                              "the processor draws");
             said = true;
         }
         return GPU_ERR_NO_ENGINE;
@@ -2342,7 +2344,7 @@ static void engine_reset(struct engine *e)
     }
     say_text(&line, " hung - its fence still for ");
     say_dec(&line, GPU_HANG_MS);
-    say_text(&line, " ms - and was reset (");
+    say_text(&line, " ms - and Kosmos reset it (");
     say_dec(&line, e->resets);
     say_text(&line, e->resets == 1 ? " time" : " times");
     say_text(&line, stopped ? "; it stopped" : "; it did not stop");
@@ -4288,7 +4290,7 @@ static void render_state_test(long console, struct gpu_reply *rep)
 
     say_begin(&line);
     say_text(&line, "intelgpu: the render engine's starting state ");
-    say_text(&line, rep->error != GPU_OK ? "did not finish" : before ? "was run already" : "ran");
+    say_text(&line, rep->error != GPU_OK ? "did not finish" : before ? "already ran" : "ran");
     say_text(&line, "; head ");
     say_hex(&line, rep->engine.head, 8);
     say_text(&line, " tail ");
@@ -5964,8 +5966,9 @@ static uint32_t ctx_request(long console, const struct gpu_ctx_request *q, long 
         CTXS.be = G.found ? &HW_BACKEND : &STANDIN_BACKEND;
         say_begin(&line);
         say_text(&line, G.found ? "intelgpu: programs' contexts on the GPU's engines, on execlists"
-                                : "intelgpu: programs' contexts on the stand-in: no Intel GPU, so a batch's"
-                                  " MI_ commands are run by the processor");
+                                : "intelgpu: programs' contexts on the "
+                                  "stand-in: no Intel GPU, so the processor "
+                                  "runs a batch's MI_ commands");
         say_send(console, &line);
     }
 

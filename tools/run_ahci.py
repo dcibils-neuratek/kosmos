@@ -189,7 +189,7 @@ def main():
         check(read[:2] == ["EFI PART", "NTFS"],
               "the disk's GPT header and its partition's first sector did not "
               "read back from /Devices/disks: %r" % read[:2])
-        check(read[2:] == ["nil", "that block is past the last"],
+        check(read[2:] == ["nil", "that block is past the drive's end"],
               "a sector past the disk's end was not refused by name: %r" % read[2:])
 
         wrote = guest.wait_for_line("SATAWRITE\t", "a write to /Devices/disks answered", mark)

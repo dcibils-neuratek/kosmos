@@ -145,7 +145,7 @@ def main():
         check("locktest: error 4" in said, "a second SET was not refused", said)
     finally:
         log = b.close()
-    check("sealed under a password now; the machine key is gone from the disk" in log,
+    check("now has a password; the machine key is gone from the disk" in log,
           "the log did not say the keyring was sealed", log)
 
     listing = kfs("ls", disk, "/Keyring")
@@ -195,9 +195,9 @@ def main():
         check("lena@example.com" in said, "Mail's entry is not in the keyring opened", said)
     finally:
         log = b.close()
-    check("sealed under the password; it opens when the password is typed" in log,
+    check("locked; it opens when you type the password" in log,
           "the log did not say the boot was sealed", log)
-    check("opened by the password: 1 entry" in log,
+    check("the password opened it: 1 entry" in log,
           "the log did not say the password opened one entry", log)
 
     # The change: a boot of its own, so the keyring's bytes before it are
@@ -229,7 +229,7 @@ def main():
         check("state none, verdict right" in said, "REMOVE did not leave no password", said)
     finally:
         log = b.close()
-    check("the password removed; the machine key is beside the keyring again" in log,
+    check("removed the password; the machine key is beside the keyring again" in log,
           "the log did not say the password was removed", log)
     listing = kfs("ls", disk, "/Keyring")
     check("machine-key" in listing and re.search(r"\block\b", listing) is None,
@@ -263,9 +263,9 @@ def main():
         check("verdict right" in said, "the password did not check on the cut SET's disk", said)
     finally:
         log = b.close()
-    check("sealed under a password, with the machine key still beside it" in log,
+    check("has a password, with the machine key still beside it" in log,
           "the log did not say the machine key was left beside a lock", log)
-    check("the machine key the last change left is gone from the disk" in log,
+    check("removed the machine key that the last change left on the disk" in log,
           "the right password did not finish the removal", log)
     check("machine-key" not in kfs("ls", disk, "/Keyring"),
           "the machine key is still there after the right password")
@@ -280,7 +280,7 @@ def main():
         check("state none" in said, "a cut SET left a password", said)
     finally:
         log = b.close()
-    check("a change of password was cut short; the machine has none" in log,
+    check("a password change didn't finish; the machine still has no password" in log,
           "the log did not say the change was cut short", log)
     check(re.search(r"\block\b", kfs("ls", disk, "/Keyring")) is None,
           "the cut SET's lock was not removed")
@@ -305,7 +305,7 @@ def main():
         log = b.close()
         R.X86_ARGS, R.QEMU_ARGS = plain
     check("(lock=forgot)" in log, "the log did not say the boot may forget", log)
-    check("a new password, and an empty keyring sealed under it" in log,
+    check("a new password, and an empty keyring that opens with it" in log,
           "the log did not say an empty keyring was sealed", log)
 
     listing = kfs("ls", disk, "/Keyring")
@@ -326,7 +326,7 @@ def main():
         check("state open, verdict right" in said, "the new password does not open", said)
     finally:
         log = b.close()
-    check("opened by the password: 0 entries" in log,
+    check("the password opened it: 0 entries" in log,
           "the keyring under the new password is not empty", log)
 
     if fails:

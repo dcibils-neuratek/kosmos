@@ -285,12 +285,15 @@ static const char *error_name(int err)
 {
     switch (err) {
     case BR_ERR_OK:                   return "none";
-    case BR_ERR_X509_NOT_TRUSTED:     return "the certificate is signed by nobody this machine trusts";
-    case BR_ERR_X509_EXPIRED:         return "the certificate is out of its dates";
+    case BR_ERR_X509_NOT_TRUSTED:     return "this machine doesn't trust who "
+                                             "signed the certificate";
+    case BR_ERR_X509_EXPIRED:         return "the certificate has expired or "
+                                             "isn't valid yet";
     case BR_ERR_X509_BAD_SERVER_NAME: return "the certificate is for another name";
     case BR_ERR_X509_BAD_SIGNATURE:   return "the certificate's signature is wrong";
     case BR_ERR_X509_NOT_CA:          return "a certificate in the chain is not an authority";
-    case BR_ERR_UNSUPPORTED_VERSION:  return "the server speaks no TLS version this does";
+    case BR_ERR_UNSUPPORTED_VERSION:  return "the server has no TLS version "
+                                             "Kosmos can use";
     case BR_ERR_BAD_HANDSHAKE:        return "the handshake went wrong";
     case BR_ERR_NO_RANDOM:            return "there was no randomness";
     case BR_ERR_IO:                   return "the connection failed";
@@ -488,7 +491,7 @@ int tls_core_open(struct tls_conn *t, const char *name,
 
     for (int i = 0; i < count; i++) {
         if (!anchor_from_der(&t->extra[i], &t->anchors[n], ders[i], der_lens[i])) {
-            *why = "an authority given is not a certificate this can use";
+            *why = "Kosmos can't use one of the authorities' certificates";
             tls_core_free(t);
             return -1;
         }

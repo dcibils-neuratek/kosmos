@@ -316,8 +316,8 @@ void Sys_SendKeyEvents(void)
 
             if (!said) {
                 said = 1;
-                printf("quake: a question asked mid-frame was answered no - "
-                       "this port cannot wait for a key inside a frame\n");
+                printf("quake: answered a question with no - "
+                       "this port can't wait for a key in the middle of a frame\n");
             }
 
             Key_Event('n', true);
@@ -560,7 +560,7 @@ static dma_t             *qsnd_dma;
 qboolean SNDDMA_Init(dma_t *dma)
 {
     if (qsnd_ring == NULL || qsnd_rate == 0) {
-        Con_Printf("No sound: Quake was not given a stream\n");
+        Con_Printf("No sound: Quake has no stream\n");
         return false;
     }
 
@@ -794,7 +794,7 @@ static int l_start(lua_State *L)
     }
 
     if (kosmos_provide("pak0.pak", (const void *)at, len) != 0) {
-        return luaL_error(L, "the libc would not take the pak");
+        return luaL_error(L, "the libc couldn't open the pak");
     }
 
     started_at = kosmos_ticks();
@@ -867,7 +867,7 @@ static int l_frame(lua_State *L)
     uint32_t *dst = kosmos_surface_pixels(L, 1, &w, &h, &pitch);
     double seconds = luaL_checknumber(L, 2);
     if (!running) {
-        return luaL_error(L, "quake has not been started");
+        return luaL_error(L, "quake is not running");
     }
 
     drawn = false;

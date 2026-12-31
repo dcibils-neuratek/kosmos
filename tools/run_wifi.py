@@ -228,7 +228,7 @@ def main():
         check("wifi: the radio is off" in said and "wifid: the radio off" in guest.seen,
               "the radio did not turn off:\n" + said[-400:])
         said = run('wifi join "Kosmos Open"', "kosmos> ")
-        check("wifi: Wi-Fi is turned off" in said,
+        check("wifi: Wi-Fi is off" in said,
               "a join was not refused with the radio off:\n" + said[-400:])
         said = run("wifi on", "kosmos> ")
         check("wifid: the radio on" in guest.seen and "the radio is off" not in said,
@@ -528,8 +528,8 @@ def window_main():
         page = "\n".join(o.get("page", []))
         check("Kosmos WPA2 | WPA2 | channel 6, 2.4 GHz | strong | locked" in page,
               "Kosmos WPA2 is not shown on channel 6, strong, with its lock", page)
-        check("Kosmos Open | Open: what you send can be read by others nearby | channel 1" in page
-              and "Kosmos Open | Open: what you send can be read by others nearby | channel 1 | strong | locked"
+        check("Kosmos Open | Open: others nearby can read what you send | channel 1" in page
+              and "Kosmos Open | Open: others nearby can read what you send | channel 1 | strong | locked"
               not in page, "Kosmos Open is not shown open, without a lock", page)
 
         # N2. The open network, from its row.
@@ -858,7 +858,7 @@ def intel_main(word="intel"):
         check("iwx: the firmware knows the network 02:4b:4f:53:57:01 on channel 1" in said,
               "the join did not tell the firmware the network:\n" + said[-800:])
         # Said while a prompt is on the screen, so `log` leaves them out.
-        check("iwx: the firmware is associated with 02:4b:4f:53:57:01 on channel 1" in guest.seen,
+        check("iwx: the firmware joined 02:4b:4f:53:57:01 on channel 1" in guest.seen,
               "the join did not tell the firmware it is associated:\n" + said[-800:])
         check("iwx: the firmware forgot the network 02:4b:4f:53:57:01 on channel 1" in guest.seen,
               "the station's leave did not undo the join:\n" + said[-800:])
@@ -1031,7 +1031,7 @@ def restarts_main():
 
         at = len(guest.seen)
         run("service stop wifid")
-        check(heard("iwx: the Wi-Fi station ended; its network is left", at, 10),
+        check(heard("iwx: the Wi-Fi station ended; leaving its network", at, 10),
               "the driver kept a stopped station's network")
         said = run("wifi", 15)
         check("kosmos> " in said, "asking a station that was stopped never came back:\n" + said[-400:])

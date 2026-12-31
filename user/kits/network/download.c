@@ -282,7 +282,7 @@ int kosmos_net_download(lua_State *L)
         d->tls = false;
         dl_end(d);
         lua_pushnil(L);
-        lua_pushliteral(L, "the server would not connect");
+        lua_pushliteral(L, "couldn't connect to the server");
         return 2;
     }
 
@@ -294,7 +294,7 @@ int kosmos_net_download(lua_State *L)
             d->tls = false;
             dl_end(d);
             lua_pushnil(L);
-            lua_pushstring(L, why ? why : "TLS would not begin");
+            lua_pushstring(L, why ? why : "couldn't start TLS");
             return 2;
         }
 

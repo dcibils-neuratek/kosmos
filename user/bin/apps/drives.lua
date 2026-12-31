@@ -465,7 +465,7 @@ function rows:draw(g)
   if #d.volumes == 0 then
     ui.empty(g, 0, THEAD, self.w, self.h - THEAD,
              d.internal and "No partitions listed"
-             or ejected[d.id] and "Ejected: it can be taken out" or "No partitions found")
+             or ejected[d.id] and "Ejected: you can take it out" or "No partitions found")
     return
   end
 
@@ -862,7 +862,7 @@ function copy_details()
   local taken, why = wmproto.copy(text)
 
   if not taken then
-    win:notice("The clipboard did not take it: " .. tostring(why))
+    win:notice("Couldn't copy it: " .. tostring(why))
     return false
   end
 

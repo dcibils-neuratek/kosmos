@@ -20,7 +20,7 @@ local clock = use("/Kosmos/Libraries/clock.lua")
 local verb, which = words[1], tonumber(words[2])
 
 if not fs.has_keyring() then
-  print("keyring: this program was not handed the keyring")
+  print("keyring: this program has no access to the keyring")
   return
 end
 
@@ -59,7 +59,7 @@ elseif (verb == "show" or verb == "forget") and which then
 elseif verb == "get" and words[3] then
   local secret, why = fs.keyring_get(words[2], words[3])
 
-  print(secret and "keyring: the manage door was answered a secret" or
+  print(secret and "keyring: the manage door gave out a secret" or
         ("keyring: " .. tostring(why)))
 else
   print("usage: keyring | keyring show <id> | keyring forget <id>")

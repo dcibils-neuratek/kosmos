@@ -266,7 +266,7 @@ def main():
         listed = guest.wait_for_line("vpn: prov ", "vpn listing prov", since=at)
         at = len(guest.seen)
         guest.type("vpn remove prov")
-        guest.wait_for("vpn: prov forgotten", "vpn remove", since=at)
+        guest.wait_for("vpn: removed prov", "vpn remove", since=at)
         at = len(guest.seen)
         guest.type("vpn")
         guest.wait_for("vpn: none kept", "vpn listing none", since=at)
@@ -291,7 +291,7 @@ def main():
         at = guest.seen.rfind("vpn: held, stop wgd")
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            again = guest.seen.find("wgd: started again; the VPN that was on, again", at)
+            again = guest.seen.find("wgd: started again; turned the VPN back on", at)
             if (again >= 0 and "init: the VPN started again" in guest.seen[at:]
                     and guest.seen.find("net: tun0 at ", again) >= 0):
                 back = True

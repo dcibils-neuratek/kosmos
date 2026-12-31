@@ -17,7 +17,7 @@
 local ssh = use("/Kosmos/Kits/ssh")
 
 if not ssh_door then
-  print("ssh-keys: not handed the keyring's ssh door")
+  print("ssh-keys: this program has no access to the keyring's ssh door")
   sys.exit(1)
 end
 
@@ -32,7 +32,7 @@ if word == "" or word == "list" then
   local keys = ssh.keys(ssh_door)
 
   if #keys == 0 then
-    print("no keys let in; `ssh-keys add NAME <line from id_ed25519.pub>` adds one")
+    print("no keys yet; `ssh-keys add NAME <line from id_ed25519.pub>` adds one")
   end
 
   for _, k in ipairs(keys) do

@@ -1233,7 +1233,7 @@ static void test_intel_firmware(void)
     walk_intel(&sim, found_good, 0, &w);
     carry_sfi = 1;
     check(w.failed && sim.intel.fragments == 0
-          && strstr(w.said, "intel/ibt-19-0-4.sfi is not carried") != NULL,
+          && strstr(w.said, "intel/ibt-19-0-4.sfi is not in this image") != NULL,
           "intel control: a missing file is named");
 
     free(sfi_bad);

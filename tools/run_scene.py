@@ -183,7 +183,7 @@ def main():
         # right, and the console's own shell does not answer after the kill,
         # which is older than this and on `roadmap.md`.)
         session.run("kill wm")
-        guest.wait_for("the window manager is gone; the screen is the console's",
+        guest.wait_for("the window manager stopped; the console has the screen",
                        "the screen given back")
         time.sleep(2)
         said["console"] = plain(guest)
@@ -201,8 +201,8 @@ def main():
     if not re.search(r"wm: the window server composes, \d+x\d+", seen):
         fails.append("the window server does not compose: %r"
                      % re.findall(r"wm: [^\n]*window server[^\n]*", seen)[:4])
-    for refused in ("with no region of its own", "the window server did not compose",
-                    "the window server was not given", "no desktop"):
+    for refused in ("has no region of its own", "the window server did not compose",
+                    "couldn't give the window server", "no desktop"):
         if refused in seen:
             at = seen.find(refused)
             fails.append("a picture or a pass refused: " + seen[seen.rfind("\n", 0, at) + 1:][:200])

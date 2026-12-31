@@ -445,7 +445,7 @@ function files.copy(from, to)
   if not attrs then return nil, from .. ": no such file" end
 
   if attrs.kind == "directory" then
-    return nil, "copying a directory is not done yet"
+    return nil, "Kosmos can't copy a folder this way yet"
   end
 
   local size = attrs.size or 0
@@ -466,8 +466,8 @@ function files.copy(from, to)
     local made, cannot = fs.size(to, 0, true)
 
     if not made then
-      return nil, ("%s is %d KB, past the copy window of %d KB, and %s cannot be "
-                   .. "written in pieces: %s"):format(from, size // 1024, COPY_MAX // 1024,
+      return nil, ("%s is %d KB, over the copy limit of %d KB, and Kosmos can't write "
+                   .. "%s in pieces: %s"):format(from, size // 1024, COPY_MAX // 1024,
                                                       to, tostring(cannot))
     end
 
@@ -479,14 +479,14 @@ function files.copy(from, to)
 
       if got ~= want then
         fs.send(to, { type = "delete" })
-        return nil, ("%s: could not be read at %d: %s"):format(from, at, tostring(why))
+        return nil, ("couldn't read %s at %d: %s"):format(from, at, tostring(why))
       end
 
       local put, oops = fs.write_from_at(to, buffer.cap, at, want)
 
       if put ~= want then
         fs.send(to, { type = "delete" })
-        return nil, ("%s: could not be written at %d: %s"):format(to, at, tostring(oops))
+        return nil, ("couldn't write %s at %d: %s"):format(to, at, tostring(oops))
       end
 
       at = at + want
@@ -514,7 +514,7 @@ function files.copy(from, to)
   --
   local got = regions.read_file(from, buffer, size)
 
-  if not got then return nil, from .. ": could not be read" end
+  if not got then return nil, "couldn't read " .. from end
 
   local put, why = regions.write_file(to, buffer, got)
 
@@ -560,7 +560,7 @@ function files.move(from, to)
   -- string test is exact: both are absolute paths through the same tree.
   --
   if to:lower():sub(1, #from + 1) == from:lower() .. "/" then
-    return nil, "a directory cannot be moved into itself"
+    return nil, "you can't move a folder into itself"
   end
 
   if not respelled and fs.getattr(to) then return nil, to .. " already exists" end

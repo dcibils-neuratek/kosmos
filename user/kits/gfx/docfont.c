@@ -208,7 +208,7 @@ static int l_draw(lua_State *L)
     luaL_checktype(L, 4, LUA_TTABLE);
 
     if (f->font == NULL) {
-        return luaL_error(L, "font:draw: the font has been freed");
+        return luaL_error(L, "font:draw: the font no longer exists");
     }
 
     n = (lua_Integer)lua_rawlen(L, 4);
@@ -458,7 +458,8 @@ static int l_docfont(lua_State *L)
     f->font = docglyph_open((const uint8_t *)at, len, px);
 
     if (f->font == NULL) {
-        return luaL_error(L, "gfx.docfont: those bytes are not a font this can draw");
+        return luaL_error(L, "gfx.docfont: Kosmos can't draw a font from those "
+                             "bytes");
     }
 
     docglyph_metrics(f->font, &f->ascent, &f->descent);

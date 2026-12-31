@@ -73,29 +73,32 @@ const char *part_error_text(int error)
 {
     switch (error) {
     case PART_OK:                return "the table holds";
-    case PART_ERR_ARGS:          return "the kit was asked wrongly";
+    case PART_ERR_ARGS:          return "the request makes no sense";
     case PART_ERR_DISK:          return "a disk of a block size or size no table fits";
-    case PART_ERR_READ:          return "the disk could not be read";
+    case PART_ERR_READ:          return "couldn't read the disk";
     case PART_ERR_NO_TABLE:      return "no GUID partition table";
     case PART_ERR_HEADER_SIZE:   return "a table header of an impossible size";
-    case PART_ERR_HEADER_CRC:    return "a table header whose checksum does not hold";
+    case PART_ERR_HEADER_CRC:    return "a table header with a wrong checksum";
     case PART_ERR_MY_LBA:        return "a table header that is not where it says it is";
     case PART_ERR_ALTERNATE:     return "a table whose second copy is not at the disk's end";
     case PART_ERR_USABLE:        return "a table whose usable space is out of order or off the disk";
     case PART_ERR_ENTRY_SIZE:    return "a table whose entries are of an impossible size";
     case PART_ERR_ARRAY:         return "a table whose entries are where they cannot be";
-    case PART_ERR_ARRAY_CRC:     return "a table whose entries' checksum does not hold";
+    case PART_ERR_ARRAY_CRC:     return "a table whose entries have a wrong "
+                                        "checksum";
     case PART_ERR_ENTRY:         return "a partition that ends before it starts or lies outside the usable space";
     case PART_ERR_OVERLAP:       return "two partitions share space";
-    case PART_ERR_TOO_MANY:      return "more partitions than the kit holds";
+    case PART_ERR_TOO_MANY:      return "more partitions than Kosmos can handle";
     case PART_ERR_DISAGREE:      return "the table's two copies disagree";
     case PART_ERR_NOT_PROTECTIVE:return "a GUID partition table behind an MBR that does not protect it";
     case PART_ERR_HYBRID:        return "a hybrid MBR beside the GUID partition table";
-    case PART_ERR_ODD:           return "a table header of a revision or shape this does not write";
+    case PART_ERR_ODD:           return "a table header of a revision or shape "
+                                        "Kosmos can't write";
     case PART_ERR_SPACE:         return "the partitions do not fit there";
     case PART_ERR_SLOTS:         return "the table has no room for another partition";
     case PART_ERR_ALIGN:         return "a new partition that does not start on a megabyte";
-    case PART_ERR_KEPT:          return "a partition that was to be kept would change";
+    case PART_ERR_KEPT:          return "this would change a partition you want "
+                                        "to keep";
     case PART_ERR_GUID:          return "a GUID that is zero or already in use";
     case PART_ERR_TYPE:          return "a new partition with no type";
     case PART_ERR_NAME:          return "a partition name that is too long or not plain text";

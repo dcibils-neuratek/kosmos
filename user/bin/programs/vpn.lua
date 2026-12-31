@@ -100,7 +100,7 @@ if command == nil then
     local state = (st and st.name == v.name) and st.state or "off"
 
     print(("vpn: %-24s %-22s %s"):format(v.name,
-      v.broken and "a file that does not read"
+      v.broken and "a damaged file"
         or (wgconf.full(v.conf) and "everything" or table.concat(wgconf.networks(v.conf), ", ")),
       v.broken and v.broken or state))
   end
@@ -144,7 +144,7 @@ if command == "import" then
 
   local text = fs.read(file)
 
-  if type(text) ~= "string" then print("vpn: " .. file .. " could not be read") return end
+  if type(text) ~= "string" then print("vpn: couldn't read " .. file) return end
 
   local name = words[3] or vpn.name_from(file)
   local conf, public = vpn.import(text, name)
@@ -152,7 +152,7 @@ if command == "import" then
   if not conf then print("vpn: not kept: " .. tostring(public)) return end
 
   print(("vpn: kept %s, %s through %s:%d; its private key is in the keyring, "
-         .. "and the file can be thrown away"):format(name,
+         .. "and you can delete the file"):format(name,
     wgconf.full(conf) and "everything" or table.concat(wgconf.networks(conf), ", "),
     conf.host, conf.port))
   print("vpn: this machine's public key " .. wgconf.key(public))
@@ -192,7 +192,7 @@ if command == "remove" then
 
   local ok, why = vpn.remove(words[2])
 
-  said(ok, why, words[2] .. " forgotten, its key and its file")
+  said(ok, why, "removed " .. words[2] .. ", its key and its file")
   return
 end
 
@@ -229,7 +229,7 @@ local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local public, why = vpn.keep_key("check", private)
 
 if not public then
-  print("vpn: FAIL the key was not kept: " .. tostring(why))
+  print("vpn: FAIL couldn't keep the key: " .. tostring(why))
   print("vpn: check done, 1 failed")
   return
 end
@@ -247,7 +247,7 @@ local st, err = vpn.up({
 })
 
 if not st then
-  print("vpn: FAIL not asked up: " .. tostring(err))
+  print("vpn: FAIL couldn't start it: " .. tostring(err))
   print("vpn: check done, 1 failed")
   return
 end
@@ -291,7 +291,7 @@ do
   if address == ipv4.bytes("10.7.0.53") then
     print("vpn: vpn.kosmos.test is 10.7.0.53, asked through the tunnel")
   else
-    fail("the name was not answered by the tunnel's DNS: "
+    fail("the tunnel's DNS did not answer the name: "
          .. tostring(address and ipv4.text(address) or why))
   end
 end
@@ -374,7 +374,7 @@ for _ = 1, 100 do
 end
 
 if not st or not st.tunnel_open then
-  fail("on again, tun0 was never opened")
+  fail("on again, tun0 never opened")
 else
   local before = st.killed
   local c = fs.connect("/Network", ipv4.bytes("203.0.113.5"), 80, true)
@@ -423,7 +423,7 @@ for _ = 1, 100 do
   sys.sleep(5)
 end
 
-if not st or not st.tunnel_open then fail("held, tun0 was never opened") end
+if not st or not st.tunnel_open then fail("held, tun0 never opened") end
 
 sys.sleep(100)
 print(("vpn: check done, %d failed"):format(failed))

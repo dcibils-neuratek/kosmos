@@ -52,7 +52,7 @@ def killed(guest, name, what, since):
         mark = len(guest.seen)
         guest.type("kill " + name)
         guest.wait_for(R.PROMPT, "answered kill", since=mark + 1)
-        if "nothing running is called" not in guest.seen[mark:]:
+        if "no running program has the name" not in guest.seen[mark:]:
             break
         time.sleep(0.25)
     guest.wait_for("init: %s died with code" % what, "said %s died" % what, since=since)

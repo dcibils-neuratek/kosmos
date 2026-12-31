@@ -26,9 +26,9 @@ local function usage()
   print("")
 
   if #targets == 0 then
-    print("nothing here can be measured")
+    print("there is nothing here to measure")
   else
-    print("what can be measured here:")
+    print("what you can measure here:")
 
     for _, t in ipairs(targets) do
       print("  " .. t.name)
@@ -135,7 +135,7 @@ for _, row in ipairs(diskbench.ROWS) do
 end
 
 if #shares > 0 then
-  print("where the time went, as the share of each run inside the device calls:")
+  print("where the time went, as the device's share of each run:")
 
   for _, line in ipairs(shares) do
     print(line)
@@ -143,7 +143,7 @@ if #shares > 0 then
 elseif result.kind == "drive" then
   print("where the time went: not measured for a drive yet - the USB driver does not count its own time")
 else
-  print("where the time went: not measured - the disk server did not say what its device cost")
+  print("where the time went: not measured - the disk server did not say how long its device took")
 end
 
 local path, why = diskbench.save(result)

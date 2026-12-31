@@ -188,12 +188,12 @@ def main():
         said("launchfail: /Home/Apps/Gone/gone.lua - ", start, 30)
         seen = guest.seen[start:].replace("\r", "")
 
-        check("wm: toy is offered, not here: bringing toy from 10.0.2.2:%d first" % port in seen
+        check("wm: toy is not installed: bringing toy from 10.0.2.2:%d first" % port in seen
               and "wm: toy brought, launching" in seen,
               "the window manager did not bring toy before launching it: %r" % seen[-1500:])
         check(ran == "toylib underneath, report progress true, done true",
               "toy did not run with toylib there and a report that said how far it came: %r" % ran)
-        check("packages: toy is being installed by another - waiting for it" in seen,
+        check("packages: another program is installing toy - waiting for it" in seen,
               "toy was not waited for while another installer's note was on it: %r" % seen[-1500:])
         check(said("launchfail: /Home/Apps/Gone/gone.lua - ", start, 1) == "gone did not start",
               "a program that is gone was not said in a window: %r" % seen[-2000:])
@@ -203,7 +203,7 @@ def main():
                                                "said in a window: ", start, 1) or ""),
               "one that stopped before its window was not said in a window, with its last words: %r"
               % seen[-2000:])
-        check(said("launchfail: /Home/Apps/Bad/bad.lua - ", start, 1) == "Bad could not be installed",
+        check(said("launchfail: /Home/Apps/Bad/bad.lua - ", start, 1) == "Couldn't install Bad",
               "one that could not be brought was not said in a window: %r" % seen[-2000:])
         check("launchfail: /Kosmos/Programs/nothere.lua" not in seen,
               "a program at the prompt was given a window: %r" % seen[-2000:])

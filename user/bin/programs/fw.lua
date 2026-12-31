@@ -53,7 +53,7 @@ local function show()
   end
 
   if st.line then
-    print(("firewall: line %d of the firewall's settings cannot be read, so nobody "
+    print(("firewall: couldn't read line %d of the firewall's settings, so nobody "
            .. "may connect; `fw reset` starts over"):format(st.line))
   end
 
@@ -82,7 +82,7 @@ local function log()
     return
   end
 
-  if #list == 0 then print("firewall: nobody was stopped") end
+  if #list == 0 then print("firewall: it has stopped nobody") end
 
   local now = clock.now()
 
@@ -125,7 +125,7 @@ local function program(name, who)
   local file = firewall.find(name)
 
   if not file then
-    print("firewall: no program is called " .. name)
+    print("firewall: there is no program called " .. name)
     return
   end
 
@@ -155,7 +155,7 @@ elseif SIMPLE[verb] and #words == 1 then
 elseif verb == "log" then
   log()
 elseif verb == "clear" then
-  print(firewall.clear() and "firewall: forgotten" or "firewall: could not forget")
+  print(firewall.clear() and "firewall: cleared the log" or "firewall: couldn't clear the log")
 elseif (verb == "ping" or verb == "guard") and SWITCH[words[2]] ~= nil then
   did(firewall.set{ [verb] = SWITCH[words[2]] })
 elseif verb == "vpn" and NETWORK[words[2]] ~= nil then

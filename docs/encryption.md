@@ -1,8 +1,12 @@
 <!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
 # The disk encrypted
 
-R1-30, for Diego to agree (30 December 2026: "we need the encrypted file
-system soon"). Only the cipher, E1, is built. The windows are drawn in
+**Parked on 31 December 2026.** Diego: "let's park it for now as it will add
+complexity to our daily testing". He is thinking about the four questions.
+Only the cipher, E1, is built, and nothing uses it.
+
+He asked for it on 30 December (R1-30: "we need the encrypted file system
+soon"). The windows are drawn in
 `docs/encryption.html` and the parts in `docs/encryption-architecture.png`.
 
 The cipher was agreed on 27 December: AES-256-XTS, the password through

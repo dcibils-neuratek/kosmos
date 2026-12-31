@@ -54,7 +54,7 @@ end
 print(("gltest: %d of %d sampled pixels are not background"):format(lit, sampled))
 
 if lit == 0 then
-  print("gltest: NOTHING WAS DRAWN")
+  print("gltest: THE PICTURE IS EMPTY")
 else
   print("gltest: the rasteriser works")
 end

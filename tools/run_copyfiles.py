@@ -103,7 +103,7 @@ def main():
 
         # Text alone is nothing for Tracker to paste.
         desktop()
-        key("ctrl-v", r"ui: edit paste in .*: notice Nothing here takes what was copied")
+        key("ctrl-v", r"ui: edit paste in .*: notice You can't paste that here")
     except (AssertionError, R.Failure) as why:
         fails.append(str(why))
     finally:

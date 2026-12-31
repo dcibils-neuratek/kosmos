@@ -84,7 +84,7 @@ function crashreport.write(facts)
   local build = sys.build()
   local cpu = fs.read("/Devices/cpu")
 
-  facts.when = facts.when or (now and clock.minute_stamp(now)) or "the clock was not set"
+  facts.when = facts.when or (now and clock.minute_stamp(now)) or "unknown (the clock had no time)"
   facts.system = ("%s %s, build %s, %s"):format(build.name, build.version, build.build, build.platform)
   local model = use("/Kosmos/Libraries/pulse.lua").name()
 

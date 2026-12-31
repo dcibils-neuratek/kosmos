@@ -394,9 +394,9 @@ def main():
 
     sectors = next((l for l in lines if l[0] == "sectors"), [])
     mounts = next((l for l in lines if l[0] == "mounts"), [])
-    check(sectors[1:2] == ["nil"] and "disk server holds" in "|".join(sectors)
+    check(sectors[1:2] == ["nil"] and "disk server uses" in "|".join(sectors)
           and mounts[1:] == ["1", "kept on the home partition"]
-          and all("ahci: disk 0's sectors %d on, %d of them, a disk server's" % (p[2], p[3] * MB)
+          and all("ahci: disk 0's sectors %d on, %d of them, for a disk server" % (p[2], p[3] * MB)
                   in seen for p in (HOME, SANDBOXES)),
           "Home's sectors were not refused to a program, or /Home was not one mount on "
           "the partition with its file, or the two Kosmos partitions were not each guarded "

@@ -763,7 +763,8 @@ int llm_vk_model_open(struct llm_vk_model *vm, struct llm_vk *g, struct llm_mode
   vm->g = g;
   vm->m = m;
   if (m->n_ctx > 0xffff || m->head_dim % 2 != 0 || m->n_head % m->n_head_kv != 0) {
-    snprintf(vm->why, sizeof(vm->why), "a shape the GPU path does not take: n_ctx %u, heads %u/%u",
+    snprintf(vm->why, sizeof(vm->why), "the GPU path can't use this shape: "
+                                       "n_ctx %u, heads %u/%u",
              m->n_ctx, m->n_head, m->n_head_kv);
     return 0;
   }

@@ -430,7 +430,7 @@ def main():
         mark = len(guest.seen)
         press(int(asked.group(4)), int(asked.group(5)))
         until(guest, r"jetski: history cleared from the list, Today, 1 days", "today cleared", mark)
-        until(guest, r"jetski: 1 sites' icons let go", "the site's icon let go with its history", mark)
+        until(guest, r"jetski: forgot the icons of 1 sites", "the site's icon let go with its history", mark)
         listed((2, 2), "the list after today was cleared", mark)
 
         # 7. Page Source, of a page opened from History.

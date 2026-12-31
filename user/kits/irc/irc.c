@@ -32,7 +32,7 @@ const char *irc_error(int code)
     case IRC_E_FORBIDDEN:     return "NUL, CR or LF inside a line";
     case IRC_E_BAD_TAG:       return "a tag with no name";
     case IRC_E_ROOM:          return "no room for the line";
-    case IRC_E_BAD_PARAM:     return "a parameter that cannot be written there";
+    case IRC_E_BAD_PARAM:     return "a parameter that can't go there";
     default:                  return "not a line";
     }
 }

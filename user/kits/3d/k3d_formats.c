@@ -525,7 +525,7 @@ const char *k3d_obj_read(const char *text, size_t len, struct k3d_obj *out)
                 index = index < 0 ? (long)npos + index : index - 1;
 
                 if (index < 0 || index >= (long)npos) {
-                    why = "a face naming a point the file has not got";
+                    why = "a face names a point the file doesn't have";
                     break;
                 }
 

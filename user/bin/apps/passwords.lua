@@ -46,7 +46,7 @@ local FOOT = 32
 -- Said first, before a window: whether this copy was handed the door - the
 -- one in the image is, the same file in `/Home` is not.
 local handed = fs.has_keyring()
-print(handed and "passwords: handed the keyring" or "passwords: not handed the keyring")
+print(handed and "passwords: has access to the keyring" or "passwords: no access to the keyring")
 
 local win, err = ui.window{ title = "Passwords", w = W, h = H, x = 120, y = 80,
                             header = true }
@@ -335,7 +335,7 @@ function foot:draw(g)
   local words = ("%d %s"):format(#entries, #entries == 1 and "entry" or "entries")
 
   if file == "set aside" then
-    words = words .. " \u{00b7} An older keyring could not be opened"
+    words = words .. " \u{00b7} Couldn't open an older keyring"
   elseif file == "no disk" then
     words = "No disk to keep passwords on"
   end
@@ -361,10 +361,10 @@ function veil:draw(g)
   g:text(cx + 24, cy + 20, ("Delete %s?"):format(ui.fitted(title_of(e), cw - 120, "title")),
          theme.text, nil, "title")
 
-  local lines = ui.wrapped(("The password for %s on %s is forgotten. %sThe next sign-in "
-    .. "will ask for it. This cannot be undone."):format(
+  local lines = ui.wrapped(("Kosmos forgets the password for %s on %s. %sThe next sign-in will ask "
+    .. "for it. You can't undo this."):format(
       e.account, e.service,
-      shares ~= "" and (shares .. " stay open until they are disconnected. ") or ""),
+      shares ~= "" and (shares .. " stay open until you disconnect them. ") or ""),
     cw - 48, "ui")
 
   for i, line in ipairs(lines) do
@@ -720,7 +720,7 @@ for _, v in ipairs({ side_ground, side, list, detail, foot, header, show, title_
 end
 
 if not handed then
-  said = "This copy of Passwords was not handed the keyring: it is opened from Kosmos itself."
+  said = "This copy of Passwords has no access to the keyring. Open the one that comes with Kosmos."
 else
   load()
   print(("passwords: %d %s, the file %s"):format(#entries,

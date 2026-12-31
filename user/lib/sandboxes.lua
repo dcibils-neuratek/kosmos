@@ -62,18 +62,18 @@ local REPLY_HEAD = string.packsize(REPLY)
 
 -- The monitor's exit codes before its guest ran, as sentences (`vmm.c`).
 local MONITOR_SAYS = {
-  [11] = "it was given no setup page",
+  [11] = "it has no setup page",
   [12] = "its setup did not describe its RAM",
   [13] = "it could not map the guest's RAM",
-  [14] = "the guest's machine could not be laid out - its device tree, or its boot",
+  [14] = "couldn't lay out the guest's machine - its device tree, or its boot",
   [15] = "this machine cannot run a guest - its processor has no virtualization, or it is off",
   [16] = "there was no room for another guest",
-  [17] = "the guest's RAM or its processor was refused",
+  [17] = "Nebula refused the guest's RAM or its processor",
   [18] = "it could not start a thread on processor 0",
-  [19] = "its name was taken in /Running - is it running already?",
-  [20] = "a folder it was given is not one it can serve",
-  [21] = "its disk is not a file it can use - is it there, and a whole number of sectors?",
-  [22] = "its screen's region was not one it can draw into",
+  [19] = "another program has its name in /Running - is it running already?",
+  [20] = "it can't serve one of its folders",
+  [21] = "it can't use its disk's file - is it there, and a whole number of sectors?",
+  [22] = "it can't draw into its screen's region",
 }
 
 --------------------------------------------------------------------------
@@ -292,7 +292,7 @@ function sandboxes.folder(text)
   host = host and host:gsub("/+$", "")
 
   if not host or not host:match("^/Home/[^/]") or host:find("/%.%.") then
-    return nil, ("a folder is in /Home, and not %s"):format(tostring(host))
+    return nil, ("the folder must be in /Home; %s is not"):format(tostring(host))
   end
 
   at = (at and at ~= "") and at or "/work"

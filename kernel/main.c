@@ -244,8 +244,8 @@ static void check_init_image(const char *when)
             kputs(", which is in ");
             kputs(in);
         } else {
-            kputs("those bytes are nowhere else in the image or the disk, "
-                  "so they were written rather than copied");
+            kputs("those bytes are nowhere else in the image or the disk: "
+                  "something wrote them");
         }
 
         boot_fact_end();
@@ -570,7 +570,7 @@ void kmain(void)
             kputu(seen);
             kputs(" entries and only ");
             kputu(kept);
-            kputs(" were kept  ** THE REST ARE NOT SHOWN **");
+            kputs(" fit  ** THE REST ARE MISSING HERE **");
             boot_fact_end();
         }
 
@@ -829,7 +829,8 @@ void kmain(void)
     }
 
     boot_stage("virtual memory");
-    boot_why("Translation on; from here the kernel's own code is read-only.");
+    boot_why("Translation on. From here nothing can write to the kernel's "
+             "code.");
     boot_fact(mmu_describe());
     boot_fact("page 0 and the stack guards unmapped, so both faults name themselves");
 
@@ -899,7 +900,7 @@ void kmain(void)
          */
         boot_fact(early_screen
                   ? "the panel has had this log since stage two"
-                  : "attached here; everything above it was replayed");
+                  : "attached here, with a copy of everything above");
 
         /*
          * The pitch, and whether it is the number anybody would guess.
@@ -964,7 +965,7 @@ void kmain(void)
 
         boot_fact_end();
     } else {
-        boot_fact("no pointer; windows are moved with the keyboard");
+        boot_fact("no pointer; the keyboard moves windows");
     }
 
     /*
@@ -1132,7 +1133,7 @@ void kmain(void)
     kputu(thread_slots_made());
     kputs(" slots, growing to ");
     kputu(thread_ceiling());
-    kputs(" as they are wanted; two stacks each, a guard page below every one");
+    kputs(" on demand; two stacks each, a guard page below every one");
     boot_fact_end();
 
     ipc_init();
@@ -1142,7 +1143,7 @@ void kmain(void)
     reserve_init();
     irq_init();
     boot_stage("IPC and capabilities");
-    boot_why("How processes talk, and the only way they can. Nothing is buffered.");
+    boot_why("The only way processes talk. Nebula keeps no messages.");
 
     boot_fact_begin();
     kputu(ipc_endpoints_total());
@@ -1156,7 +1157,8 @@ void kmain(void)
 
     process_init();
     boot_stage("processes");
-    boot_why("An address space and a thread at user level; the kernel is mapped, not reachable.");
+    boot_why("An address space and a thread at user level. They cannot reach "
+             "the kernel.");
 
     boot_fact_begin();
     kputu(PROCESS_BOOT_SLOTS);
@@ -1321,7 +1323,8 @@ void kmain(void)
     check_init_image("with the devices up");
 
     boot_stage("timer and interrupts");
-    boot_why("The heartbeat: from here a thread that never yields is interrupted.");
+    boot_why("The heartbeat. From here it interrupts a thread that never "
+             "yields.");
 
     boot_fact_begin();
     kputu(TICK_HZ);
@@ -1390,7 +1393,7 @@ void kmain(void)
         /* And the second, with every stage of this kernel between it and
          * the first: the allocator, the page tables, the display, the
          * input devices, the timer and whatever DMA any of them started. */
-        check_init_image("before init is built from it");
+        check_init_image("before init starts from it");
 
         init = process_create("init", init_image,
                               (size_t)init_image_len, 7 /* init */);

@@ -80,7 +80,7 @@ end
 
 if ok then
   print(("PASS: a yield is %.3f of a timer period and a round trip %.3f. "
-         .. "Neither is paced by the clock."):format(yield / period,
+         .. "Neither waits for the clock."):format(yield / period,
                                                      trip / period))
 end
 

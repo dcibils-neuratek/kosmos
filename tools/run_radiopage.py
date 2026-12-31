@@ -51,7 +51,7 @@ def act(guest, hand, check):
         hand.click(60, RADIO_ROW)
         hand.shot("1-empty")
 
-        add(base + "/aac", "It sends AAC, and only MP3 is played")
+        add(base + "/aac", "It sends AAC. Kosmos only plays MP3")
         hand.shot("2-refused")
         at = len(guest.seen)
         hand.keys("\r")

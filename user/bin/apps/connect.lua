@@ -197,7 +197,7 @@ end
 -- said of it, and the key a sign-in expects.
 local heard = {}
 
-local NOT_KEPT = "The password is not kept for a server reached this way."
+local NOT_KEPT = "Kosmos doesn't save the password for this server."
 
 --------------------------------------------------------------------------
 -- The page: what is drawn where, worked out again when what is shown
@@ -461,7 +461,7 @@ local function begin_connect(share)
   server = reach(server)
 
   if account.text == "" then
-    say("refused", "Type a name. Guests are not allowed.")
+    say("refused", "Type a name. Guests can't sign in.")
     win:focus_on(account)
     return
   end
@@ -655,7 +655,7 @@ local function follow_remote()
   local h = asked.remote
 
   if not s then
-    say("refused", asked.address .. " was let go of")
+    say("refused", asked.address .. " is no longer connected")
     asked = nil
     return
   end
@@ -674,7 +674,7 @@ local function follow_remote()
   local label = remotehosts.label(h, fs.list(netshares.ROOT))
 
   if not label then
-    say("asking", ("Signed in to %s - waiting for its place in %s\u{2026}"):format(
+    say("asking", ("Signed in to %s - waiting for it to appear in %s\u{2026}"):format(
         asked.address, netshares.ROOT))
     return
   end
@@ -697,7 +697,7 @@ local function follow()
   local s = record(asked.address)
 
   if not s then
-    say("refused", asked.address .. " was let go of")
+    say("refused", asked.address .. " is no longer connected")
     asked = nil
     return
   end
@@ -735,7 +735,7 @@ local function follow()
         asked = nil
         return
       elseif one.state == "refused" then
-        say("refused", s.why ~= "" and s.why or (one.name .. " was refused"))
+        say("refused", s.why ~= "" and s.why or ("The server refused " .. one.name))
         asked = nil
         return
       end
@@ -753,9 +753,9 @@ local function judge(h, url, k)
   local word = remotehosts.WORDS[h.protocol]
 
   if k.algorithm == "none" then
-    return { kind = "plain", text = ("%s answered - FTP, and it refused TLS. The password and "
-             .. "every file would cross the network as they are: connect only on a network "
-             .. "you trust."):format(url) }
+    return { kind = "plain", text = ("%s answered - FTP, and it refused TLS. The password and every "
+             .. "file would cross the network unencrypted. Connect only on a network you "
+             .. "trust."):format(url) }
   end
 
   local name = remotehosts.key_name(h, knownhosts)
@@ -764,8 +764,8 @@ local function judge(h, url, k)
 
   if not kept then
     return { kind = "newkey", key = k.key, name = name, hex = now,
-             text = ("%s answered - %s, %s. Its key is new to this computer: %s. Compare it "
-                     .. "with the key the server shows; Connect remembers it, and this "
+             text = ("%s answered - %s, %s. Its key is new to this computer: %s. Compare it with "
+                     .. "the key the server shows. Connect remembers it, and this "
                      .. "computer refuses the server if it ever changes."):format(
                      url, word, tostring(k.algorithm), tostring(k.fingerprint)) }
   end
@@ -775,9 +775,9 @@ local function judge(h, url, k)
 
     return { kind = "refused", changed = true,
              text = ("%s's key has changed: it was %s and is now %s. This computer did not "
-                     .. "connect. If it was set up again, remove its line from %s and try "
-                     .. "again; if not, someone may be standing between this computer and "
-                     .. "it."):format(url, remotehosts.key_fingerprint(h, kept, knownhosts, compress),
+                     .. "connect. If you know the server has a new key, remove its line from %s and "
+                     .. "try again. If not, someone may be intercepting the "
+                     .. "connection."):format(url, remotehosts.key_fingerprint(h, kept, knownhosts, compress),
                                       tostring(k.fingerprint), knownhosts.FILE) }
   end
 

@@ -249,7 +249,7 @@ local function answers()
 
       if said == "ok" and name == "fdroid.apk" then
         opts:set("fdroid", true)
-        notify.post{ title = "F-Droid installed", body = "Android's applications can be found and installed from it." }
+        notify.post{ title = "F-Droid installed", body = "Find and install Android's applications in it." }
         tell("installed " .. name)
       elseif said == "ok" then
         notify.post{ title = name .. " installed", body = "It is in Android's applications." }
@@ -533,7 +533,7 @@ function draw_setup(s)
   s:fill_round(cx, cy, cw, ch, theme.window, theme.radius.window)
   s:frame_round(cx, cy, cw, ch, theme.line_soft, theme.radius.window)
   s:text(lx, cy + 16, "Set Up Android", theme.text, nil, "title")
-  s:text(lx, cy + 48, ui.fitted("Android runs in a sandbox of its own, on a disk in " .. drive .. ".",
+  s:text(lx, cy + 48, ui.fitted("Android runs in its own sandbox, on a disk in " .. drive .. ".",
                                 cw - 44, "ui"), theme.text_dim, nil, "ui")
 
   local from = { x = vx, y = cy + 82, w = cw - 192, chosen = opts.source == "play" and GAPPS and 2 or 1,
@@ -542,13 +542,13 @@ function draw_setup(s)
   s:text(lx, from.y + 6, "Applications from", theme.text, nil, "ui")
   pk.segments(s, from)
   if not GAPPS then
-    s:text(vx, from.y + 34, ui.fitted("Google Play's images are not in this package.", cw - 192, "ui"),
+    s:text(vx, from.y + 34, ui.fitted("This package has no Google Play images.", cw - 192, "ui"),
            theme.text_dim, nil, "ui")
   end
 
   local room = { x = vx, y = cy + 146, w = 210, chosen = choosing.room,
                  items = { { text = "16 GB" }, { text = "32 GB" }, { text = "64 GB" } } }
-  local said = "Taken from " .. drive .. " when it is made."
+  local said = "Setup takes this from " .. drive .. "."
 
   if free then said = said .. " " .. files.size(free) .. " free." end
   if DISK_MB then said = ("%d MB, as asked."):format(DISK_MB) end

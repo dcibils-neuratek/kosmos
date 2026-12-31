@@ -173,7 +173,7 @@ local function choose_mode(i, spot)
   if ok then scheduling.keep{ policy = m.key } end
 
   refresh(ok and m.title
-          or ("%s was refused: %s"):format(m.title, tostring(why)))
+          or ("Couldn't choose %s: %s"):format(m.title, tostring(why)))
   print(("scheduler: chose %s - %s, the kernel says %s"):format(m.key, ok and "in force" or tostring(why),
         policy_name()))
 end
@@ -224,7 +224,7 @@ local function choose_turn(ms)
   if ok then scheduling.keep{ quantum = ticks } end
 
   refresh(ok and ("Time slice %d ms"):format(ms)
-          or ("A time slice of %d ms was refused: %s"):format(ms, tostring(why)))
+          or ("Couldn't set a time slice of %d ms: %s"):format(ms, tostring(why)))
   print(("scheduler: a turn of %d ms - %s"):format(ms, ok and "in force" or tostring(why)))
 end
 

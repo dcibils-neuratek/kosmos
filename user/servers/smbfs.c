@@ -735,7 +735,7 @@ static uint32_t altered_how(struct smb2_context *smb2)
     }
 
     if (strstr(said, "Wrong signature") != NULL
-        || strstr(said, "not signed but signing is required") != NULL) {
+        || strstr(said, "not signed but signing") != NULL) {
         return ALTERED_SIGNED;
     }
 
@@ -760,8 +760,8 @@ static void became_altered(struct server *s, uint32_t how)
     char why[SHARE_WHY_MAX];
 
     s->altered = how;
-    snprintf(why, sizeof(why), "%s's answer was changed on the way - %s - "
-             "so it was refused and the connection ended", named(s),
+    snprintf(why, sizeof(why), "something changed %s's answer on the way: %s. "
+                               "Kosmos refused it and disconnected", named(s),
              altered_words(how));
     become(s, SHARE_STATE_AWAY, why);
 }
@@ -794,7 +794,8 @@ static void tell(const struct server *s)
                 say_text(&line, fp);
             } else {
                 say_text(&line, s->proto == PROTO_FTP ? ", in the clear"
-                                                       : ", its key not proved");
+                                                       : ", with no proof of its "
+                                                         "key");
             }
 
             if (s->pub.state == SHARE_STATE_CONNECTED) {
@@ -1133,17 +1134,16 @@ static void refused_or_away(struct server *s, int status)
                  s->pub.account, s->pub.share);
     } else if (linked && !link.taken && link.received == 0) {
         /* Nothing on the far end took a byte: nobody there. */
-        snprintf(why, sizeof(why), "nothing at %s took the connection",
+        snprintf(why, sizeof(why), "nothing answered at %s",
                  s->pub.address);
-        snprintf(reason, sizeof(reason), "nothing at %s took the connection",
+        snprintf(reason, sizeof(reason), "nothing answered at %s",
                  s->pub.address);
         state = SHARE_STATE_AWAY;
         for_good = false;
     } else if (!linked && smb_kit_last_refusal() != NET_OK) {
-        snprintf(why, sizeof(why), "%s could not be reached (the network "
-                 "said %u)", s->pub.address, (unsigned)smb_kit_last_refusal());
-        snprintf(reason, sizeof(reason), "it could not be reached (the "
-                 "network said %u)", (unsigned)smb_kit_last_refusal());
+        snprintf(why, sizeof(why), "couldn't reach %s (the network said %u)", s->pub.address, (unsigned)smb_kit_last_refusal());
+        snprintf(reason, sizeof(reason), "couldn't reach it (the network said "
+                                         "%u)", (unsigned)smb_kit_last_refusal());
         state = SHARE_STATE_AWAY;
         for_good = false;
     } else if (linked && link.received == 0) {
@@ -1151,10 +1151,10 @@ static void refused_or_away(struct server *s, int status)
          * up without a word: a server of SMB 1, which this machine does not
          * speak (`docs/sharing.md`, *Not here, and why*). Or, on a try, a
          * server still starting - which is a reason to try again. */
-        snprintf(why, sizeof(why), "%s took the connection and hung up "
-                 "without answering: it does not speak SMB 2 or 3",
+        snprintf(why, sizeof(why), "%s hung up without answering: it does not "
+                                   "speak SMB 2 or 3",
                  s->pub.address);
-        snprintf(reason, sizeof(reason), "it took the connection and hung up");
+        snprintf(reason, sizeof(reason), "it answered and hung up");
         for_good = false;
     } else {
         const char *said = s->smb2 != NULL ? smb2_get_error(s->smb2) : "";
@@ -1342,7 +1342,7 @@ static void probe_connected(struct smb2_context *smb2, int status,
 
     if (pdu == NULL) {
         s->settled = true;
-        become(s, SHARE_STATE_REFUSED, "no memory for the question");
+        become(s, SHARE_STATE_REFUSED, "no memory for the request");
         tell(s);
         return;
     }
@@ -1660,7 +1660,7 @@ static uint32_t from_waiter(struct server *s, uint32_t said, uint32_t what,
         char why[SHARE_WHY_MAX];
 
         if (what != NET_OK) {
-            snprintf(why, sizeof(why), "no address for %s (the network said %u)",
+            snprintf(why, sizeof(why), "couldn't find %s (the network said %u)",
                      s->host, (unsigned)what);
             s->settled = true;
 
@@ -1813,9 +1813,9 @@ static void begin(struct server *s)
         s->settled = true;
 
         if (s->retrying) {
-            away_because(s, "no thread to wait for it with", false);
+            away_because(s, "couldn't start a thread for it", false);
         } else {
-            become(s, SHARE_STATE_REFUSED, "no thread to wait for it with");
+            become(s, SHARE_STATE_REFUSED, "couldn't start a thread for it");
         }
 
         server_close(s);
@@ -1972,7 +1972,7 @@ static void remember_now(struct server *s)
 
     say_begin(&line);
     say_text(&line, "smbfs: ");
-    say_text(&line, e == 0 ? "remembered " : "could not remember ");
+    say_text(&line, e == 0 ? "remembered " : "couldn't remember ");
     say_text(&line, s->pub.account);
     say_text(&line, " at ");
     say_text(&line, named(s));
@@ -2026,10 +2026,10 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
 
         if (!parse_address(rest, host, sizeof(host), &port, &by_name)) {
             refuse(rep, SHARE_ERR_ADDRESS, ftps
-                   ? "that is not an address: ftps:// and a name or four numbers, "
-                     "and a port after a colon if it is not 990"
-                   : "that is not an address: ftp:// and a name or four numbers, "
-                     "and a port after a colon if it is not 21");
+                   ? "that is not an address. Type ftps:// and a name or four "
+                     "numbers; add a colon and the port unless it is 990"
+                   : "that is not an address. Type ftp:// and a name or four "
+                     "numbers; add a colon and the port unless it is 21");
             return;
         }
 
@@ -2040,8 +2040,10 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
         const char *rest = address + strlen(SFTP_PREFIX);
 
         if (!parse_address(rest, host, sizeof(host), &port, &by_name)) {
-            refuse(rep, SHARE_ERR_ADDRESS, "that is not an address: sftp:// and a "
-                   "name or four numbers, and a port after a colon if it is not 22");
+            refuse(rep, SHARE_ERR_ADDRESS, "that is not an address. Type "
+                                           "sftp:// and a name or four numbers; "
+                                           "add a colon and the port unless it "
+                                           "is 22");
             return;
         }
 
@@ -2049,15 +2051,16 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
             port = SFTP_PORT;
         }
     } else if (!parse_address(address, host, sizeof(host), &port, &by_name)) {
-        refuse(rep, SHARE_ERR_ADDRESS, "that is not an address: a name or four "
-               "numbers, and a port after a colon if it is not 445");
+        refuse(rep, SHARE_ERR_ADDRESS, "that is not an address. Type a name or "
+                                       "four numbers; add a colon and the port "
+                                       "unless it is 445");
         return;
     }
 
     /* SFTP signs in with an account and its password, both given: the
      * keyring keeps neither for it yet, nor this computer's key (T2). */
     if (sftp && !probe && ask->account[0] == '\0') {
-        refuse(rep, SHARE_ERR_ACCOUNT, "an account is needed to sign in by SFTP");
+        refuse(rep, SHARE_ERR_ACCOUNT, "SFTP needs an account");
         return;
     }
 
@@ -2066,8 +2069,8 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
         static struct key_talk k;
 
         if (!key_account_for(&k, address, ask->account)) {
-            refuse(rep, SHARE_ERR_ACCOUNT, "an account is needed: guests are not "
-                   "let in");
+            refuse(rep, SHARE_ERR_ACCOUNT, "type an account: guests can't sign "
+                                           "in");
             return;
         }
     }
@@ -2090,8 +2093,8 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
         if (!same_name(account, was->pub.account)) {
             char why[SHARE_WHY_MAX];
 
-            snprintf(why, sizeof(why), "connected to %s as %s already: let it "
-                     "go to sign in as %s", named(was), was->pub.account, account);
+            snprintf(why, sizeof(why), "already connected to %s as %s: "
+                                       "disconnect first to sign in as %s", named(was), was->pub.account, account);
             refuse(rep, SHARE_ERR_ALREADY, why);
             return;
         }
@@ -2193,8 +2196,9 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
                 && !(s->proto == PROTO_FTP && strcmp(s->pub.account, "anonymous") == 0)) {
                 char why[SHARE_WHY_MAX];
 
-                snprintf(why, sizeof(why), "the password for %s at %s is needed: "
-                         "nothing is remembered for %s yet", s->pub.account, host,
+                snprintf(why, sizeof(why), "type the password for %s at %s: "
+                                           "Kosmos doesn't remember %s "
+                                           "passwords yet", s->pub.account, host,
                          s->proto == PROTO_FTP ? "FTP" : "SFTP");
                 server_free(s);
                 refuse(rep, SHARE_ERR_NOT_REMEMBERED, why);
@@ -2251,8 +2255,8 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
                 char why[SHARE_WHY_MAX];
 
                 memset(&k, 0, sizeof(k));
-                snprintf(why, sizeof(why), "nothing is remembered for %s at %s: "
-                         "the password is needed", s->pub.account, address);
+                snprintf(why, sizeof(why), "Kosmos has no saved password for %s "
+                                           "at %s: type it", s->pub.account, address);
                 server_free(s);
                 refuse(rep, SHARE_ERR_NOT_REMEMBERED, why);
                 return;
@@ -2376,7 +2380,7 @@ static void retry_now(struct disk_request *req, struct disk_reply *rep)
     s = server_find(address);
 
     if (s == NULL) {
-        refuse(rep, SHARE_ERR_UNKNOWN, "nothing was asked of that server");
+        refuse(rep, SHARE_ERR_UNKNOWN, "Kosmos isn't using that server");
         return;
     }
 
@@ -2391,8 +2395,8 @@ static void retry_now(struct disk_request *req, struct disk_reply *rep)
     }
 
     if (!retryable(s)) {
-        refuse(rep, SHARE_ERR_NOT_KEPT, "it is not kept to sign into again: "
-               "connect to it, with the password");
+        refuse(rep, SHARE_ERR_NOT_KEPT, "Kosmos didn't save its password: "
+                                        "connect again and type it");
         return;
     }
 
@@ -2410,7 +2414,7 @@ static void disconnect(struct disk_request *req, struct disk_reply *rep)
     s = server_find(address);
 
     if (s == NULL) {
-        refuse(rep, SHARE_ERR_UNKNOWN, "nothing was asked of that server");
+        refuse(rep, SHARE_ERR_UNKNOWN, "Kosmos isn't using that server");
         return;
     }
 
@@ -2420,7 +2424,7 @@ static void disconnect(struct disk_request *req, struct disk_reply *rep)
         say_begin(&line);
         say_text(&line, "smbfs: ");
         say_text(&line, s->pub.address);
-        say_text(&line, " let go");
+        say_text(&line, " disconnected");
         say_send(console, &line);
     }
 
@@ -2655,8 +2659,8 @@ static void refused(struct server *s, int failed, uint32_t nt, const char *path,
         char label[SHARE_ADDRESS_MAX + SHARE_NAME_MAX + 4];
 
         server_label(s, label, sizeof(label));
-        said(rp, DISK_ERR_ALTERED, "%s's answer was changed on the way - %s - "
-             "and was refused; nothing of it was handed over", label,
+        said(rp, DISK_ERR_ALTERED, "something changed %s's answer on the way: "
+                                   "%s. Kosmos refused all of it", label,
              altered_words(s->altered), "");
         return;
     }
@@ -3637,8 +3641,8 @@ static void tree_connected(struct smb2_context *smb2, int status, void *data,
     if (t->ipc) {
         s->list_wanted = false;
         s->list_refused = true;
-        snprintf(s->list_why, sizeof(s->list_why), "%s would not list its "
-                 "shares", named(s));
+        snprintf(s->list_why, sizeof(s->list_why), "%s refused to list its "
+                                                   "shares", named(s));
         return;
     }
 
@@ -3724,8 +3728,8 @@ static void shares_listed(struct smb2_context *smb2, int status, void *data,
         const char *said = smb2_get_error(smb2);
 
         s->list_refused = true;
-        snprintf(s->list_why, sizeof(s->list_why), "%s would not list its "
-                 "shares: %s", named(s), said != NULL && said[0] != '\0'
+        snprintf(s->list_why, sizeof(s->list_why), "%s refused to list its "
+                                                   "shares: %s", named(s), said != NULL && said[0] != '\0'
                  ? said : "it did not say why");
 
         if (rep != NULL) {
@@ -3886,15 +3890,15 @@ static void shares_page(struct disk_request *req, struct disk_reply *rep)
     s = server_find(address);
 
     if (s == NULL || s->probe || !s->was_connected) {
-        refuse(rep, SHARE_ERR_NOT_IN, "not signed into it: connect to it first, "
-               "with the account and the password");
+        refuse(rep, SHARE_ERR_NOT_IN, "you are not signed in to it: connect "
+                                      "first, with your account and password");
         return;
     }
 
     if (remote(s)) {
         refuse(rep, SHARE_ERR_NO_LIST, s->proto == PROTO_FTP
-               ? "an FTP server has no shares: its folder is its whole tree"
-               : "an SFTP server has no shares: its folder is its whole tree");
+               ? "an FTP server has no shares: its folder shows all its files"
+               : "an SFTP server has no shares: its folder shows all its files");
         return;
     }
 
@@ -3990,8 +3994,8 @@ static void above_shares(const struct disk_request *rq, const struct where *w,
         if (rq->op == DISK_OP_READ) {
             rp->error = DISK_ERR_THE_DIRECTORY;
         } else {
-            said(rp, DISK_ERR_BAD_OP, "%s holds servers and their shares, "
-                 "and no files of its own", "/Network", "", "");
+            said(rp, DISK_ERR_BAD_OP, "%s has only servers and their shares; it "
+                                      "can't have files", "/Network", "", "");
         }
 
         return;
@@ -4580,13 +4584,13 @@ static void sftp_refused_or_away(struct server *s)
 
     case SFTPFS_CHANGED:
         /* Not the computer the person accepted: refused, never tried again. */
-        snprintf(text, sizeof(text), "%s is not the server it was: %s - so the "
-                 "connection was refused", named(s), why);
+        snprintf(text, sizeof(text), "%s is not the server it was: %s. Kosmos "
+                                     "didn't connect", named(s), why);
         become(s, SHARE_STATE_REFUSED, text);
         return;
 
     case SFTPFS_NO_SFTP:
-        snprintf(text, sizeof(text), "%s let %s sign in and offers no SFTP",
+        snprintf(text, sizeof(text), "%s accepts %s but offers no SFTP",
                  named(s), s->pub.account);
         become(s, SHARE_STATE_REFUSED, text);
         return;
@@ -4740,7 +4744,7 @@ static void start_remote(struct server *s)
     r = net_client_connect(&s->conn, address, (uint16_t)s->port);
 
     if (r != NET_OK) {
-        snprintf(why, sizeof(why), "it could not be reached (the network said %u)",
+        snprintf(why, sizeof(why), "couldn't reach it (the network said %u)",
                  (unsigned)r);
         s->settled = true;
 
@@ -5127,19 +5131,19 @@ static bool sftp_change(const struct disk_request *rq, const struct where *w,
     server_label(s, label, sizeof(label));
 
     if (rq->op == DISK_OP_SETATTR) {
-        said(rp, DISK_ERR_BAD_OP, "%s keeps its files' attributes itself: setting "
-             "one over %s is not done yet", label, proto_word(s), "");
+        said(rp, DISK_ERR_BAD_OP, "%s keeps its own file attributes: Kosmos "
+                                  "can't set them over %s yet", label, proto_word(s), "");
         return false;
     }
 
     if (rq->op == DISK_OP_FORMAT) {
-        said(rp, DISK_ERR_READ_ONLY, "%s is another computer, and is not formatted "
-             "from here", label, "", "");
+        said(rp, DISK_ERR_READ_ONLY, "%s is another computer: you can't format "
+                                     "it from here", label, "", "");
         return false;
     }
 
     if (w->inside[0] == '\0') {
-        said(rp, DISK_ERR_DENIED, "%s's top folder is not changed from here", label,
+        said(rp, DISK_ERR_DENIED, "you can't change %s's top folder from here", label,
              "", "");
         return false;
     }
@@ -5171,8 +5175,8 @@ static bool sftp_change(const struct disk_request *rq, const struct where *w,
                 || w2.inside[0] == '\0') {
                 helds = h->next;
                 free(h);
-                said(rp, DISK_ERR_BAD_OP, "a rename stays on %s: copy it to put it "
-                     "anywhere else", label, "", "");
+                said(rp, DISK_ERR_BAD_OP, "you can only rename it inside %s: "
+                                          "copy it to put it anywhere else", label, "", "");
                 return false;
             }
 
@@ -5296,7 +5300,7 @@ static void key_page(struct disk_request *req, struct disk_reply *rep)
     }
 
     if (s == NULL || !remote(s) || !s->proved) {
-        refuse(rep, SHARE_ERR_UNKNOWN, "no key has been proved by that server");
+        refuse(rep, SHARE_ERR_UNKNOWN, "that server hasn't proved its key");
         return;
     }
 
@@ -5378,8 +5382,8 @@ static bool files_op(const struct disk_request *rq, uint64_t sender, long *cap,
             said(rp, DISK_ERR_READ_ONLY, "%s's %s is open read only", label,
                  w.tree->name, "");
         } else {
-            said(rp, DISK_ERR_READ_ONLY, "%s holds servers and their shares, "
-                 "and is read only", "/Network", "", "");
+            said(rp, DISK_ERR_READ_ONLY, "%s has only servers and their shares; "
+                                         "you can't write to it", "/Network", "", "");
         }
         return false;
 
@@ -5688,7 +5692,7 @@ static void gone_and_back(struct server *s, uint64_t now)
         if (s->waiting && now - from >= AWAY_SECONDS * counter_hz) {
             char reason[64];
 
-            snprintf(reason, sizeof(reason), "nothing heard from it for %u seconds",
+            snprintf(reason, sizeof(reason), "it said nothing for %u seconds",
                      AWAY_SECONDS);
             away_because(s, reason, true);
             tell(s);
@@ -5712,7 +5716,7 @@ static void gone_and_back(struct server *s, uint64_t now)
             char reason[96];
 
             snprintf(reason, sizeof(reason), took
-                     ? "it took the connection and did not answer within %u seconds"
+                     ? "it connected and did not answer within %u seconds"
                      : "it did not answer within %u seconds", ANSWER_SECONDS);
             s->settled = true;
             away_because(s, reason, false);
@@ -5752,7 +5756,7 @@ static void deadlines(void)
             bool took = took_connection(s);
 
             snprintf(why, sizeof(why), took
-                     ? "%s took the connection and did not answer within %u seconds"
+                     ? "%s connected and did not answer within %u seconds"
                      : "%s did not answer within %u seconds",
                      s->pub.address, ANSWER_SECONDS);
             s->settled = true;
@@ -5936,10 +5940,10 @@ void smbfs_server(long endpoint_cap, long net_cap, long console_cap, long keyrin
     }
 
     smb_kit_start(net_cap);
-    say(console, "smbfs: SMB 2 and 3, idle until a share is connected\n");
+    say(console, "smbfs: SMB 2 and 3, idle until you connect a share\n");
 
     if (keyring >= 0 && kosmos_thread_start(at_start_main, 0) < 0) {
-        say(console, "smbfs: the remembered shares could not be connected at start\n");
+        say(console, "smbfs: couldn't connect the remembered shares at start\n");
     }
 
     for (;;) {

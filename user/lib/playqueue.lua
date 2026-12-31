@@ -469,8 +469,8 @@ function Queue:open_song(pos, from_s)
 
   if (st.channels or 0) < 1 or st.channels > 2 then
     src:close()
-    return nil, ("%d channels: the Playback Kit plays one or two, and mixing down "
-                 .. "is not built yet"):format(st.channels or 0)
+    return nil, ("%d channels: Kosmos only plays one or "
+                 .. "two for now"):format(st.channels or 0)
   end
 
   local dec, derr = src:decoder(si, 1, "untrimmed")
@@ -667,7 +667,7 @@ function Queue:feed(deadline)
         d.drained = true
       elseif len > 0 then
         if fname and fname ~= d.fmt then
-          self:said(("the decoder gave %s where %s was asked"):format(fname, d.fmt), d.pos)
+          self:said(("the decoder gave %s instead of %s"):format(fname, d.fmt), d.pos)
           d.drained = true
         else
           if not d.sent then

@@ -68,7 +68,7 @@ end
 
 if want.stop then
   if not fs.getattr("/Running/" .. NAME) then
-    said("nothing is being recorded")
+    said("there is no recording to stop")
     return
   end
 
@@ -84,7 +84,7 @@ if want.stop then
 end
 
 if fs.getattr("/Running/" .. NAME) then
-  said("the screen is already being recorded - record-screen stop")
+  said("a recording is already running - record-screen stop ends it")
   return
 end
 
@@ -103,7 +103,7 @@ if not fs.getattr(wmproto.REMOTE) then
                                               args = args })
 
   if type(reply) ~= "table" or reply.ok == false then
-    said("the desktop would not start it: "
+    said("the desktop couldn't start it: "
          .. tostring(type(reply) == "table" and reply.error or why))
     return
   end
@@ -174,7 +174,7 @@ if not want.now then
       local stop = req.type == "stop"
 
       pcall(sys.reply, who, stop and { ok = false, error = "stopped before it began" }
-                             or { ok = false, error = "only stop is asked of " .. NAME })
+                             or { ok = false, error = NAME .. " understands only stop" })
 
       if stop then
         rec:stop()
@@ -215,7 +215,7 @@ while not stopping do
   if type(req) == "table" and req.type == "stop" then
     stopping, asker, reason = true, who, "asked to stop"
   elseif type(req) == "table" and who then
-    pcall(sys.reply, who, { ok = false, error = "only stop is asked of " .. NAME })
+    pcall(sys.reply, who, { ok = false, error = NAME .. " understands only stop" })
   end
 
   local now = sys.ticks()
@@ -265,12 +265,12 @@ if bytes then
        :format(path, frames, seconds, bytes, behind, reason))
   use("/Kosmos/Libraries/notify.lua").post{
     title = "Screen recording saved",
-    body = (path:match("([^/]+)$") or path) .. " in Captures - press to open it",
+    body = ("%s is in Captures. Press to open it."):format(path:match("([^/]+)$") or path),
     open = path }
 else
   -- Why the recording ended too: "no frame was recorded" alone hid the
   -- encoder refusing the M700's first frame (7 December 2026).
-  said("the film was not kept: " .. tostring(why) .. " (" .. tostring(reason) .. ")")
+  said("couldn't save the film: " .. tostring(why) .. " (" .. tostring(reason) .. ")")
 end
 
 if asker then

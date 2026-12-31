@@ -267,9 +267,9 @@ local function open(spec, mode)
         local s = ui.sheet{ title = ("Replace %s?"):format(chosen), w = SW, h = SH }
 
         s:put(ui.label{ x = 18, y = 50, role = "ui", color = "text_dim",
-                        text = "A file with that name is already here. Replacing it" })
+                        text = "There is already a file with that name. If you" })
         s:put(ui.label{ x = 18, y = 70, role = "ui", color = "text_dim",
-                        text = "writes over what it holds." })
+                        text = "replace it, you lose what is in it." })
 
         local function done()
           s:close()

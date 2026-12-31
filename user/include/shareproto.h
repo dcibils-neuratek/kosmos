@@ -200,7 +200,7 @@ struct share_key {
 _Static_assert(sizeof(struct share_key) <= DISK_DATA_MAX, "a key fits where a page does");
 
 _Static_assert(sizeof(struct share_ask) <= DISK_DATA_MAX,
-               "what a share is asked fits where a page of bytes does");
+               "a share's request fits in a page");
 _Static_assert(sizeof(struct share_server) == 336,
                "a server's status has no padding");
 _Static_assert(SHARE_PER_PAGE >= 3, "three servers a page");

@@ -59,7 +59,7 @@ local ERRORS = {
   [2] = "a notification needs a title",
   [3] = "the notification server could not tell who sent it",
   [4] = "the notification server has no room",
-  [5] = "that notification is no longer kept",
+  [5] = "that notification is no longer in the history",
   [6] = "that notification is another program's",
 }
 

@@ -528,7 +528,7 @@ local function words_of(l)
 
   if l.kind == "action" then return "* " .. tostring(l.who), text end
   if l.kind == "topic" then return nil, tostring(l.who) .. " set the topic: " .. text end
-  if l.kind == "kick" then return nil, tostring(l.who) .. " was removed " .. text end
+  if l.kind == "kick" then return nil, ("Removed %s: %s"):format(tostring(l.who), text) end
   if l.kind == "mode" then return nil, tostring(l.who) .. " sets " .. text end
   if l.kind == "info" or l.kind == "error" or l.kind == "notice" and not l.who then
     return nil, text
@@ -1008,8 +1008,8 @@ function topic:draw(g)
     local n = net_info[c.net]
 
     about = n and (n.state .. (n.why and (": " .. n.why) or "")
-                   .. (n.plain and " - without TLS: what is said here can be read on the way" or ""))
-            or "chatd has not said how this network is"
+                   .. (n.plain and " - without TLS: others on the network can read this chat" or ""))
+            or "Chat doesn't know this network's state yet"
   end
 
   g:text(x, (self.h - gfx.height(SMALL)) // 2, ui.fitted(about, self.w - x - 16, SMALL),
@@ -1554,7 +1554,7 @@ local function ask_paste(text)
 
   sheet = ui.sheet{ title = ("Send %d lines?"):format(#lines), w = SW, h = SH }
   sheet:put(ui.label{ x = 18, y = 50, w = SW - 36, role = "ui", color = "text_dim",
-                      text = "Each line is sent as a message of its own." })
+                      text = "Chat sends each line as a separate message." })
   sheet:put(ui.label{ x = 18, y = 76, w = SW - 36, role = "ui",
                       text = ui.fitted(lines[1] or "", SW - 36, "ui") })
   put_buttons(sheet, SW, SH, {
@@ -1732,7 +1732,7 @@ end
 local function nick_note(nick)
   nick = nick ~= "" and nick or "dan"
 
-  return ("Tried next if it is taken: %s_, %s__"):format(nick, nick)
+  return ("If someone has it, Chat tries: %s_, %s__"):format(nick, nick)
 end
 
 -- `v`: what to fill it with; `was`: the network's name, for Settings.
@@ -1953,7 +1953,7 @@ network_sheet = function(v, was)
             local c = know_conv(name, name, "server")
 
             add_line(c, { time = (clock.now() or {}).epoch, kind = "error",
-                          text = "Password not kept: " .. tostring(r2 and r2.why or why2) })
+                          text = "Password not saved: " .. tostring(r2 and r2.why or why2) })
             win.dirty = true
           end
         end)
@@ -2023,8 +2023,9 @@ local shown_change = {}
 local function change_sheet(net, n)
   sheet = ui.sheet{ title = "This is not the same server", w = 470, h = 300, warn = true, icon = "warning" }
   sheet:top(44)
-  sheet:text(("%s's certificate changed since you last connected, so nothing was sent to it. If the "
-              .. "server was set up again, ask its owner for the new certificate and compare."):format(net))
+  sheet:text(("%s's certificate changed since you last connected, so Chat sent nothing to it. If "
+              .. "the owner set the server up again, ask them for the new certificate and "
+              .. "compare."):format(net))
   sheet:box("Was", n.fingerprint)
   sheet:box("Now", n.changed)
   sheet:foot{ { "Don\u{2019}t Connect", close_sheet, true }, { "Trust the New One", function()
@@ -2038,7 +2039,7 @@ local function change_sheet(net, n)
     end)
   end } }
   win:add(sheet)
-  print("chat: " .. net .. " is not the server remembered")
+  print("chat: " .. net .. " is not the server Chat knows")
 end
 
 look_for_changes = function()
@@ -2169,7 +2170,7 @@ remove_sheet = function()
 
   sheet = ui.sheet{ title = ("Remove %s?"):format(net), w = 440, h = 200 }
   sheet:top(52)
-  sheet:text("Chat stops connecting to it. What was said stays in its files in /Home/Chat.")
+  sheet:text("Chat stops connecting to it. Its conversations stay in /Home/Chat.")
   sheet:foot{ { "Remove", function()
                   close_sheet()
                   ask({ type = "remove", network = net }, function() due = true end)
@@ -2318,7 +2319,7 @@ browse_sheet = function()
     local words
 
     if not n then
-      words = "chatd has not said how this network is"
+      words = "Chat doesn't know this network's state yet"
     elseif not l then
       words = n.state == "connected" and "Asking the server" or "Not connected"
     elseif l.state == "listing" then
@@ -2331,8 +2332,8 @@ browse_sheet = function()
       words = ("%s channels, %s shown - asked %s"):format(count_words(l.count or 0),
                                                         count_words(#f.list.items), ago_words(l.at))
       if l.state == "capped" then
-        words = words .. ". Only the first " .. count_words(l.count or 0)
-                .. " were kept: narrow the filter or ask for more people"
+        words = words .. ". Chat kept only the first " .. count_words(l.count or 0)
+                .. ": narrow the filter or ask for more people"
       end
     end
 

@@ -57,7 +57,7 @@ local most = 1
 -- leaves it. Remote Terminal's This Computer's Key... is the same key.
 if lead[1] == "--key" then
   if not sshclient_door then
-    print("ssh: this program was not handed the keyring's sshclient door")
+    print("ssh: this program has no access to the keyring's sshclient door")
     sys.exit(1)
   end
 
@@ -126,7 +126,7 @@ end
 local function remember(key)
   local ok, why = knownhosts.remember(here, key)
 
-  if not ok then say("ssh: the key was not kept: " .. tostring(why) .. "\n") end
+  if not ok then say("ssh: couldn't save the key: " .. tostring(why) .. "\n") end
 end
 
 --------------------------------------------------------------------------
@@ -191,8 +191,8 @@ local function handle(ev)
     local yes = read_line(true)
 
     if yes ~= "yes" then
-      s:disconnect("the key was not accepted")
-      finish(1, "the server's key was not accepted")
+      s:disconnect("the user did not accept the key")
+      finish(1, "you did not accept the server's key")
     end
 
     remember(ev.key)
@@ -203,7 +203,7 @@ local function handle(ev)
     sign_in()
   elseif ev.type == "host_changed" then
     say(("THE KEY OF %s HAS CHANGED:\n  %s\n"):format(here, ev.fingerprint))
-    say(("Somebody may be in the middle. If the machine was set up again, take its line out of %s.\n")
+    say(("Somebody may be in the middle. If someone set up the machine again, remove its line from %s.\n")
         :format(KNOWN))
     finish(1, nil)
   elseif ev.type == "refused" then

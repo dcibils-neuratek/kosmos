@@ -190,7 +190,7 @@ def main():
         return "\n    ".join(l.strip() for l in out.splitlines()
                               if "disk:" in l or "filesystem:" in l or "Kosmos partition" in l
                               or "Formatted" in l or "saved" in l or "kept on" in l
-                              or "mkfs" in l or "left alone" in l or "inside:" in l
+                              or "mkfs" in l or "alone" in l or "inside:" in l
                               or "outside:" in l)
 
     check(where in one and sectors in one and where in two and where in three,
@@ -211,7 +211,7 @@ def main():
           "block on a drive inside the machine is not a partition with nothing to "
           "lose:\n    %s" % shown(one))
 
-    check("holds no Kosmos filesystem" in one,
+    check("has no Kosmos filesystem" in one,
           "the disk server did not say the partition holds no Kosmos filesystem "
           "and `mkfs --yes` makes one:\n    %s" % shown(one))
 
@@ -224,7 +224,7 @@ def main():
           "the second boot did not save a file to /Home on the SATA disk:\n    %s"
           % shown(two))
 
-    check(re.search(r"inside:\tnil\tthat block is a drive's a disk server holds", one)
+    check(re.search(r"inside:\tnil\ta disk server uses that drive", one)
           is not None and re.search(r"outside:\t512", one) is not None,
           "a program's read of block %d, inside /Home's partition, was not refused "
           "on /Devices/disks, or block 1 outside it not answered:\n    %s"

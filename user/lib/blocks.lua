@@ -44,14 +44,14 @@ blocks.TRANSFER_MOST = 256 * 4096
 local ERRORS = {
   [1] = "the USB driver did not understand that",
   [2] = "no drive at that unit",
-  [3] = "that was not opened",
+  [3] = "that drive is not open",
   [4] = "more blocks than one read can move",
-  [5] = "that block is past the last",
-  [6] = "the drive failed it",
-  [7] = "that writes, and this endpoint only reads",
-  [8] = "every open slot is taken",
-  [9] = "the stick does not write out a cache",
-  [10] = "that block is a drive's a disk server holds - /Home, /Sandboxes or /Models - and only it reads it",
+  [5] = "that block is past the drive's end",
+  [6] = "the drive failed",
+  [7] = "this program may read the drive but not write to it",
+  [8] = "there is no room to open another drive",
+  [9] = "the stick can't write out its cache",
+  [10] = "a disk server uses that drive for /Home, /Sandboxes or /Models, and only it may read the drive",
 }
 
 local function trimmed(s)

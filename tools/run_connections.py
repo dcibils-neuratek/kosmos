@@ -163,10 +163,10 @@ def main():
         time.sleep(1.5)
         guest._read_available()
         said = guest.seen[mark:]
-        check(said.count("deskbar: Using Wi-Fi: the cable was unplugged") == 1,
+        check(said.count("deskbar: Using Wi-Fi: the cable disconnected") == 1,
               "the bar did not say once that the cable was unplugged")
         check(re.search(r"deskbar: network wifi-\d", said), "the bar did not draw Wi-Fi's arcs")
-        check(re.search(r"The cable was unplugged at \d", said), "the page did not say when the cable went")
+        check(re.search(r"The cable disconnected at \d", said), "the page did not say when the cable went")
         with open(SHOT.replace(".ppm", "-out.ppm"), "wb") as f:
             f.write(guest.screendump())
 

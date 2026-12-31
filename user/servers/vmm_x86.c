@@ -548,7 +548,7 @@ static void mmio(unsigned cpu, struct vcpu_regs *r)
     }
 
     if (!done) {
-        vmm_tell("the guest touched what is not there, at ", gpa, r->rip);
+        vmm_tell("the guest used an address with nothing at it: ", gpa, r->rip);
         fault();
         return;
     }
@@ -864,14 +864,14 @@ void vmm_machine_run(unsigned long index)
 
         if (why != VCPU_EXIT_TRAP) {
             kosmos_lock(&machine);
-            vmm_tell("the vCPU would not run: ", (unsigned long)why, cpu);
+            vmm_tell("couldn't run the vCPU: ", (unsigned long)why, cpu);
             kosmos_unlock(&machine);
             stop();
         }
 
         if (r->reason == 0xffffffffu || (r->reason & 0x80000000u) != 0) {
             kosmos_lock(&machine);
-            vmm_tell("the guest could not be entered: reason and error ", r->reason, r->error);
+            vmm_tell("couldn't enter the guest: reason and error ", r->reason, r->error);
             kosmos_unlock(&machine);
             stop();
         }

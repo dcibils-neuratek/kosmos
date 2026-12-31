@@ -89,7 +89,7 @@ end
 function places.from_path(path, volumes)
   path = tidy(path)
 
-  if path == "" then return nil, "nothing to make a place of" end
+  if path == "" then return nil, "there is no folder to add" end
 
   local name, within = on_drive(path)
 
@@ -106,7 +106,7 @@ function places.from_path(path, volumes)
       -- whichever stick next arrived under that name would be worse than none.
       --
       if not v.id then
-        return nil, name .. " has nothing to know it by once it is unplugged"
+        return nil, name .. " has no ID, so Kosmos can't find it again after you unplug it"
       end
 
       return { kind = "place", volume = v.id, within = within,
@@ -114,7 +114,7 @@ function places.from_path(path, volumes)
     end
   end
 
-  return nil, name .. " is not plugged in"
+  return nil, name .. " is not connected"
 end
 
 --

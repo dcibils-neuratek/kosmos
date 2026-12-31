@@ -348,7 +348,7 @@ def main():
             check(good in out, "%s: a good answer is %s" % (name, re.findall("ASKED\tgood.*", out) or out[-400:]))
             check(re.search(r"ASKED\tlong\t\[Of the .*\tdone length", out), "%s: the limit is %s" % (name, re.findall("ASKED\tlong.*", out)))
             check(re.search(r"ASKED\tfails\t\[Of the .*\tfailed Overloaded", out), "%s: a failure half way is %s" % (name, re.findall("ASKED\tfails.*", out)))
-            check(re.search(r"ASKED\trefused\t\[\]\t\[\]\tnone\tfailed the key was refused: " + SAID, out),
+            check(re.search(r"ASKED\trefused\t\[\]\t\[\]\tnone\tfailed the service refused the key: " + SAID, out),
                   "%s: a refused key is %s" % (name, re.findall("ASKED\trefused.*", out)))
             got = sent.get(name) or {"path": "", "headers": {}, "body": {}}
             body = got["body"]

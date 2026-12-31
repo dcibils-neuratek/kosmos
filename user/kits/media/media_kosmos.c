@@ -157,7 +157,7 @@ static int l_open(lua_State *L)
 
     if (s->src == NULL) {
         lua_pushnil(L);
-        lua_pushstring(L, why[0] ? why : "it is not a film or a song this kit reads");
+        lua_pushstring(L, why[0] ? why : "Kosmos can't read this film or song");
         return 2;
     }
 
@@ -313,7 +313,7 @@ static int l_packet_index(lua_State *L)
     }
 
     if (!p->held) {
-        return luaL_error(L, "this packet has been freed");
+        return luaL_error(L, "this packet no longer exists");
     }
 
     if (strcmp(k, "stream") == 0) {
@@ -347,7 +347,7 @@ const struct media_packet *kosmos_media_packet(lua_State *L, int at)
     struct packet *p = (struct packet *)luaL_checkudata(L, at, PACKET_MT);
 
     if (!p->held) {
-        luaL_error(L, "this packet has been freed");
+        luaL_error(L, "this packet no longer exists");
     }
 
     return &p->p;
@@ -456,7 +456,7 @@ static int l_decoder(lua_State *L)
 
     if (d->d == NULL) {
         lua_pushnil(L);
-        lua_pushstring(L, why[0] ? why : "this stream will not decode");
+        lua_pushstring(L, why[0] ? why : "Kosmos can't decode this stream");
         return 2;
     }
 
@@ -548,7 +548,8 @@ static int l_picture(lua_State *L)
 
     if (f.format != MEDIA_YUV420 || f.planes != 3) {
         lua_pushnil(L);
-        lua_pushstring(L, "this film's pictures are not 4:2:0, which is all this plays yet");
+        lua_pushstring(L, "Kosmos can't play this film yet: its pictures are "
+                          "not 4:2:0");
         return 2;
     }
 

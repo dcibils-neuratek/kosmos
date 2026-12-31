@@ -623,7 +623,7 @@ end
 local function contents_xml(p, doc, column_mm, page_of)
   local out, listed = {}, outline.listed(doc.body, p.contents.levels)
 
-  if #listed == 0 then listed[1] = { text = "Headings are listed here.", deep = 0 } end
+  if #listed == 0 then listed[1] = { text = "Your headings appear here.", deep = 0 } end
 
   for i, h in ipairs(listed) do
     local begins = i == 1 and ('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'

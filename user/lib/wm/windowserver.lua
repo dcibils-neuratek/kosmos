@@ -31,7 +31,7 @@ local ERRORS = {
   [1] = "a request it does not know",
   [2] = "it has no screen",
   [3] = "no region came, or it would not map",
-  [4] = "the region does not hold what was said",
+  [4] = "the region is too small for the request",
   [5] = "it has no memory for that",
   [6] = "composing before a back buffer and a scene",
   [7] = "the scene says more than its region holds",
@@ -97,7 +97,7 @@ return function()
     if not cap then
       if not said_private then
         said_private = true
-        print(("wm: a %dx%d picture with no region of its own is not composed by the "
+        print(("wm: a %dx%d picture has no region of its own, so it never reaches the "
                .. "window server"):format(s:size()))
       end
 
@@ -116,7 +116,7 @@ return function()
 
     if not ok then
       spare[#spare + 1] = slot
-      print(("wm: the window server was not given a %dx%d picture: %s"):format(w, h, why))
+      print(("wm: couldn't give the window server a %dx%d picture: %s"):format(w, h, why))
       return nil
     end
 

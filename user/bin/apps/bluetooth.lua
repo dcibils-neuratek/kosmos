@@ -372,7 +372,7 @@ local off_note = ui.view{
   draw = function(self, g)
     if state and state.present and not state.on then
       local a = "Bluetooth is off."
-      local b = "Keyboards and mice paired with this machine are not connected."
+      local b = "Your paired keyboards and mice are not connected."
 
       g:text((self.w - gfx.measure(a)) // 2, self.h // 2 - gfx.height(), a, "text_dim")
       g:text((self.w - gfx.measure(b)) // 2, self.h // 2 + 4, b, "text_dim")
@@ -440,7 +440,7 @@ local function show_adding(d, s)
     said.text = "Not added: " .. s.pair_why .. "."
     button.text = "Close"
   elseif s.pairing == "done" then
-    said.text = name_of(d) .. " is added."
+    said.text = ("Added %s."):format(name_of(d))
     button.text = "Done"
   else
     said.text = d.kind == "mouse" and "Connecting\u{2026}"
@@ -494,7 +494,7 @@ ask_forget = function(d)
 
   sheet = ui.sheet{ title = "Forget " .. name_of(d) .. "?", w = 400, h = 150 }
   sheet:put(ui.label{ x = 18, y = 44, w = 364, color = "text_dim", role = "ui",
-                      text = "It is disconnected, and has to be added again to be used." })
+                      text = "Kosmos disconnects it. To use it again, add it again." })
 
   local cancel = ui.button{ x = 198, y = 106, w = 82, text = "Cancel" }
   local forget = ui.button{ x = 290, y = 106, w = 92, text = "Forget", go = true }

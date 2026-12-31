@@ -386,8 +386,8 @@ def main():
             # could have prevented, and is said rather than failed. The
             # thread away longer than that, past what the machine was held
             # off, is Kosmos's, and fails.
-            machine = re.search(r"^listen: the device holds ([\d.]+) ms; the machine was "
-                                r"held off ([\d.]+) ms", guest.seen[seen:], re.M)
+            machine = re.search(r"^listen: the device holds ([\d.]+) ms; the machine "
+                                r"stopped for ([\d.]+) ms", guest.seen[seen:], re.M)
             holds, off = (float(machine.group(1)), float(machine.group(2))) \
                 if machine else (0.0, 0.0)
             check(machine is not None, "listen did not say how the machine held")
@@ -525,7 +525,7 @@ def say_starved(seen):
     off for longer than its sound device holds, and `gate.py` runs the suite
     again alone."""
     off = [(float(ms), float(holds)) for holds, ms in
-           re.findall(r"the device holds ([\d.]+) ms; the machine was held off ([\d.]+) ms", seen)]
+           re.findall(r"the device holds ([\d.]+) ms; the machine stopped for ([\d.]+) ms", seen)]
     long = [ms for ms, holds in off if ms >= holds > 0]
 
     if long:
@@ -574,7 +574,7 @@ def main_loaded():
         deadline = time.monotonic() + 150
 
         while (time.monotonic() < deadline
-               and "video: the machine was held off" not in guest.seen[mark:]):
+               and "video: the machine stopped for" not in guest.seen[mark:]):
             time.sleep(0.3)
             guest._read_available()
 
@@ -596,7 +596,7 @@ def main_loaded():
                        r"its input ran dry (\d+) times", said)
     check(report, "the Video app did not report how its sound held:\n"
           + said[-900:])
-    held = re.search(r"video: the machine was held off ([\d.]+) ms", said)
+    held = re.search(r"video: the machine stopped for ([\d.]+) ms", said)
     check(held, "the Video app did not say how long the machine was held "
           "off:\n" + said[-900:])
 

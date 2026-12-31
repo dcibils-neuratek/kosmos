@@ -174,17 +174,17 @@ struct audio_ring {
  * plausible number that is simply never right.
  */
 _Static_assert(offsetof(struct audio_ring, write) == 16,
-               "the client's index moved; both sides must be rebuilt");
+               "the client's index moved; rebuild both sides");
 _Static_assert(offsetof(struct audio_ring, read) == 20,
-               "the server's index moved; both sides must be rebuilt");
+               "the server's index moved; rebuild both sides");
 _Static_assert(offsetof(struct audio_ring, frames_played) == 24,
                "the position moved, or needs padding it does not have");
 _Static_assert(offsetof(struct audio_ring, spectra) == 32,
-               "the spectra's count moved; both sides must be rebuilt");
+               "the spectra's count moved; rebuild both sides");
 _Static_assert(offsetof(struct audio_ring, spectrum) == 40,
-               "the spectra moved; both sides must be rebuilt");
+               "the spectra moved; rebuild both sides");
 _Static_assert(sizeof(struct audio_spectrum) == 80,
-               "a spectrum changed size; both sides must be rebuilt");
+               "a spectrum changed size; rebuild both sides");
 _Static_assert(sizeof(struct audio_ring) <= AUDIO_RING_DATA,
                "the header has grown into the samples");
 

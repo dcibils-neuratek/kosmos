@@ -40,7 +40,7 @@ if words[1] == "install" and words[2] then
 elseif words[1] == "back" then
   local ok, why = update.back()
 
-  finish(ok, why, "the Kosmos from before is the next to start")
+  finish(ok, why, "the Kosmos from before starts next")
 elseif words[1] == "started" then
   local wmproto = words[2] == "desktop" and use("/Kosmos/Libraries/wmproto.lua")
   local second = sys.info().tick_hz or 250
@@ -64,7 +64,7 @@ elseif words[1] == "started" then
   update.wait()                         -- something else may be asking of the stick
   local ok, why = update.started()      -- the update server says how it went
 
-  if not ok then print("system: this start could not be written down: " .. tostring(why)) end
+  if not ok then print("system: couldn't record this start: " .. tostring(why)) end
 elseif not words[1] then
   local r, why = update.state()
 
@@ -74,11 +74,11 @@ elseif not words[1] then
         r.place == 0 and "started from the network or from a stick with one place"
         or ("started from place %d on the stick"):format(r.place)))
 
-  if r.back then print("A new Kosmos was started and did not reach the desktop. This is the one from before.") end
+  if r.back then print("The new Kosmos did not reach the desktop. This is the one from before.") end
   if r.phase == "writing" then print(("Writing a new one: %d%%"):format(r.done * 100 // math.max(1, r.total))) end
-  if r.phase == "checking" then print("At work.") end
-  if r.phase == "failed" then print("The last update was not done: " .. r.why) end
+  if r.phase == "checking" then print("Checking the update.") end
+  if r.phase == "failed" then print("The last update failed: " .. r.why) end
   if r.trying ~= 0 then print("A new one starts next, from place " .. r.trying .. ".") end
 else
-  print("system: install FOLDER, back, or nothing for how it stands")
+  print("system: install FOLDER, back, or nothing for its state")
 end

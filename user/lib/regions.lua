@@ -123,7 +123,7 @@ function regions.read_file(path, r, size)
   if not ok then return nil, tostring(data) end
 
   if type(data) ~= "string" then
-    return nil, tostring(oops or why or "not a file that can be read")
+    return nil, tostring(oops or why or "not a readable file")
   end
 
   local put, refused = sys.region_write(r.cap, 0, data)

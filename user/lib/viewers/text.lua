@@ -27,7 +27,7 @@ function viewer.open(view, path, _, place)
 
   local body, why = fs.read(path)
 
-  if type(body) ~= "string" then return nil, "it would not open: " .. tostring(why or "not text") end
+  if type(body) ~= "string" then return nil, "couldn't open it: " .. tostring(why or "not text") end
 
   local scale = 1
   local code = view.kind == "code"

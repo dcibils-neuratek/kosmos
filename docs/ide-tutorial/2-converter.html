@@ -34,7 +34,7 @@ p.caption { font-size: 14px; color: #6b7280; margin-top: 0; }
 <p class="caption">What you will have at the end of this lesson.</p>
 
 <h2>Start a project</h2>
-<p>As in lesson 1: <b class="ui">New</b>, <b class="ui">New Project</b>, <b class="ui">Lua app</b>, the <b class="ui">Hello Window</b> template, and the name <code>Converter</code>. Then select everything in <code>hello.lua</code> after the line that uses the UI kit, and delete it: this time the window is built from nothing.</p>
+<p>As in lesson 1: <b class="ui">New</b>, <b class="ui">New Project</b>, <b class="ui">Lua app</b>, the <b class="ui">Hello Window</b> template, and the name <code>Converter</code>. Then select everything in <code>hello.lua</code> after the line that uses the UI kit, and delete it: this time you build the window from nothing.</p>
 
 <h2>A table of what it knows</h2>
 <pre>local CONVERSIONS = {
@@ -87,7 +87,7 @@ which.on_change = function() work_out() end</pre>
   which.value = c[3]
   work_out()
 end</pre>
-<p>The answer becomes the question, and the conversion turns round, using the third column of the table. Setting a field's text from the program moves nothing by itself, so the caret is put at the end as a person would expect it.</p>
+<p>The answer becomes the question, and the conversion turns round, using the third column of the table. Setting a field's text from the program moves nothing by itself, so the program puts the caret at the end, where a person expects it.</p>
 <p class="tip">The finished lesson is in <b class="ui">Lesson's Project</b>, under the three dots: <code>02-Converter</code>.</p>
 
 <h2>Try changing</h2>
@@ -98,10 +98,10 @@ end</pre>
 </ul>
 
 <h2>How Kosmos does it</h2>
-<p>A key reaches whichever control has the focus - here the field - and only it. The field keeps its own words and caret, and calls <code>on_change</code>; your program changes the label and says the window is dirty; the UI kit sends Astra what changed, and only that part of the screen is drawn again. Measured on the ThinkCentre, a key reaches the screen in about two and a half milliseconds.</p>
+<p>A key reaches whichever control has the focus - here the field - and only it. The field keeps its own words and caret, and calls <code>on_change</code>; your program changes the label and says the window is dirty; the UI kit sends Astra what changed, and Astra draws only that part of the screen again. Measured on the ThinkCentre, a key reaches the screen in about two and a half milliseconds.</p>
 
 <h2>The real thing</h2>
-<p>Kosmos's Preferences is built of these controls: dropdowns, fields and switches, each saving a setting the moment it changes. Open the IDE's <b class="ui">System</b> tab, then <code>/Kosmos/Apps</code>, then <code>preferences.lua</code>.</p>
+<p>Kosmos's Preferences uses these controls: dropdowns, fields and switches, each saving a setting the moment it changes. Open the IDE's <b class="ui">System</b> tab, then <code>/Kosmos/Apps</code>, then <code>preferences.lua</code>.</p>
 <p class="nav"><a href="1-hello-button.html">Previous: Hello, button</a> - <a href="index.html">Contents</a> - <a href="3-notes.html">Next: Notes</a></p>
 </body>
 </html>

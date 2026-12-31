@@ -414,15 +414,15 @@ function netshares.away_words(rec, since)
   local parts = {}
 
   parts[#parts + 1] = since and ("Nothing since " .. since .. ".")
-                      or "Nothing heard from it."
+                      or "It sends nothing."
 
   if rec.trying then
     parts[#parts + 1] = "Trying now."
   elseif (rec.next_try_ms or 0) > 0 then
-    parts[#parts + 1] = ("The next try is in %d s."):format((rec.next_try_ms + 999) // 1000)
+    parts[#parts + 1] = ("Trying again in %d s."):format((rec.next_try_ms + 999) // 1000)
   end
 
-  parts[#parts + 1] = "What is below is the folder as it was then."
+  parts[#parts + 1] = "Below is the folder as it was then."
 
   return title, table.concat(parts, " ")
 end

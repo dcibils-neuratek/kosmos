@@ -90,7 +90,7 @@ while true do
 
     if sock:send(to, port, text) then break end
 
-    why = "it would not leave"
+    why = "couldn't send it"
     sock:close()
     sock = nil
   end

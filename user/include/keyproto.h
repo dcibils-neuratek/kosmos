@@ -189,6 +189,6 @@ _Static_assert(sizeof(struct key_long_request) == 1808, "key_long_request has no
 _Static_assert(sizeof(struct key_long_reply) == 1552, "key_long_reply has no padding");
 _Static_assert(sizeof(struct key_long_request) <= 2048, "a long request fits in one message");
 _Static_assert(sizeof(struct key_long_request) != sizeof(struct key_request),
-               "the two shapes are told apart by their length");
+               "a different length tells the two shapes apart");
 
 #endif /* KOSMOS_KEYPROTO_H */

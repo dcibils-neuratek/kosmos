@@ -88,7 +88,7 @@ void powerbutton_server(long console_cap)
 
     if (mapped < 0) {
         say(console,
-            "powerbutton: the controller's registers could not be mapped\n");
+            "powerbutton: couldn't map the controller's registers\n");
         kosmos_exit(1);
     }
 
@@ -101,7 +101,7 @@ void powerbutton_server(long console_cap)
      * harmless.
      */
     if ((mmio_read32(base + PL061_PERIPH_ID0) & 0xffu) != 0x61u) {
-        say(console, "powerbutton: that window is not a PL061\n");
+        say(console, "powerbutton: the device at that address is not a PL061\n");
         kosmos_exit(1);
     }
 
@@ -123,9 +123,8 @@ void powerbutton_server(long console_cap)
 
     if (irq < 0) {
         say_begin(&line);
-        say_text(&line, "powerbutton: interrupt ");
+        say_text(&line, "powerbutton: the kernel refused interrupt ");
         say_dec(&line, dev.intid);
-        say_text(&line, " was refused");
         say_send(console, &line);
         kosmos_exit(1);
     }
@@ -137,7 +136,7 @@ void powerbutton_server(long console_cap)
 
     for (;;) {
         if (kosmos_irq_wait(irq) != 0) {
-            say(console, "powerbutton: the interrupt line went away\n");
+            say(console, "powerbutton: lost the interrupt line\n");
             kosmos_exit(1);
         }
 

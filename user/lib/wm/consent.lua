@@ -118,7 +118,7 @@ return function(env)
 
     if not ok then
       kept = list
-      print("wm: the answer is kept until the machine is turned off: " .. tostring(why))
+      print("wm: couldn't save the answer; it lasts until the machine turns off: " .. tostring(why))
     end
   end
 
@@ -183,7 +183,7 @@ return function(env)
 
   -- The question, for the sheet that shows it and nobody else.
   function M.asked(pid)
-    if not question or question.pid ~= pid then return { ok = false, error = "nothing is asked of you" } end
+    if not question or question.pid ~= pid then return { ok = false, error = "there is no question for you" } end
 
     return { ok = true, driver = question.driver.name, app = question.app_name,
              runner = question.driver.id == "automations", what = question.what,
@@ -192,7 +192,7 @@ return function(env)
 
   -- The person's answer, from that sheet.
   function M.answer(pid, on)
-    if not question or question.pid ~= pid then return { ok = false, error = "nothing is asked of you" } end
+    if not question or question.pid ~= pid then return { ok = false, error = "there is no question for you" } end
 
     keep(question, on == true)
     print(("wm: %s %s use %s"):format(question.driver.name, on and "may" or "may not", question.app_name))

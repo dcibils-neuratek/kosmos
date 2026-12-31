@@ -340,7 +340,7 @@ int main(int argc, char **argv)
         sftpfs_begin(c.fs, "diego", "correct horse", 13, NULL, other, 0);
         wait_for(&c, NULL, SFTPFS_ENDED, 10);
         check(sftpfs_ending(c.fs) == SFTPFS_CHANGED, "a changed key is refused as that");
-        check(strstr(sftpfs_why(c.fs), "was expected") != NULL, "and says which was expected");
+        check(strstr(sftpfs_why(c.fs), "expected") != NULL, "and says which was expected");
         close_conn(&c);
     }
 

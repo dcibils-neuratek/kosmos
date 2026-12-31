@@ -198,7 +198,7 @@ local function inside(rest)
   local s = llm.stats()
   if not s or s.state == "empty" then
     ring:close()
-    print("llm: no model is loaded - ask Xavier something first")
+    print("llm: there is no model in memory - ask Xavier something first")
     return
   end
 
@@ -226,7 +226,7 @@ local function inside(rest)
   for _, r in ipairs(seen) do read = read + (r.reading and 1 or 0) end
 
   print(("%d tokens recorded, %d read and %d written%s"):format(#seen, read, #seen - read,
-        ring.skipped > 0 and (", " .. ring.skipped .. " written over before they were read") or ""))
+        ring.skipped > 0 and (", " .. ring.skipped .. " replaced before llm read them") or ""))
   if #seen > 0 then layer_lines(seen[#seen], text_at) end
 end
 

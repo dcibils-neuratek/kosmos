@@ -86,7 +86,7 @@ if words[1] and not tonumber(words[1]) then
 end
 
 if target == "\0\0\0\0" then
-  print("ping: there is no gateway configured, and no address was given")
+  print("ping: there is no gateway, and you gave no address")
   return
 end
 

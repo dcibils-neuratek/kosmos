@@ -53,7 +53,7 @@ local frame = BROADCAST .. card.mac .. ETHERTYPE .. BODY
 print(("sending %d bytes"):format(#frame))
 
 if not sys.net_send(frame) then
-  print("netframe: the card would not take it")
+  print("netframe: the card refused it")
   return
 end
 

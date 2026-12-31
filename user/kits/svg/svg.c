@@ -34,7 +34,7 @@ static struct svg *check_svg(lua_State *L)
 {
     struct svg *svg = *(struct svg **)luaL_checkudata(L, 1, SVG_MT);
 
-    if (svg == NULL) luaL_error(L, "svg: the picture was freed");
+    if (svg == NULL) luaL_error(L, "svg: the picture no longer exists");
     return svg;
 }
 

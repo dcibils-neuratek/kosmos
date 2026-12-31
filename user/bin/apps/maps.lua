@@ -565,7 +565,7 @@ local function find_in_world(text)
   local number = tiles.find(text)
 
   if not number then
-    world.said = "the search could not be asked"
+    world.said = "couldn't start the search"
     return false
   end
 
@@ -859,7 +859,7 @@ local function draw_controls(s)
 
   if net then
     credit = "OpenFreeMap  \u{a9} OpenMapTiles  \u{a9} OpenStreetMap"
-             .. ((made_up and region_shown) and "  \u{b7}  Port Alder is made up" or "")
+             .. ((made_up and region_shown) and "  \u{b7}  Port Alder is fictional" or "")
   end
   local cw = gfx.measure(credit) + 16
   local ch = gfx.height() + 6

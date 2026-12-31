@@ -81,7 +81,7 @@ uint8_t *picture_file_read(const char *path, uint64_t max, size_t *n, const char
     }
 
     if (st.size == 0 || st.size > max) {
-        *why = st.size == 0 ? "the file is empty" : "the file is larger than it can be";
+        *why = st.size == 0 ? "the file is empty" : "the file is too large";
         return NULL;
     }
 
@@ -98,7 +98,7 @@ uint8_t *picture_file_read(const char *path, uint64_t max, size_t *n, const char
 
         if (got <= 0) {
             free(bytes);
-            *why = "the file could not be read";
+            *why = "couldn't read the file";
             return NULL;
         }
 
@@ -164,7 +164,7 @@ static void push_facts(lua_State *L, const struct picture_facts *f)
 static int fail(lua_State *L, const char *why)
 {
     lua_pushnil(L);
-    lua_pushstring(L, why ? why : "it could not be done");
+    lua_pushstring(L, why ? why : "couldn't do it");
     return 2;
 }
 
@@ -197,7 +197,7 @@ static struct picture_held *check_picture(lua_State *L, int index)
     struct picture_held *p = luaL_checkudata(L, index, PICTURE_MT);
 
     if (p->rows == NULL) {
-        luaL_error(L, "this picture was freed");
+        luaL_error(L, "this picture no longer exists");
     }
 
     return p;
@@ -492,7 +492,7 @@ static int l_turn(lua_State *L)
         why = "there is no room to write it";
         r = PICTURE_REFUSED;
     } else if (r == PICTURE_OK && !whole_file(path, &o)) {
-        why = "the file could not be written";
+        why = "couldn't write the file";
         r = PICTURE_REFUSED;
         broken = true;
     }
@@ -659,7 +659,8 @@ static int l_develop(lua_State *L)
     struct gfx_develop d = develop_field(L, 3);
     double scale = luaL_checknumber(L, 4);
 
-    luaL_argcheck(L, w == sw && h == sh, 2, "the two surfaces are of one size");
+    luaL_argcheck(L, w == sw && h == sh, 2, "the two surfaces need the same "
+                                            "size");
     luaL_argcheck(L, scale > 0, 4, "a scale is more than 0");
 
     struct gfx_develop_part of = { 0 };

@@ -45,7 +45,7 @@ sys = { ticks = function() return 0 end,
         budget = function(co, n)
           local function spent()
             debug.sethook(co, spent, "", 1)
-            error("it ran too long, and was stopped")
+            error("it ran too long, so Kosmos stopped it")
           end
           debug.sethook(co, spent, "", n)
         end }

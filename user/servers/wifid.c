@@ -318,8 +318,8 @@ static void radio_push(unsigned kind, const void *bytes, unsigned length)
 
     if (wifi_ring_space(write, read) == 0) {
         if (w.full++ == 0) {
-            say(console, "wifid: the radio's ring is full; what the station "
-                         "asks for is dropped until the driver takes it");
+            say(console, "wifid: the radio's ring is full; requests drop until "
+                         "the driver reads it");
         }
         return;
     }
@@ -465,7 +465,7 @@ static void radio_look(void)
         say_hex(&line, w.wring->product, 4);
         say_text(&line, ", ");
         put_mac(&line, w.address);
-        say_text(&line, "; /Devices/wifi answers with it");
+        say_text(&line, "; /Devices/wifi uses it");
         say_send(console, &line);
     } else if (state != WIFI_RADIO_READY && w.ready) {
         w.ready = false;
@@ -487,7 +487,7 @@ static void radio_look(void)
         say_text(&line, kind == WIFI_DOWN_TUNE ? "tune"
                         : kind == WIFI_DOWN_KEY ? "take a key"
                         : kind == WIFI_DOWN_JOIN ? "join"
-                        : kind == WIFI_DOWN_LEAVE ? "leave" : "do what it was asked");
+                        : kind == WIFI_DOWN_LEAVE ? "leave" : "do what wifid asked");
         say_text(&line, " (");
         if (result < 0) {
             say_text(&line, "-");
@@ -591,7 +591,7 @@ static void radio_attach(void)
         } else {
             s->door = -1;           /* refused */
             say_begin(&line);
-            say_text(&line, "wifid: a radio's driver would not take its ring (");
+            say_text(&line, "wifid: a radio's driver refused its ring (");
             say_dec(&line, rep.error);
             say_text(&line, ")");
             say_send(console, &line);
@@ -1506,7 +1506,8 @@ static void auto_ended(void)
     say_begin(&line);
     say_text(&line, "wifid: ");
     say_ssid(&line, autojoin.ssid, autojoin.ssid_length);
-    say_text(&line, " refused its remembered password; not joined by itself again");
+    say_text(&line, " refused its saved password; Kosmos won't join it by "
+                    "itself again");
     say_send(console, &line);
 }
 
@@ -1761,7 +1762,8 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
         w.mode = MODE_DRIVER;
     } else {
         w.mode = MODE_NONE;
-        say(console, "wifid: no radio: no door to a radio's driver, or no memory for its ring");
+        say(console, "wifid: no radio: couldn't reach its driver, or no memory "
+                     "for its ring");
     }
 
     if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {
@@ -1776,9 +1778,9 @@ void wifid_server(long console_cap, long control_cap, long frames_cap,
 
     say_begin(&line);
     if (w.mode == MODE_DRIVER) {
-        say_text(&line, "wifid: a radio in a driver is asked for; /Devices/wifi "
-                        "answers, and the station starts when the driver "
-                        "offers the radio");
+        say_text(&line, "wifid: waiting for a driver's radio; /Devices/wifi "
+                        "answers, and the station starts when the driver offers "
+                        "it");
     } else {
         say_text(&line, "wifid: a simulated radio, ");
         put_mac(&line, addr);

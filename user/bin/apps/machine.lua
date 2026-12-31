@@ -171,7 +171,7 @@ if named then
   out(("Named by %s; built for %s")
       :format(info.machine_source or "the firmware", b.platform or "?"))
 else
-  out(("Not named by the firmware: %s")
+  out(("The firmware gives no name: %s")
       :format(info.machine_source or "no reason given"))
 end
 
@@ -494,7 +494,7 @@ if bus and #bus > 0 then
       found, (found == 1) and "" or "s", #bus - undriven, undriven))
 
   if found > #bus then
-    out(("  Only the first %d are listed."):format(#bus))
+    out(("  Showing only the first %d."):format(#bus))
   end
 else
   absent("Bus", "none")

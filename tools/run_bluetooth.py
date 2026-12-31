@@ -158,7 +158,7 @@ def boot(with_controller, failed):
             guest._read_available()
         check("; not looking" in guest.seen[start:].split("bt: paired with", 1)[-1],
               "the K380's typing did not reach the prompt as `bt`:\n" + guest.seen[-800:])
-        check("a key refused by the kernel" not in guest.seen,
+        check("the kernel refused a key" not in guest.seen,
               "the kernel refused the stack's keys:\n" + guest.seen[-600:])
 
         # **A Classic mouse in report protocol** (B5): its descriptor read by
@@ -239,7 +239,7 @@ def reconnect(failed):
         check(wait(start, "bt: paired with 02:4B:53:00:03:80", 40),
               "the K380 did not pair:\n" + guest.seen[start:][-800:])
         guest.type("log bluetooth")
-        check(wait(start, "02:4B:53:00:03:80: its key kept in the keyring", 20),
+        check(wait(start, "02:4B:53:00:03:80: saved its key in the keyring", 20),
               "the link key was not kept in the keyring:\n" + guest.seen[start:][-800:])
 
         # The stack dies; init starts another, which has only the keyring.
@@ -299,7 +299,7 @@ def reconnect(failed):
         time.sleep(1)
         guest.type("log bluetooth")
         check(wait(at, "bluetooth: 02:4B:53:00:03:80 forgotten", 20)
-              and wait(at, "02:4B:53:00:03:80: its key gone from the keyring", 20),
+              and wait(at, "02:4B:53:00:03:80: removed its key from the keyring", 20),
               "the stack did not drop the K380's key from the keyring:\n"
               + guest.seen[at:][-800:])
 
@@ -312,7 +312,7 @@ def reconnect(failed):
         time.sleep(4)
         # Narrow words: `log` prints at most forty matches, the first ones,
         # and by now "bluetooth" has more than that.
-        for word in ("died", "turned", "keyring"):
+        for word in ("died", "refused", "keyring"):
             at = len(guest.seen)
             guest.type("log " + word)
             wait(at, "(log) ended", 10)
@@ -326,7 +326,7 @@ def reconnect(failed):
             return [l for l in tail.splitlines() if text in l
                     and float((re.findall(r"\[(\d+\.\d+)\]", l) or ["0"])[-1]) > last]
 
-        check(after_last("asked to connect and is not paired: turned away"),
+        check(after_last("asked to connect but is not paired: refused"),
               "the forgotten K380 was not turned away:\n" + guest.seen[again:][-800:])
         back = after_last("paired device's key from the keyring")
         check(not back, "the keyring still handed back a forgotten key: %r" % back)

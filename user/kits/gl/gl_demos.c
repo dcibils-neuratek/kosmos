@@ -145,7 +145,7 @@ static int l_start(lua_State *L)
 static int l_frame(lua_State *L)
 {
     if (current == NULL) {
-        return luaL_error(L, "no demo has been started");
+        return luaL_error(L, "no demo has started");
     }
 
     current->idle();

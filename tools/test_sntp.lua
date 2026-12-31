@@ -166,7 +166,7 @@ refused({ originate = sntp.stamp(NOW + 1) }, "that answer was not to our questio
 refused({ stratum = 0, ref_id = "RATE" }, "the time server refused (RATE)", "RATE")
 refused({ stratum = 0, ref_id = "DENY" }, "the time server refused (DENY)", "DENY")
 refused({ stratum = 16 }, "the time server's stratum is 16")
-refused({ leap = 3 }, "the time server's own clock is not set")
+refused({ leap = 3 }, "the time server doesn't know the time")
 refused({ transmit = string.rep("\0", 8) }, "the time server sent no time")
 
 -- Leap indicators 1 and 2 only warn of a leap second; the time is good.

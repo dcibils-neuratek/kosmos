@@ -506,7 +506,7 @@ def main():
         said["recent"] = out
         mark = len(guest.seen)
         out = ask("press", "recent/" + NAME)
-        again = line(r"pdfview: opened where it was left: page (\d+), ([^\r\n]+)", mark, 30)
+        again = line(r"pdfview: opened at the last page read: page (\d+), ([^\r\n]+)", mark, 30)
         check(again is not None and again.group(1) == "4" and again.group(2).strip() == "100%",
               "doc.pdf did not open again where it was left, page 4 at 100%%: %r %r"
               % (out, again and again.group(0)))

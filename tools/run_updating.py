@@ -386,7 +386,7 @@ def main():
         check(alert is not None, "the server's going did not end in an alert: %r"
               % guest.seen[mark:][-1500:])
         stopped = maybe("systemapps: the package server stopped answering during ", "stopped", mark, 1)
-        check(stopped is not None and stopped.startswith("base; the 3 after it were not tried"),
+        check(stopped is not None and stopped.startswith("base; skipped the 3 after it"),
               "the update did not stop at the first package it could not fetch: %r" % stopped)
         place = maybe(" button Try Again at ", "the Try Again button", mark, 30)
         m = re.match(r"(\d+),(\d+) (\d+)x(\d+)", place or "")

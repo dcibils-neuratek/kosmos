@@ -74,7 +74,7 @@ function Clip:give()
   if not size or holds.serial == self.serial then return false end
 
   if size > sandboxclip.MOST then
-    self.on_error("Text over 1 MB can't be pasted here")
+    self.on_error("You can't paste text over 1 MB here")
     return false
   end
 
@@ -127,7 +127,7 @@ function Clip:line(line)
     self.asked_until = nil
 
     if size > sandboxclip.MOST then
-      self.on_error("Text over 1 MB can't be copied to Kosmos")
+      self.on_error("You can't copy text over 1 MB to Kosmos")
     elseif size > 0 then
       self.getting = { size = size, got = 0 }
       self:say("<0")
@@ -196,7 +196,7 @@ function Clip:tick()
     if not self.done then
       table.remove(held, 1)
       self.serial = nil
-      self.on_error("The text couldn't be pasted here")
+      self.on_error("Couldn't paste the text here")
     end
 
     self.held, self.wait_until = nil, nil

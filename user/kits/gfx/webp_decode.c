@@ -111,7 +111,8 @@ static const char *status_why(VP8StatusCode status)
     case VP8_STATUS_OUT_OF_MEMORY:       return "no memory to decode it";
     case VP8_STATUS_INVALID_PARAM:       return "malformed";
     case VP8_STATUS_BITSTREAM_ERROR:     return "malformed";
-    case VP8_STATUS_UNSUPPORTED_FEATURE: return "it uses a part of WebP this decoder does not have";
+    case VP8_STATUS_UNSUPPORTED_FEATURE: return "it uses a part of WebP that "
+                                                "Kosmos can't decode";
     case VP8_STATUS_SUSPENDED:           return "the file stops before the picture does";
     case VP8_STATUS_NOT_ENOUGH_DATA:     return "the file stops before the picture does";
     case VP8_STATUS_USER_ABORT:          return "stopped";
@@ -174,7 +175,7 @@ static int first_frame_into(const uint8_t *data, size_t length,
     WEBP_CSP_MODE mode = (WORD_MODE == MODE_BGRA) ? MODE_BGRA : MODE_RGBA;
 
     if (!WebPAnimDecoderOptionsInit(&options)) {
-        *why_out = "this WebP decoder is not the one it was built against";
+        *why_out = "this is the wrong version of the WebP decoder";
         return GFX_PICTURE_BAD;
     }
 
@@ -199,7 +200,7 @@ static int first_frame_into(const uint8_t *data, size_t length,
         || info.canvas_height > GFX_PICTURE_MAX) {
         unlock_webp();
         WebPAnimDecoderDelete(decoder);
-        *why_out = "larger than this system will decode";
+        *why_out = "the picture is larger than Kosmos can decode";
         return GFX_PICTURE_BAD;
     }
 
@@ -207,7 +208,7 @@ static int first_frame_into(const uint8_t *data, size_t length,
         || canvas == NULL) {
         unlock_webp();
         WebPAnimDecoderDelete(decoder);
-        *why_out = "its first frame would not decode";
+        *why_out = "couldn't decode its first frame";
         return GFX_PICTURE_BAD;
     }
 
@@ -249,7 +250,7 @@ int gfx_webp_decode_into(const uint8_t *data, size_t length,
     }
 
     if (!WebPInitDecoderConfig(&config)) {
-        *why_out = "this WebP decoder is not the one it was built against";
+        *why_out = "this is the wrong version of the WebP decoder";
         return GFX_PICTURE_BAD;
     }
 
@@ -264,7 +265,7 @@ int gfx_webp_decode_into(const uint8_t *data, size_t length,
     if (config.input.width <= 0 || config.input.height <= 0
         || (unsigned)config.input.width > GFX_PICTURE_MAX
         || (unsigned)config.input.height > GFX_PICTURE_MAX) {
-        *why_out = "larger than this system will decode";
+        *why_out = "the picture is larger than Kosmos can decode";
         return GFX_PICTURE_BAD;
     }
 

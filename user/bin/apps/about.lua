@@ -225,8 +225,7 @@ win:add(ui.text{
     { style = "body", text =
       ("An operating system on Nebula, a microkernel, with a Lua userland, on %s. "):
         format(cpu.arch or "this machine") ..
-      "Everything outside the kernel is a process, and a process reaches " ..
-      "only what it was handed." },
+      "Everything outside the kernel is a process, and a process reaches only what Kosmos gives it." },
 
     { style = "accent", text = "A personal learning project." },
   }),

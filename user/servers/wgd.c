@@ -750,8 +750,9 @@ static void bring_back(void)
 
     if (kosmos_call(self, &m, &r) == 0 && r.length >= sizeof(rp)) {
         memcpy(&rp, r.data, sizeof(rp));
-        say_line(rp.error == 0 ? "wgd: started again; the VPN that was on, again"
-                               : "wgd: started again; the VPN that was on could not be", NULL);
+        say_line(rp.error == 0 ? "wgd: started again; turned the VPN back on"
+                               : "wgd: started again; couldn't turn the VPN "
+                                 "back on", NULL);
     }
 
     memset(&m, 0, sizeof(m));
@@ -898,7 +899,7 @@ static void data_main(unsigned long unused)
          * through the card meanwhile.
          */
         if (d.lost) {
-            say_line("wgd: the network stack went; connecting again", NULL);
+            say_line("wgd: the network stack stopped; connecting again", NULL);
             tear_down();
             d.lost = false;
             d.retry_ms = 0;

@@ -283,7 +283,7 @@ return function(ctx)
     local rows, x, y = sheet_rows()
 
     centred(s, "Who uses this machine?", y - px(20), INK, face_date)
-    centred(s, "Your name and password are asked when Kosmos starts and when the screen",
+    centred(s, "Kosmos asks for your name and password at startup and when the screen",
             y + px(16), SOFT, face_ui)
     centred(s, "is locked. Your user name is also the name of your folder.",
             y + px(16) + gfx.height(face_ui) + px(2), SOFT, face_ui)
@@ -391,7 +391,7 @@ return function(ctx)
   --
   local ASKS = {
     change = { title = "Change Password",
-               says = { "Your saved passwords are kept." },
+               says = { "You keep your saved passwords." },
                fields = { "Current password", "New password", "Confirm password" }, hint = true,
                button = "Change", op = OP_CHANGE },
     remove = { title = "Remove the password?",
@@ -636,7 +636,7 @@ return function(ctx)
   function L.show(why, mode, what)
     if L.active then return true end
     if not L.door then
-      print("wm: no lock: this window manager was not handed the keyring's lock door")
+      print("wm: no lock: this window manager has no access to the keyring's lock")
       return false
     end
 
@@ -825,7 +825,7 @@ return function(ctx)
       elseif r.error == ERR_NO_DISK then
         sh.said = "This machine has no disk to keep a password on"
       elseif r.error == ERR_BAD_NAME then
-        sh.said, sh.focus = "That name cannot be kept; try another", 2
+        sh.said, sh.focus = "Couldn't save that name. Try another.", 2
       else
         sh.said = ("The keyring refused it (%d)"):format(r.error)
       end
@@ -898,7 +898,7 @@ return function(ctx)
         return
       end
 
-      L.sheet.said = "It could not be set; try again"
+      L.sheet.said = "Couldn't set the password. Try again."
       draw()
       return
     end
@@ -917,7 +917,7 @@ return function(ctx)
         L.shake_until = sys.ticks() + HZ * 3 // 10
         print(("wm: the %s sheet: a wrong password, %d in a row"):format(a.what, r.tries))
       else
-        a.said = "It could not be done; nothing changed"
+        a.said = "That didn't work. Nothing changed."
       end
       draw()
       return
@@ -935,7 +935,7 @@ return function(ctx)
       if (r.wait or 0) > 0 then L.wait_until = sys.ticks() + r.wait * HZ end
       print(("wm: the lock: a wrong password, %d in a row, %d s to wait"):format(r.tries, r.wait))
     elseif r.verdict == FAILED then
-      L.said = "It could not be checked; try again"
+      L.said = "Couldn't check it. Try again."
     end
 
     draw()
@@ -1236,7 +1236,7 @@ return function(ctx)
     local r = ask_state()
 
     if sys.boot("opt/kosmos/lock") == "none" and r and r.state ~= NONE then
-      print("wm: lock=none is ignored on a machine with a password")
+      print("wm: this machine has a password, so lock=none does nothing")
     end
 
     -- **Signed in at boot** (D18): the keyring opened with the key its

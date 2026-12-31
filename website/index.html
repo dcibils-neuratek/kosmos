@@ -49,7 +49,7 @@
       <p class="lede2">It's an experiment and a work in progress, and it keeps changing as I try new ideas. It runs on 64-bit PCs, and in QEMU on a Mac or Windows. The ARM version runs in QEMU for now, and the Raspberry Pi 5 is next.</p>
       <div class="actions">
         <a class="btn bright" href="#run">How to run it</a>
-        <a class="btn ghost-night" href="#built">How it was built</a>
+        <a class="btn ghost-night" href="#built">How I built it</a>
       </div>
     </div>
     <figure class="screen" id="film">
@@ -62,7 +62,7 @@
   </div>
 </section>
 
-<section class="section facts" aria-label="What it is made of">
+<section class="section facts" aria-label="What is in it">
   <div class="wrap">
     <ul class="three">
       <li><b>Its own kernel</b><span>Nebula is a small kernel. Drivers and services are separate programs, so if one crashes, the rest keep working.</span></li>
@@ -101,8 +101,8 @@
       </li>
       <li>
         <b>Checked before it runs</b>
-        <p>Tools check the code before I trust it. Any warning stops the build. I test many of the parts that read files with files that were cut short or changed. I review all the code before each new version.</p>
-        <span class="proof">Kosmos checks its own files every time it starts, and won't boot from a USB stick that was copied wrong.</span>
+        <p>Tools check the code before I trust it. Any warning stops the build. I test many of the parts that read files with damaged files. I review all the code before each new version.</p>
+        <span class="proof">Kosmos checks its own files every time it starts, and won't boot from a bad copy on a USB stick.</span>
       </li>
     </ul>
   </div>
@@ -112,8 +112,8 @@
 <section class="section tint" aria-labelledby="sec-h">
   <div class="wrap">
     <div class="section-head">
-      <h2 id="sec-h">If a program is hacked</h2>
-      <p>I'm designing Kosmos so that breaking into one program doesn't give anyone the whole computer. Part of that works today and part is still to be built.</p>
+      <h2 id="sec-h">If someone hacks a program</h2>
+      <p>I'm designing Kosmos so that breaking into one program doesn't give anyone the whole computer. Part of that works today and I still have to build the rest.</p>
     </div>
     <ul class="three">
       <li><b>Linux and Android, kept apart</b><p class="state"><span class="st works">Works today</span></p><span>Each runs in a virtual machine, in a window. You need a PC with Intel VT-x.</span></li>
@@ -224,15 +224,15 @@
     <ul class="ideas">
       <li>
         <b>Messages and shared memory</b>
-        <p>Programs send each other short messages, like "frame 2 is ready". The picture or the sound stays in memory both can see, so nothing big gets copied and video and 3D stay smooth.</p>
+        <p>Programs send each other short messages, like "frame 2 is ready". The picture or the sound stays in memory both can see, so nothing copies the big things, and video and 3D stay smooth.</p>
       </li>
       <li>
-        <b>Each program sees only what it was given</b>
+        <b>Each program sees only what you gave it</b>
         <p>When a program starts, it gets a list of what it may use, and nothing else has a name there. Today the list still includes all your files. In Release 1 each application gets only its own.</p>
       </li>
       <li>
         <b>Kits and applications</b>
-        <p>Reading a PDF, playing a video, drawing in 3D: each is a kit that every app can use. An app is the thin layer on top, so a new one can be written in an afternoon.</p>
+        <p>Reading a PDF, playing a video, drawing in 3D: each is a kit that every app can use. An app is the thin layer on top, so you can write a new one in an afternoon.</p>
       </li>
       <li>
         <b>C and Lua</b>
@@ -305,12 +305,12 @@
   </div>
 </section>
 
-<!-- 5. How it was built ------------------------------------------------ -->
+<!-- 5. How I built it ------------------------------------------------ -->
 <section class="section" id="built" aria-labelledby="built-h">
   <div class="wrap">
     <div class="section-head">
       <h2 id="built-h">How I build it</h2>
-      <p>I started Kosmos on 30 August 2026 with a program that printed one line in an emulator. Everything since has been built on top of that, one piece at a time, and all of it is on GitHub.</p>
+      <p>I started Kosmos on 30 August 2026 with a program that printed one line in an emulator. I built everything since on top of that, one piece at a time, and all of it is on GitHub.</p>
     </div>
     <ol class="beats">
       <li><b>One person, with AI</b><span>I design every part and use Claude Code, with the Opus and Fable models, to write it faster. By 1 December 2026 that came to 43.8 billion tokens. It is what makes a project this size possible for one person.</span></li>

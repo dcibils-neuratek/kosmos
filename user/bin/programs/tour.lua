@@ -231,7 +231,7 @@ for _, entry in ipairs(fs.list("/Home/Captures") or {}) do
 end
 
 if not newest then
-  say("the film was not found in /Home/Captures")
+  say("couldn't find the film in /Home/Captures")
   return
 end
 

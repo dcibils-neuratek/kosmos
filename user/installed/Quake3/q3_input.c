@@ -135,7 +135,7 @@ static void take(const struct kw_event *e, int t)
     case KW_CAPTURE:
         captured = e->action == KW_PRESS ? qtrue : qfalse;
         asked = qfalse;
-        Com_DPrintf("the pointer %s\n", captured ? "is the game's" : "was given back");
+        Com_DPrintf("the pointer %s\n", captured ? "is the game's" : "is free again");
         break;
 
     case KW_POINTER:

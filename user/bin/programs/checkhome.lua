@@ -39,7 +39,7 @@ local function look_at_file(path, size)
   for from = 0, size - 1, WINDOW * BLOCK do
     local got, why = fs.read_into(path, region, from, WINDOW * BLOCK)
 
-    if not got then say(path, "cannot be read: " .. tostring(why)) return end
+    if not got then say(path, "couldn't read it: " .. tostring(why)) return end
 
     -- A shorter last block is filled with zeros on the disk too.
     if got % BLOCK > 0 then
@@ -59,14 +59,14 @@ local function look_in(folder)
 
   folders = folders + 1
 
-  if not names then say(folder, "cannot be read: " .. tostring(why)) return end
+  if not names then say(folder, "couldn't read it: " .. tostring(why)) return end
 
   for _, name in ipairs(names) do
     local path = files.join(folder, name)
     local facts = fs.getattr(path)
 
     if not facts then
-      say(path, "is named here and is not on the disk")
+      say(path, "its folder lists it, but it is not on the disk")
     elseif facts.kind == "directory" then
       look_in(path)
     elseif (facts.size or 0) > 0 then
@@ -78,8 +78,8 @@ end
 look_in(top)
 
 if found == 0 then
-  print(("%s: %d folders and %d files looked at, nothing damaged"):format(top, folders, looked))
+  print(("%s: checked %d folders and %d files, nothing damaged"):format(top, folders, looked))
 else
-  print(("%s: %d folders and %d files looked at, %d damaged; nothing was changed")
+  print(("%s: checked %d folders and %d files, %d damaged; nothing changed")
         :format(top, folders, looked, found))
 end

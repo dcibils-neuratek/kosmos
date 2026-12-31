@@ -185,7 +185,7 @@ static bool link_dial(struct link *l)
         uint32_t s = net_client_resolve(l->host, l->address, 250);
 
         if (s != NET_OK) {
-            note(l, "the source's name was not found");
+            note(l, "couldn't find the source's name");
             return false;
         }
 
@@ -193,7 +193,7 @@ static bool link_dial(struct link *l)
     }
 
     if (net_client_connect(&l->conn, l->address, l->port) != NET_OK) {
-        note(l, "the source would not connect");
+        note(l, "couldn't connect to the source");
         return false;
     }
 
@@ -202,7 +202,7 @@ static bool link_dial(struct link *l)
         const char *whyt = NULL;
 
         if (tls_core_open(&l->secure, l->host, NULL, NULL, 0, 0, t, &whyt) != 0) {
-            note(l, whyt ? whyt : "TLS would not begin");
+            note(l, whyt ? whyt : "couldn't start TLS");
             net_client_close(&l->conn);
             return false;
         }
@@ -304,7 +304,8 @@ static bool cache_put(struct link *l, const char *dir, const char *name,
     if (e != 0) {
         char text[96];
 
-        snprintf(text, sizeof text, "a tile would not go into the cache: disk error %u", (unsigned)e);
+        snprintf(text, sizeof text, "couldn't save a tile in the cache: disk "
+                                    "error %u", (unsigned)e);
         note(l, text);
         return false;
     }
@@ -666,7 +667,7 @@ static void step(struct source *s)
         if (s->now.tilejson) {
             if (l->http.status != 200 || !tilejson_template(s, l->http.body, l->http.body_len)) {
                 s->failed++;
-                note(l, "the source's TileJSON names no tiles this can fetch");
+                note(l, "the source's TileJSON names no tiles Kosmos can fetch");
                 s->paused = true;
             } else {
                 s->ready = true;
@@ -792,7 +793,7 @@ static void finder_step(void)
         finder.began_once = true;
 
         if (!query(path, sizeof path, finder.base, finder.words)) {
-            note(&finder.link, "a search too long to ask");
+            note(&finder.link, "the search is too long");
             finder_failed++;
             finder_answered(0);
             return;

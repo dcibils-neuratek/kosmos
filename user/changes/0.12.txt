@@ -1,7 +1,12 @@
+0.12.550  31 December 2026
+Kosmos: every message in plain words
+    Windows, notifications, errors and commands now say who does what, in
+    short sentences, as in "Wrong password. Try again." These notes too.
+
 0.12.549  31 December 2026
-VPN: "up" means it can be used
-    The VPN could say it was up a moment before anything could go through
-    it, so a program connecting at once was told there was no route.
+VPN: "up" means you can use it
+    The VPN could say it was up a moment too early, so a program that
+    connected at once found no route.
 
 0.12.548  31 December 2026
 Security: no way around a program's folders
@@ -15,8 +20,8 @@ Security: eight more programs held to their own folders
     Mail's settings, Firewall, Shortcuts, the screen recorder, ssh and three
     others.
 Models: no more "stopped working" after an update
-    The part that runs language models on the graphics card is updated a
-    minute or two after Kosmos is. Until the next restart, models run on the
+    The part that runs language models on the graphics card updates a minute
+    or two after Kosmos does. Until the next restart, models run on the
     processor instead.
 
 0.12.546  31 December 2026
@@ -30,11 +35,10 @@ Security: the first programs held to their own folders
 Security: the disk can open part of itself to a program
     The second step towards each program reaching only its own folders. The
     disk server can now give a program one folder, to read or to change, and
-    the program can reach nothing beside it. No program is held to its folders
-    yet.
+    the program can reach nothing beside it. No program uses this yet.
 Security: a program could stop the whole computer
-    Starting a process from memory that had never been written to stopped
-    Nebula. Random system calls found it. It is refused now.
+    Starting a process from memory that nothing had written to stopped
+    Nebula. Random system calls found it. Nebula now refuses it.
 
 0.12.544  31 December 2026
 Security: a server can tell who is asking
@@ -42,17 +46,18 @@ Security: a server can tell who is asking
     program's connection to a server can carry a mark that only Nebula writes.
 
 0.12.543  30 December 2026
-Mail: a sent message is never called unsent
-    Mail could say a message was not sent, and keep it to send again, when the
-    server had taken it and hung up quickly. It now goes by the server's yes.
+Mail: no more "not sent" for a message that went
+    Mail could say it did not send a message, and keep it to send again,
+    when the server had taken it and hung up quickly. It now goes by the
+    server's yes.
 cryptobench: how fast this computer encrypts
     A new program. It times the cipher that will protect the disk, with the
     processor's own encryption instructions and without them.
 
 0.12.542  30 December 2026
-Network: connections Kosmos ends are let go
-    A connection that Kosmos closed first was never given back. After a couple
-    of hundred, on a computer with little memory, nobody new could connect.
+Network: Kosmos frees the connections it ends
+    Kosmos never freed a connection that it closed first. After a couple of
+    hundred, on a computer with little memory, nobody new could connect.
 Servers: visitors who have not signed in are limited
     Telnet, SSH, screen sharing, file sharing and the web server take a few such
     visitors from one address, for a minute each, and read only so much from
@@ -65,17 +70,18 @@ Security: no program can touch another program's connections
     cut off somebody else's. A connection works only for its own program now.
 Security: damaged files and packets no longer stop what reads them
     A damaged compressed file could keep a program busy for ever. A damaged
-    PDF font closed the PDF Viewer, and one packet from an open Wi-Fi network
-    could stop Wi-Fi. A program could stop the whole network by asking it one
-    wrong question. Damaged USB sticks and USB sound devices are refused too.
+    PDF font closed the PDF Viewer, and one packet from an open Wi-Fi
+    network could stop Wi-Fi. A program could stop the whole network by
+    asking it one wrong question. Kosmos refuses damaged USB sticks and USB
+    sound devices too.
 
 0.12.540  30 December 2026
-Starting: a start that never finished is followed by a careful one
+Starting: after a start that never finished, a careful one
     If the computer stops before the desktop is up, the next start from the
     stick leaves out Wi-Fi, sound, Bluetooth, the graphics chip and the
     brightness, and offers to try them one at a time.
-Notifications: a message from while the desktop starts is shown
-    It was only in the history before. It also moves below the bar.
+Notifications: messages from the desktop's start show
+    Before, only the history had them. They also move below the bar.
 Processor: Kosmos rests while sound plays or packets arrive
     One of its own parts woke for each of them with nothing to do.
 
@@ -89,33 +95,33 @@ Servers: they let go of what a closed program left behind
 
 0.12.538  30 December 2026
 Maps: Port Alder is dry land again
-    With the internet connected, the made-up city was drawn over open sea.
+    With the internet connected, Maps drew the made-up city over open sea.
 
 0.12.537  30 December 2026
 Maps, Groove and Remote Screen: sharp at every display size
-    Their words, lines and maps are drawn at the screen's own pixels at 125%
-    and any other size. Paint shows a picture at its own pixels too.
+    Words, lines and maps use the screen's own pixels at 125% and any other
+    size. Paint shows a picture at its own pixels too.
 
 0.12.536  30 December 2026
 Wi-Fi: it comes back by itself when its driver or its service ends
     Kosmos starts the part that ended again and joins the network again. A
     Wi-Fi turned off stays off.
-Drivers and servers: nothing waits for one that is left off
-    A program asking a part of Kosmos that was stopped is told at once that it
-    is gone. Before, the network could stop with a driver that was left off.
-Security: every program can be ended
+Drivers and servers: nothing waits for one that is off
+    A program that asks a stopped part of Kosmos hears at once that it is
+    gone. Before, the network could stop when a driver was off.
+Security: you can end every program
     A program could wait in a way that nothing could stop, itself included.
 
 0.12.535  30 December 2026
 Drivers and servers: a message when one keeps failing, with Try Again
-    When a driver fails several times and is left off, a message says which
+    When a driver fails several times and stays off, a message says which
     part of the computer stopped working. Try Again starts it once more.
 
 0.12.534  30 December 2026
 Network: when the cable reaches no internet, Wi-Fi takes over
     Kosmos notices that nothing on the internet answers through the cable,
-    moves to Wi-Fi if it is joined, and says why. It keeps checking the cable
-    and goes back to it once it works.
+    moves to Wi-Fi if you joined a network, and says why. It keeps checking
+    the cable and goes back to it once it works.
 Firewall: it answers on a computer with no random numbers
     An older processor without them left the firewall waiting for ever. It
     lets nobody in there, and says so when asked.
@@ -123,78 +129,82 @@ Firewall: it answers on a computer with no random numbers
 0.12.533  30 December 2026
 Network: every connection in one place, and which one is in use
     A first page, Connections, says how this computer is online, lists the
-    cable and Wi-Fi in the order they are used, and lets you drag them into
-    another. When a cable comes out, a message says Wi-Fi took over and why.
-    The picture at the top of the screen is the one in use, and opens this page.
+    cable and Wi-Fi in the order Kosmos uses them, and lets you drag them
+    into another order. When a cable comes out, a message says Wi-Fi took
+    over and why. The picture at the top of the screen shows the one in use,
+    and opens this page.
 
 0.12.532  30 December 2026
-Drivers and servers: one that stops answering is started again
-    The Ethernet driver, the network, the sound, Bluetooth, the firewall
-    and six more are looked at every three seconds. One silent for fifteen is
-    ended and started again, and left off if it keeps happening. A driver's
-    device can no longer write to memory once its driver has ended.
+Drivers and servers: Kosmos restarts one that stops answering
+    Every three seconds Kosmos checks the Ethernet driver, the network, the
+    sound, Bluetooth, the firewall and six more. It restarts one that stays
+    silent for fifteen, and leaves it off if it keeps happening. A device
+    can no longer write to memory once its driver has ended.
 
 0.12.531  30 December 2026
 Mail, Kosmos Write and PDF Viewer: sharp at every scale of the desktop
-    Their pages, their toolbars and the window you write a message in are
-    drawn at the screen's own size, as JetSki's are since 0.12.530.
+    Their pages, their toolbars and the window you write a message in use
+    the screen's own size, as JetSki does since 0.12.530.
 
 0.12.530  30 December 2026
 JetSki: sharp at every scale of the desktop
-    Its tabs, its address and the page are drawn at the screen's own size.
-    At 125% they were drawn at 100% and stretched.
+    Its tabs, its address and the page use the screen's own size. At 125%
+    Kosmos drew them at 100% and stretched them.
 
 0.12.529  30 December 2026
 Kosmos: updates itself
-    A new version is said at login and offered in Packages. Update puts it on
-    the stick beside this one, and Restart starts it. If it does not reach the
-    desktop, the next start is this one again. `pkg update` brings it too.
+    Kosmos tells you about a new version at login and offers it in Packages.
+    Update puts it on the stick beside this one, and Restart starts it. If
+    it does not reach the desktop, the next start is this one again. `pkg
+    update` brings it too.
 
 0.12.528  30 December 2026
-Start-up: a signed Kosmos can be put on the stick from Kosmos itself
-    `system` in Terminal says which one started, puts a new one beside it, and
-    goes back to the one from before. Offering them in Packages comes next.
+Start-up: Kosmos can put a signed Kosmos on the stick
+    `system` in Terminal says which one started, puts a new one beside it,
+    and goes back to the one from before. Offering them in Packages comes
+    next.
 
 0.12.527  30 December 2026
 Start-up: a stick has room for two Kosmoses
-    The first step of Kosmos updating itself. A new one is started once, and
-    if it does not reach the desktop the next start is the one from before.
-Packages: one brought by a click is not downloaded again
-    An application opened during the update at login could be fetched twice,
-    when its own install ended just as its turn came.
+    The first step of Kosmos updating itself. The computer starts a new one
+    once, and if it does not reach the desktop the next start is the one
+    from before.
+Packages: no second download after a click
+    Kosmos could download an application twice if you opened it during the
+    update at login, when its own install ended just as its turn came.
 
 0.12.526  30 December 2026
 Notifications: whole on the screen at every scale
     At 125% and over they were partly off its right edge, and so were Quick
     Settings, the history and other windows placed by the screen's size.
 Wi-Fi: back sooner after the card stops
-    The network is looked for as soon as the card is ready again. It waited
-    half a minute.
+    Kosmos looks for the network as soon as the card is ready again. It
+    waited half a minute.
 Packages: Kosmos knows the key its released packages are signed with
     A package from the internet is installed only if that signature is right.
 
 0.12.525  30 December 2026
 Wi-Fi: a card that stops comes back by itself
     The card's own software can stop, as when the network changes channel.
-    It is started again and the network joined again. It used to leave the
-    desktop waiting, with the clock still and programs not answering.
+    Kosmos now starts it again and joins the network again. Before, the
+    desktop waited, the clock stood still and programs did not answer.
 Dock: it stays in its place when the scale changes
-    With the pointer over it, its icons were left in the middle of the screen
+    With the pointer over it, its icons stayed in the middle of the screen
     and the bottom was empty.
 
 0.12.524  30 December 2026
 System Monitor: Graphics says which programs keep the graphics chip busy
     Each has its last minute and its share now, the busiest first. The page
-    is drawn like the others, with drawing and copying shown over the last
-    minute, and the screen, the memory and the chip in rows that open.
-Nebula: a program that is ended always ends
-    One ended at the moment it finished answering a message could stay for
+    looks like the others: drawing and copying over the last minute, and the
+    screen, the memory and the chip in rows that open.
+Nebula: a program you end always ends
+    One that ended the moment it finished answering a message could stay for
     good, asleep, and so could whatever waited for it.
 
 0.12.523  30 December 2026
 Pointer: it grows with the scale
     At 150% it is half as large again, and sharp. It stayed 16 pixels tall.
-Wallpapers: Kosmos's six are drawn for your screen
+Wallpapers: Kosmos's six fit your screen
     They are drawings now, as are the pictures for a person's account, so
     they are sharp on any screen.
 
@@ -204,11 +214,11 @@ Pictures: SVG drawings open everywhere pictures do
     Write takes them, as it now takes GIF and WebP.
 Displays: any size from 100% to 200%
     Preferences, Displays, Exact size goes a percent at a time, and icons,
-    lines and text are drawn for the size you choose.
-Icons: drawn at the size they are shown
-    Every icon is a drawing now, so none is stretched or blurred.
+    lines and text match the size you choose.
+Icons: sharp at every size
+    Every icon is a drawing now, so none stretches or blurs.
 Windows: the three buttons stay put when the scale changes
-    They were left where the old scale had them in windows already open.
+    They stayed where the old scale had them in windows already open.
 
 0.12.521  30 December 2026
 Graphics: the ThinkPad T14's chip can draw the desktop
@@ -219,7 +229,7 @@ Graphics: the ThinkPad T14's chip can draw the desktop
 Wi-Fi: Intel cards receive in 802.11n
     Frames come in bundles, where the access point offers them.
 USB: a slow stick no longer holds up a USB Ethernet adapter
-    The network answers while a large file is being written.
+    The network answers while you write a large file.
 Laptop: shutting the lid turns the screen's light off
     Opening it, or any key, turns it on. It locks too, if locking after a while is on.
 Battery: a warning at 10% and again at 5%
@@ -229,18 +239,19 @@ Battery: a warning at 10% and again at 5%
 System Monitor: Memory, Disks, Network, Heat and Programs are clearer too
     Every page has the same four parts, and Network follows Wi-Fi as it connects.
 Network: a USB Ethernet adapter unplugged and plugged in again works
-    Before, nothing went through it until the computer was restarted.
+    Before, nothing went through it until you restarted the computer.
 Wi-Fi: Intel cards are faster and prefer 5 GHz
-    When one access point does not answer, another of the same name is tried.
+    When one access point does not answer, Kosmos tries another of the same
+    name.
 Speed: the processor chooses its own speed, so drawing is faster
     On a ThinkPad T14, filling and copying pictures is about half as fast again.
 Launcher: opens in half the time
     On a ThinkPad T14 it is there 65 ms after the key. Every application starts a little sooner too.
 Desktop: the launcher's shadow appears with the launcher
-    Before, it was drawn a moment later.
+    Before, it came a moment later.
 Desktop: the window behind takes its look back when the one in front closes
     Its three buttons stayed grey, and its shadow pale.
-Startup: a stick can be given a newer Kosmos and keep its files
+Startup: give a stick a newer Kosmos and keep its files
     Run mkusb.sh with --keep-home on a Mac.
 Terminal: the commands vpn, fw and bt work when typed there
     They could not reach the VPN, the firewall or Bluetooth.
@@ -256,15 +267,15 @@ Speed: programs answer at once beside a busy one
 0.12.516  29 December 2026
 Security: a program can no longer stop the computer during a system call
     Giving memory back at the wrong moment did.
-Flight: no longer offered in Packages
-    It is set aside until after the first release.
+Flight: no longer in Packages
+    It waits until after the first release.
 
 0.12.515  29 December 2026
 Security: a program can no longer stop a system server
     Nor take the requests other programs send it.
 Security: a program can no longer stop the computer
     Two of its threads giving back the same memory at once did.
-Programs: one that is ended always ends
+Programs: one that you end always ends
     Some stayed for good and kept their memory.
 
 0.12.514  29 December 2026
@@ -272,13 +283,13 @@ Android: four processors on a PC
     It starts in about half the time.
 Sandboxes: a sandbox's processors chosen, one to eight
     The number offered goes as far as this computer's processors.
-Linux: stops when its window is ended by force
+Linux: stops when you force its window to end
     Its virtual machine went on running and kept its memory.
 
 0.12.513  29 December 2026
-Speed: files and services are found faster
-    Each time a program opens a file or asks a service for something, finding
-    where it lives takes a small part of the time it did.
+Speed: Kosmos finds files and services faster
+    Each time a program opens a file or asks a service for something,
+    finding where it lives takes a small part of the time it did.
 
 0.12.512  29 December 2026
 Speed: programs with one thread use their memory faster
@@ -288,7 +299,7 @@ Speed: programs with one thread use their memory faster
 0.12.511  29 December 2026
 Responsiveness: programs wait less while others are busy
     Each program's turn on the processor is now 8 thousandths of a second.
-    A length chosen in Scheduler is kept.
+    If you chose a length in Scheduler, Kosmos keeps it.
 Mail: a message is no longer shrunk because the one before it was wide
     It happened when going quickly from one to the next.
 
@@ -296,13 +307,13 @@ Mail: a message is no longer shrunk because the one before it was wide
 Busy programs: they no longer hold up a program that is waiting for the disk
     With every processor busy, a program could wait for as long as the busy
     ones ran. It now gets its turn.
-Terminal: a password typed quickly for ssh or scp arrives whole
-    A letter could be left out of it, and shown on the screen instead.
+Terminal: a password you type quickly for ssh or scp arrives whole
+    It could lose a letter, and show it on the screen instead.
 
 0.12.509  29 December 2026
-JetSki: cookies kept even after it was ended suddenly
-    The lock on its cookie file now ends with the program that held it. One
-    left behind before made JetSki forget every cookie from then on.
+JetSki: keeps cookies even after a sudden end
+    The lock on its cookie file now ends with the program that held it.
+    Before, an old lock made JetSki forget every cookie from then on.
 
 0.12.508  28 December 2026
 Screenshot: the window chosen with Tab is the one taken
@@ -320,30 +331,30 @@ Saving small files: quick on a disk with a lot on it
     disk half full, and every program waited: JetSki saves dozens a page.
 The desktop: quick to open programs with little memory left
     Finding a free page took longer the more memory was in use.
-Telnet: a large file fetched no longer stops it
-    A file is sent as the connection takes it.
+Telnet: a large file no longer stops it
+    Telnet sends a file as fast as the connection takes it.
 
 0.12.505  28 December 2026
-The desktop: a request that holds every window up is named in the log
-    The log says which one it was and how long it took, from a twentieth of a
-    second.
-Network boot: a load that gets stuck starts again by itself
-    After three minutes the computer restarts and tries again, and a refusal is
-    shown for thirty seconds before it does.
+The desktop: the log names a request that holds every window up
+    The log says which one it was and how long it took, from a twentieth of
+    a second.
+Network boot: a stuck load starts again by itself
+    After three minutes the computer restarts and tries again. If the server
+    refuses, the computer shows why for thirty seconds first.
 
 0.12.504  28 December 2026
-Wi-Fi: a café's sign-in page is found and offered
-    Joining an open network that has one says so, and Sign in opens it in
-    JetSki.
+Wi-Fi: Kosmos finds a café's sign-in page
+    When you join an open network that has one, a message says so, and Sign
+    in opens it in JetSki.
 
 0.12.503  28 December 2026
 Xavier: closing it in the middle of an answer frees the model
-    The model went on writing for nobody, and the next question was told it
-    was busy.
+    The model went on writing for nobody, and answered the next question
+    with "busy".
 
 0.12.502  28 December 2026
-Servers: one that is stopped no longer answers
-    Its port stayed open, and whoever connected while it was off was let in
+Servers: one that you stop no longer answers
+    Its port stayed open, and anyone who connected while it was off got in
     when it started again.
 
 0.12.501  28 December 2026
@@ -361,21 +372,21 @@ Ethernet: a driver for Realtek's RTL8111 and RTL8168
 
 0.12.498  28 December 2026
 Updates: an application waits for everything it needs
-    JetSki clicked while WebKit was still coming in did not start. It opens
-    when WebKit is in, as one being replaced itself already did.
+    If you clicked JetSki while WebKit was still coming in, it did not
+    start. Now it opens when WebKit is in.
 
 0.12.497  28 December 2026
 Dark looks: the version on the desktop and Chat's names easier to read
     Aurora, Starlight and Studio drew both nearly as dark as what is behind.
 
 JetSki: a picture's title says its size
-    A picture opened by itself was titled "%d×%d pixels".
+    A picture on its own page had the title "%d×%d pixels".
 
-Xavier: a model's name written as it is
-    "qwen2.5-1.5b" was shown as "qwen2.5-1 5b".
+Xavier: a model's name appears as it is
+    "qwen2.5-1.5b" appeared as "qwen2.5-1 5b".
 
-Photo Viewer: the picture just saved is in the strip
-    It asked for the picture while it was being written, and never again.
+Photo Viewer: the picture you just saved is in the strip
+    It asked for the picture before the save finished, and never again.
 
 Screen sharing: "/" and the like reach Linux
     A key that needs Shift or AltGr here and not on the viewer's keyboard
@@ -392,9 +403,9 @@ Desktop: opened once
     Opening Loading by name started a second Deskbar and Tracker.
 
 0.12.495  28 December 2026
-Deskbar: open windows shown during a big update
-    With many packages being updated, the bar could not hear which windows
-    were open, and the launcher pad marked none of them.
+Deskbar: shows open windows during a big update
+    During a long update, the bar could not hear which windows were open,
+    and the launcher pad marked none of them.
 
 0.12.494  28 December 2026
 Remote shells: lines arrive ten times faster
@@ -404,7 +415,7 @@ Remote shells: lines arrive ten times faster
 0.12.493  28 December 2026
 System Benchmark: out of the menu
     Its scores say little on a machine with several cores. It still starts
-    by name, wm sysbench, and is redesigned after Release 1.
+    by name, wm sysbench. A new design comes after Release 1.
 
 0.12.492  27 December 2026
 Sandboxes: Linux opens from its card there
@@ -413,8 +424,8 @@ Sandboxes: Linux opens from its card there
 
 0.12.491  27 December 2026
 IDE: Replicants and Cube among its examples
-    New Project, Examples. Clock, Adopt and 3D Cube are gone from the
-    applications: they were there to be read, and now they open as projects.
+    New Project, Examples. Clock, Adopt and 3D Cube have left the
+    applications: they are there to read, and now they open as projects.
 
 0.12.490  27 December 2026
 Crashes: an application that stops leaves a report to send
@@ -423,18 +434,19 @@ Crashes: an application that stops leaves a report to send
 
 0.12.489  27 December 2026
 Mail: pictures inside a styled message
-    Paste or drop a picture where you are writing, or press the picture button
-    in Styled's tools. It is sent with the message and shown in its place.
+    Paste or drop a picture where you are writing, or press the picture
+    button in Styled's tools. It goes with the message and appears in its
+    place.
 Mail: signatures in bold, italic, underline and with links
     Write them in Mail Settings, Signatures. A plain message has the same words
     without the styles.
-Mail: every attachment and every address is sent
-    A message lost any file past 32, and left out names past 64 in To and Cc.
+Mail: sends every attachment and every address
+    A message lost any file past 32, and names past 64 in To and Cc.
 Mail: a message moved or sent to Junk does not come back for a moment
     It could show again until the next check, and Shift with an arrow key then
     did nothing.
-Mail: files in a draft begun on another computer are kept
-    Going on with one here lost the files it carried.
+Mail: keeps the files in a draft from another computer
+    If you went on with one here, it lost its files.
 
 0.12.488  27 December 2026
 Keyboard: your letters reach other computers and Linux
@@ -442,17 +454,18 @@ Keyboard: your letters reach other computers and Linux
     window, and they arrive as you typed them. Linux starts with the layout
     chosen in Preferences.
 Keyboard: the keyboard command works in a Terminal
-    keyboard latam, or any other layout's name, was refused there and over
-    Telnet and SSH.
+    Terminal, Telnet and SSH refused keyboard latam, or any other layout's
+    name.
 
 0.12.487  27 December 2026
 Servers: a Chat page, to run a chat server for people you know
     Turn it on, choose who may join, add rooms and see who is there. Copy
     Invitation makes one line that others paste into Chat, under Private
     server, and it fills in the address and the certificate.
-Chat: servers on your network are listed
-    Private server shows the chat servers near you. If a server's certificate
-    changes, Chat sends it nothing and asks you first, showing both.
+Chat: lists the servers on your network
+    Private server shows the chat servers near you. If a server's
+    certificate changes, Chat sends it nothing and asks you first, showing
+    both.
 Servers: turning a server off works
     The switch for Web, SSH, Telnet and Screen sharing moved, and the server
     went on running. Each one now closes its connections and stops, and the
@@ -460,13 +473,13 @@ Servers: turning a server off works
 Network: a computer can reach itself by its own address
 
 0.12.486  27 December 2026
-Chat: this computer can run a chat server of its own
+Chat: this computer can run its own chat server
     A new chat server, written for Kosmos: rooms, private messages, and the
-    last lines of a room for whoever was away. Everything travels encrypted
-    and nothing said is written to the disk. Private server in Chat remembers
-    a server's certificate and refuses a different one. The Servers window
-    doesn't have its page yet, so for now it is started with ircd at the
-    prompt.
+    last lines of a room for whoever was away. It encrypts everything it
+    sends and writes nothing people say to the disk. Private server in Chat
+    remembers a server's certificate and refuses a different one. The
+    Servers window doesn't have its page yet, so for now you start it with
+    ircd at the prompt.
 
 0.12.485  27 December 2026
 Photos: zoom while you adjust a picture
@@ -478,9 +491,9 @@ Photos: zoom while you adjust a picture
 
 0.12.484  27 December 2026
 Packages: a signed list, ready for a public server
-    Packages can come from GitHub, and the list has to be signed by Kosmos.
-    A list or a download somebody changed is refused, and what you have
-    installed stays as it was. The public server isn't open yet.
+    Packages can come from GitHub, and Kosmos has to sign the list. If
+    somebody changes a list or a download, Packages refuses it, and what you
+    have installed stays as it was. The public server isn't open yet.
 
 0.12.483  27 December 2026
 Xavier: a new window, and any model you choose
@@ -492,23 +505,23 @@ Xavier: a new window, and any model you choose
 
 0.12.482  27 December 2026
 Xavier: keys for Anthropic, OpenAI and OpenRouter
-    In Xavier, choose Services from the three dots and paste a key. It is
-    tried, then kept in Passwords, where only Xavier and Passwords can read
-    it. A monthly limit stops the spending at $10 until you change it.
-    Asking these models comes with the new Xavier window.
+    In Xavier, choose Services from the three dots and paste a key. Xavier
+    tries it, then keeps it in Passwords, where only Xavier and Passwords
+    can read it. A monthly limit stops the spending at $10 until you change
+    it. Asking these models comes with the new Xavier window.
 
 0.12.481  27 December 2026
 Xavier: ready to ask models from anywhere
     Nothing looks different yet. Kosmos can now ask Anthropic, OpenAI,
-    OpenRouter or a computer of your own, and show the answer as it is
-    written. The new Xavier window comes next.
+    OpenRouter or a computer of your own, and show the answer as it arrives.
+    The new Xavier window comes next.
 
 0.12.480  27 December 2026
 Tracker: a preview panel beside the files
-    Press Ctrl Shift P, or the button before the three dots, and the file you
-    choose is shown at the right: pictures, PDFs, documents, songs and what a
-    ZIP holds. Songs wait for you to press play. Drag its edge to change its
-    width.
+    Press Ctrl Shift P, or the button before the three dots, and the file
+    you choose appears at the right: pictures, PDFs, documents, songs and
+    what a ZIP holds. Songs wait for you to press play. Drag its edge to
+    change its width.
 
 0.12.479  27 December 2026
 Preview: find and copy words
@@ -524,9 +537,9 @@ Preview: Word documents, and what a ZIP holds
 
 0.12.477  27 December 2026
 Preview: Markdown, text and code, and it takes the place of Reader
-    A Markdown document opens as a page to read, with its links. Its text can
-    be selected and copied, and Return opens it in Text Editor. What opens a
-    type is chosen in Preferences, under File types.
+    A Markdown document opens as a page to read, with its links. You can
+    select and copy its text, and Return opens it in Text Editor.
+    Preferences, File types chooses what opens each type.
 
 0.12.476  27 December 2026
 Preview: pictures, PDFs, songs and films in one window
@@ -541,12 +554,12 @@ Quick Look: ready to grow into Preview, a window for any file
 
 0.12.474  27 December 2026
 Welcome: set up the keyboard, the time zone and a password on a new machine
-    Its first page shows the three as they are, and each can be changed
-    there. Afterwards they are in Preferences.
+    Its first page shows all three, and you can change each one there.
+    Afterwards they are in Preferences.
 Time zone: a city you choose stays, whatever network you join
 
 0.12.473  27 December 2026
-Kosmos Paint: asks before unsaved changes are lost
+Kosmos Paint: asks before you lose unsaved changes
     When you close it, and when you open another picture. Its own documents
     open from its Open window.
 
@@ -562,13 +575,13 @@ Linux: copy in Kosmos and paste in Linux, and the other way
 
 0.12.470  27 December 2026
 Mail: select and copy the words of a message
-    Drag over them, double-click a word, or click the message and press
-    Ctrl A. A long selection in an HTML message is copied whole.
+    Drag over them, double-click a word, or click the message and press Ctrl
+    A. Copy takes the whole of a long selection in an HTML message.
 
 0.12.469  27 December 2026
 VNC: copy on one computer and paste on the other
-    Between Kosmos and a VNC viewer that may use this computer, and in Remote
-    Screen. A copied password is never sent to a viewer.
+    Between Kosmos and a VNC viewer that may use this computer, and in
+    Remote Screen. Kosmos never sends a copied password to a viewer.
 
 0.12.468  27 December 2026
 JetSki: copy, cut and paste inside web pages
@@ -579,8 +592,8 @@ JetSki: copy, cut and paste inside web pages
 Passwords: Copy Password and Copy Account, in the three dots
     A copied password leaves the clipboard after 30 seconds.
 Calculator: Ctrl C copies the number, and Ctrl V types a number or a sum
-    Spaces and the commas between thousands are left out.
-Cafesa3D: objects are copied, cut and pasted with the usual keys
+    It leaves out spaces and the commas between thousands.
+Cafesa3D: copy, cut and paste objects with the usual keys
     Within one Cafesa3D window.
 Maps: Copy with a place's card open takes the place too
     Its name and where it is, as text beside the picture of the map.
@@ -592,36 +605,44 @@ Paste: a copied picture goes into Mail and Kosmos Write with Ctrl V
 0.12.465  27 December 2026
 Copy: Ctrl C takes the picture in Camera, Video, Maps and a render
     Camera and Video give the frame on the screen, Maps the map without its buttons, and Cafesa3D the finished render.
-PDF Viewer: the text copied is no longer written in the log
-    The log says how many characters were copied.
+PDF Viewer: the log no longer holds the text you copy
+    The log says how many characters you copied.
 
 0.12.464  27 December 2026
-Paint: a picture is copied with Ctrl C and pasted with Ctrl V
-    A pasted picture is a new layer, or a new picture when nothing is open. Copy takes the whole picture, transparency included.
+Paint: copy a picture with Ctrl C and paste it with Ctrl V
+    A pasted picture is a new layer, or a new picture when nothing is open.
+    Copy takes the whole picture, transparency included.
 
 0.12.463  27 December 2026
 Tests: each asks for a port nothing else has
-    Two gates in a row had failed one suite because its port was taken. Nothing in Kosmos changed.
+    Two test runs in a row failed one suite because another program had its
+    port. Nothing in Kosmos changed.
 
 0.12.462  27 December 2026
 checkhome: looks over /Home for files and folders damaged before 0.12.461
     Type it at the prompt. It names what it finds and changes nothing.
 
 0.12.461  27 December 2026
-Home: a file or folder is no longer damaged when an attribute goes within a second of being set
-    Setting an attribute and clearing it, or deleting the file, inside the same second could write over whatever was saved next. Since 0.11.438.
+Home: a file or folder keeps its data when an attribute goes within a second
+    If you set an attribute and cleared it, or deleted the file, inside the
+    same second, Kosmos could write over whatever it saved next. Since
+    0.11.438.
 Files: a folder read while its files change misses none
     A file removed at the wrong moment could hide another from Tracker, Mail or anything else until the next look.
 
 0.12.460  27 December 2026
-Mail: a message chosen after several is shown again
-    Going back from several to the one shown before left the page saying "Choose a message to read it."
+Mail: choosing one message after several shows it again
+    Going back from several to the one before left the page saying "Choose a
+    message to read it."
 Mail: a new message always has its sender and subject
-    One read in the moment it arrived could stay blank in the list until Mail was opened again.
+    One that you read in the moment it arrived could stay blank in the list
+    until you opened Mail again.
 
 0.12.459  27 December 2026
-Automations: a press that opens a Save window is answered at once
-    It waited until somebody closed that window. Mail's New Folder, Rename and Choose by Name are the kit's sheets, so a script finds their buttons.
+Automations: a press that opens a Save window answers at once
+    It waited until somebody closed that window. Mail's New Folder, Rename
+    and Choose by Name are the kit's sheets, so a script finds their
+    buttons.
 
 0.12.458  27 December 2026
 Mail: a small window keeps the message readable
@@ -640,44 +661,49 @@ The clock: set from the network on a machine with no source of randomness
     The program that sets it stopped with an alert there.
 
 0.12.454  26 December 2026
-Mail: its header is drawn as every other window's
-    In a narrow window the tools go into the menu a whole group at a time, and the search field takes the room that is left.
+Mail: its header looks like every other window's
+    In a narrow window the tools go into the menu a whole group at a time,
+    and the search field takes the rest of the room.
 
 0.12.453  26 December 2026
-Mail: the mailboxes are drawn as every sidebar in the system
-    The same rows, icons and colours as Tracker's. A red dot beside an account says why it could not sign in.
+Mail: the mailboxes look like every sidebar in the system
+    The same rows, icons and colours as Tracker's. A red dot beside an
+    account says why it could not sign in.
 
 0.12.452  26 December 2026
 Files: Ctrl C, Ctrl X and Ctrl V copy and move them
     From one Tracker window to another, onto the desktop and off it. In a text, the paste is the file's path.
-Mail: copied files are attached by Ctrl V
+Mail: Ctrl V attaches files you copied
     Copy them in Tracker and paste them in the message you are writing.
-Music: songs can be copied and pasted
+Music: copy and paste songs
     Into a playlist, or into Tracker as files.
 Desktop: a click on it gives it the keyboard
     The keys went to the last window used.
 
 0.12.451  26 December 2026
 Tracker: Eject beside a USB stick
-    It finishes what is being copied and says when the stick can be removed. A right click on the stick has it too.
+    It finishes the copy in progress and says when you can remove the stick.
+    A right click on the stick has it too.
 Tracker: copying onto a stick shows how far it is
     Stop ends it after the file it is on. The window shows the space left on the stick.
 Tracker: deleting on a stick asks first
-    A stick has no Trash, so what is deleted there is gone.
+    A stick has no Trash, so what you delete there is gone.
 Drives: Eject
-    The button and Ctrl E take out the stick that is shown.
+    The button and Ctrl E take out the stick you are looking at.
 Deskbar: no button for a copy
-    A button named Cp appeared for some seconds while files were copied.
+    A button named Cp appeared for some seconds while Kosmos copied files.
 
 0.12.450  26 December 2026
-USB sticks: files can be written on them
-    A FAT or exFAT stick takes new files and folders, renaming and deleting. Kosmos says so when a stick was pulled out in the middle of a write.
+USB sticks: Kosmos can write files on them
+    A FAT or exFAT stick takes new files and folders, renaming and deleting.
+    Kosmos says so if you pulled a stick out in the middle of a write.
 
 0.12.449  26 December 2026
 JetSki: Return starts a new line in a box of several lines
     It did nothing before. Shift with Return does the same.
-JetSki: pages know when a key is held and let go
-    Games and editors on the web that watch for a key being held now work, on any layout.
+JetSki: pages know when you hold a key and let it go
+    Games and editors on the web that need a held key now work, on any
+    layout.
 Preferences: an accent waiting for its letter
     The Keyboard page shows it under Type here.
 
@@ -685,9 +711,11 @@ Preferences: an accent waiting for its letter
 Preferences: a name for this computer
     System has Name first. File sharing shows it to other computers, and the Servers window has the same name.
 Lock: how many notifications arrived
-    The lock says how many notifications arrived while it was locked, and never what they say. Preferences, Lock turns it off.
+    The lock counts the notifications that arrive while the screen is
+    locked, and never shows what they say. Preferences, Lock turns it off.
 Automations: every setting has a name
-    A switch, list or field in a row is found by the row's words, in Preferences and in every other window.
+    A script finds a switch, list or field by the words of its row, in
+    Preferences and in every other window.
 
 0.12.447  26 December 2026
 Bluetooth: in the Deskbar, and digits wherever a pairing starts
@@ -697,29 +725,42 @@ Wi-Fi: how fast it is
 
 0.12.446  26 December 2026
 JetSki: cookies, site by site
-    Settings has Manage, under Cookies and site data: every site with cookies, to open, remove or star. JetSki can remove the cookies of sites you did not star when it closes, and you choose whether third-party cookies are taken.
+    Settings has Manage, under Cookies and site data: every site with
+    cookies, to open, remove or star. JetSki can remove the cookies of sites
+    you did not star when it closes, and you choose whether it takes
+    third-party cookies.
 
 0.12.445  26 December 2026
 Automations: write one as a script
-    Automations has Steps and Script. A script presses buttons, fills in fields and sends mail as steps do, and a mistake is shown on its line. Lesson 16 of the IDE's tutorial shows how.
+    Automations has Steps and Script. A script presses buttons, fills in
+    fields and sends mail as steps do, and shows a mistake on its line.
+    Lesson 16 of the IDE's tutorial shows how.
 
 0.12.444  26 December 2026
-Automations: you are asked before one uses an application
-    The first time an automation or a program of yours presses something in an application, Kosmos asks. Preferences, Automation has every answer, to change.
+Automations: Kosmos asks you before one uses an application
+    The first time an automation or a program of yours presses something in
+    an application, Kosmos asks. Preferences, Automation has every answer,
+    to change.
 
 0.12.443  26 December 2026
 Battery: safer on other makers' laptops
-    The battery is read the ThinkPad's way only on a ThinkPad.
+    Kosmos reads the battery the ThinkPad's way only on a ThinkPad.
 
 0.12.442  26 December 2026
-Automations: every application can be driven by a script
-    Anything a window shows can be pressed by its words, as in automate press Bluetooth "Keyboard K380/Add". click, key and close work in every window.
+Automations: a script can drive every application
+    A script can press anything a window shows by its words, as in automate
+    press Bluetooth "Keyboard K380/Add". click, key and close work in every
+    window.
 
 0.12.441  26 December 2026
-JetSki: choose what is blocked
-    Settings turns blocking off everywhere or one list at a time, adds a list by language or by its address, and takes filters of your own. A line that does nothing is underlined and says why.
-JetSki: filter lists kept up to date
-    They are fetched again when each one says, in the background, or with Update Now. filters does the same in a Terminal, and filters test says which filter blocks an address.
+JetSki: choose what it blocks
+    Settings turns blocking off everywhere or one list at a time, adds a
+    list by language or by its address, and takes filters of your own. A
+    line that does nothing gets an underline and a reason.
+JetSki: keeps its filter lists up to date
+    It gets each one again when the list says, in the background, or with
+    Update Now. filters does the same in a Terminal, and filters test says
+    which filter blocks an address.
 
 0.12.440  26 December 2026
 JetSki: more behind the padlock
@@ -728,24 +769,37 @@ Buttons: one shape everywhere
     Buttons inside the lists of Packages, Bluetooth, Sandboxes, Welcome and Xavier were smaller or edged their own way. They are the same button now.
 
 0.12.439  26 December 2026
-Firewall: a window of its own
-    Whether this computer is protected, Home or Public for the network it is on, who may reach each service, and who was stopped. It opens from Preferences, Network and Servers, and from the notice about a new network.
+Firewall: now has a window
+    It shows whether this computer is protected, Home or Public for the
+    network it is on, who may reach each service, and who the firewall
+    stopped. It opens from Preferences, Network and Servers, and from the
+    notice about a new network.
 Firewall: one switch disconnects everything
-    In a hurry, on the Overview page, stops everything in and out until it is turned off.
+    In a hurry, on the Overview page, stops everything in and out until you
+    turn it off.
 Screen sharing: ten wrong passwords
     They block the address for 15 minutes, as they do for file sharing, Telnet and SSH.
 
 0.12.438  26 December 2026
 Network: Home and Public networks
-    A network this computer has not been on before is Public, and nobody on it can reach this computer. `fw home` lets the services turned on in Servers answer the computers near it. The network it is on when it is updated is Home, if a server was set to start with the machine.
+    A network that is new to this computer is Public, and nobody on it can
+    reach this computer. `fw home` lets the services you turned on in
+    Servers answer the computers near it. When you update, the network you
+    are on becomes Home if a server starts with the machine.
 Network: who may reach each service
-    At the prompt, `fw sshd 192.168.0.31` lets in one computer, and `nobody`, `local` and `anyone` do as they say. `fw log` lists who was stopped in the last seven days, and `fw disconnect` stops everything in and out.
+    At the prompt, `fw sshd 192.168.0.31` lets in one computer, and
+    `nobody`, `local` and `anyone` do as they say. `fw log` lists who the
+    firewall stopped in the last seven days, and `fw disconnect` stops
+    everything in and out.
 Network: ten wrong passwords
-    An address that gets ten passwords wrong in a minute, for file sharing, Telnet or SSH, is blocked for 15 minutes.
+    The firewall blocks an address for 15 minutes if it gets ten passwords
+    wrong in a minute, for file sharing, Telnet or SSH.
 
 0.12.437  26 December 2026
 Network: closed from outside
-    Only the local network can reach the services turned on in Servers, and only it is answered when it pings. From the internet nothing is found. Answers to what a program sent still come in from anywhere.
+    Only the local network can reach the services you turned on in Servers,
+    and only it gets an answer to a ping. The internet finds nothing.
+    Answers to what a program sent still come in from anywhere.
 Network: one program a port
     A program cannot take over a port another program is using.
 
@@ -753,21 +807,26 @@ Network: one program a port
 JetSki: Print
     Control-P, or Print in the menu, shows the page as it falls on paper and saves it as a PDF: which paper, which pages, with the page's backgrounds or without, and with its title, address, date and page numbers or without.
 PDF Viewer: colours and shapes
-    PDFs are shown with their coloured text, backgrounds, lines and more of their pictures. Quick Look shows them the same way.
+    PDFs have their coloured text, backgrounds, lines and more of their
+    pictures. Quick Look shows them the same way.
 
 0.12.435  26 December 2026
 Mail: rules
-    Settings, Rules: mail that arrives is moved to a mailbox, marked as read, flagged or kept quiet by what its sender, address, subject, mailing list or attachment says. It is done at the server, so other devices see the same.
+    Settings, Rules: move new mail to a mailbox, mark it as read, flag it or
+    keep it quiet, by its sender, address, subject, mailing list or
+    attachment. The server does it, so other devices see the same.
 Mail: Reading
-    Settings, Reading: whether messages are grouped by conversation, when one counts as read, and the senders whose pictures load.
+    Settings, Reading: whether to group messages by conversation, when one
+    counts as read, and the senders whose pictures load.
 Menus: choices that were missing
     Undo Send and New messages in Mail Settings, and Network in Chat, opened a menu without its choices.
 
 0.12.434  26 December 2026
 JetSki: sites' icons
     A site you visit shows its own icon on its tab, on the start page, in History and on its favorite in Tracker. Clearing History deletes the icons of sites that are not favorites. A private window keeps none.
-Dock: a change to its settings is always heard
-    On a busy machine, changing the dock's size or place could leave it deaf to the next change until a restart.
+Dock: always hears a change to its settings
+    On a busy machine, changing the dock's size or place could leave it deaf
+    to the next change until a restart.
 
 0.12.433  26 December 2026
 JetSki: Page Source
@@ -779,15 +838,24 @@ JetSki: History
 
 0.12.431  26 December 2026
 Mail: contacts
-    Press a sender for their card, and Add to Contacts. A contact has names, addresses, phones and groups, and their name is shown on their mail. Type a group's name in To to write to everyone in it. A .vcf file in a message opens as a card, and Send Card sends one. Load Pictures is always offered when a message's pictures were held back.
+    Press a sender for their card, and Add to Contacts. A contact has names,
+    addresses, phones and groups, and Mail shows their name on their mail.
+    Type a group's name in To to write to everyone in it. A .vcf file in a
+    message opens as a card, and Send Card sends one. Mail always offers
+    Load Pictures when it holds a message's pictures back.
 
 0.12.430  26 December 2026
 Mail: styled messages
-    Choose Styled over a message to write in bold, italic and underline, with lists, links and quotes. It is sent as plain text too, for whoever reads that. Mail Settings, Composing, says which way new messages start. A message with no one in To no longer stops Mail.
+    Choose Styled over a message to write in bold, italic and underline,
+    with lists, links and quotes. Mail sends it as plain text too, for
+    whoever reads that. Mail Settings, Composing, says which way new
+    messages start. A message with no one in To no longer stops Mail.
 
 0.12.429  26 December 2026
 Text Editor: spelling, links and Control-I
-    Misspelled words in Markdown and text files are marked, with corrections on the right button. Control and a click opens a link. Control-I is italic here and in Write.
+    Text Editor marks misspelled words in Markdown and text files, with
+    corrections on the right button. Control and a click opens a link.
+    Control-I is italic here and in Write.
 
 0.12.428  26 December 2026
 Mail: spelling as you write
@@ -797,7 +865,8 @@ Mail: spelling as you write
 Mail: folders
     Press the right button on a mailbox to make a folder, rename one or move one to the Trash. Drag messages from the list onto a folder to move them there.
 Backlog: an answer in the same minute counts
-    An answer given in the minute an item was written now changes where the item stands.
+    If you answered in the minute you wrote an item, the answer now changes
+    where the item stands.
 
 0.12.426  26 December 2026
 Write: sections and columns
@@ -832,14 +901,17 @@ Write: links
     Ctrl K makes the words you chose a link to a web or mail address. Hold Ctrl and press a link to open it. Links go into the PDF, and to and from Word documents.
 
 0.12.418  26 December 2026
-Fixed: an arrow key could be taken for Escape
-    When keys came faster than a window read them, one arrow in many could close a sheet or leave an edit.
+Fixed: an arrow key could act as Escape
+    When keys came faster than a window read them, one arrow in many could
+    close a sheet or leave an edit.
 Write: an outline beside the pages
     Outline, in the menu, lists the headings. Press one to go there, or drag it to move its whole section.
 
 0.12.417  26 December 2026
 Photo Viewer: export a picture
-    Export, with Shift Ctrl E, writes a JPEG, PNG or WebP at the size and quality you choose, and shows how large the file will be. Where a photograph was taken is left out unless you tick Location.
+    Export, with Shift Ctrl E, writes a JPEG, PNG or WebP at the size and
+    quality you choose, and shows how large the file will be. It leaves out
+    where you took a photograph unless you tick Location.
 Photo Viewer: PNG pictures with 16 bits a channel
     They open now.
 
@@ -853,15 +925,18 @@ Photo Viewer: change an edited copy again
 
 0.12.414  25 December 2026
 Photo Viewer: crop and straighten
-    Press C to crop a picture, straighten it and save the result as a copy beside it. The original is not changed.
+    Press C to crop a picture, straighten it and save the result as a copy
+    beside it. The original stays as it was.
 
 0.12.413  25 December 2026
 Photo Viewer: turn and flip a PNG
-    Ctrl [ and Ctrl ] turn a PNG as they do a JPEG, and nothing in the picture is lost.
+    Ctrl [ and Ctrl ] turn a PNG as they do a JPEG, and the picture loses
+    nothing.
 
 0.12.412  25 December 2026
 Music: Info on songs
-    Press I on a song to see and change its title, artist and the rest. The file itself is never changed.
+    Press I on a song to see and change its title, artist and the rest.
+    Music never changes the file itself.
 Sheets: Escape closes them
     Escape in a field of a sheet closes the sheet. It used to empty the field.
 
@@ -875,7 +950,8 @@ Radio: a station's songs named
 
 0.12.409  24 December 2026
 Photo Viewer: rotate and flip
-    A JPEG is turned in its own file at once, with no quality lost: Ctrl [ and Ctrl ], or the three dots.
+    Photo Viewer turns a JPEG in its own file at once, with no quality lost:
+    Ctrl [ and Ctrl ], or the three dots.
 
 0.12.408  24 December 2026
 Music: several songs at once
@@ -883,11 +959,12 @@ Music: several songs at once
 
 0.12.407  24 December 2026
 Music: says what it couldn't read, and why
-    Under the sidebar. A folder that can't be read for now keeps its songs in the library.
+    Under the sidebar. If Music can't read a folder for now, its songs stay
+    in the library.
 
 0.12.406  24 December 2026
-Music: the right song is shown when the next one has another sample rate
-    For a moment it showed the song before, and could count it as played.
+Music: shows the right song when the next one has another sample rate
+    For a moment it showed the song before, and could add a play to it.
 
 0.12.405  24 December 2026
 Music: see what happens to a song on its way to the speaker
@@ -901,15 +978,20 @@ Kosmos in a virtual machine: a USB speaker no longer stops for good after a shor
 
 0.12.403  24 December 2026
 Chat: the channel you choose stays chosen
-    In Browse Channels, the list could go back to its first row while it was being refreshed, and Join then joined that one.
+    In Browse Channels, a refresh could send the list back to its first row,
+    and Join then joined that one.
 
 0.12.402  24 December 2026
 Music: crossfade
-    Choose Crossfade in Music's menu, from 2 to 12 seconds, and each song fades in over the end of the one before. The songs of an album played in order are joined as before. It is off until you choose it.
+    Choose Crossfade in Music's menu, from 2 to 12 seconds, and each song
+    fades in over the end of the one before. An album in order still plays
+    without gaps. It is off until you choose it.
 
 0.12.401  24 December 2026
 Music and Video: no gap when a film or a song starts again
-    When a film went round again, or a song was moved to another place, its sound could miss a moment on a busy machine. It waits now until it has something to play.
+    When a film went round again, or you moved a song to another place, its
+    sound could miss a moment on a busy machine. It waits now until it has
+    something to play.
 
 0.12.400  24 December 2026
 Music: songs at an even volume
@@ -945,7 +1027,8 @@ The launcher: settings and commands, found by typing
 
 0.12.392  16 December 2026
 Preferences: 125% and 175% scale
-    Choosing 125% in Preferences now makes everything larger; before, the desktop refused it and nothing changed. 175% is offered too.
+    Choosing 125% in Preferences now makes everything larger; before, the
+    desktop refused it and nothing changed. 175% is there too.
 USB: the Surface Type Cover's other interfaces
     Kosmos now reads every part of a keyboard, including the ones it has no use for, so a keyboard cover that resets when nobody listens stays connected.
 
@@ -962,14 +1045,19 @@ Network boot: one setup for every computer
     Every computer that starts Kosmos over the network gets the same setup, and finds its own Home and Sandboxes by looking at its disks. Moving the network adapter from one computer to another needs no change.
 
 0.12.387  15 December 2026
-Chat: a ban is taken as one
-    When a server says it has banned this computer, Chat stops connecting to it and says so beside the network, with the server's own words. It tries again only when you press Connect.
+Chat: stops connecting after a ban
+    When a server says it has banned this computer, Chat stops connecting to
+    it and says so beside the network, with the server's own words. It tries
+    again only when you press Connect.
 Chat: only networks in the sidebar
     A folder in Chat's place on the disk that isn't a network no longer shows in the sidebar as one that is "Not running".
 
 0.12.386  14 December 2026
-Date and time: the time zone found by itself
-    Kosmos asks where the network is when it first connects, and sets the time zone from the answer: Montevideo, Berlin, wherever the machine is. It asks again only when the network changes, and the setting can be turned off in Date & Time.
+Date and time: Kosmos finds the time zone
+    Kosmos asks where the network is when it first connects, and sets the
+    time zone from the answer: Montevideo, Berlin, wherever the machine is.
+    It asks again only when the network changes, and you can turn this off
+    in Date & Time.
 Date and time: real time zones
     A time zone is a city now, with its summer time and its history, so the clock changes by itself twice a year where it should, and an old file shows the time it had on its day. Date & Time lists the cities to search and choose from, and a fixed offset is still there for anyone who wants one.
 
@@ -984,16 +1072,19 @@ Date and time: set from the network
     Kosmos asks a time server for the time when it starts and every four hours after, and sets the clock from the answer. `timed now` at the prompt asks at once, and `timed status` says when the clock was last set and from where.
 
 0.12.383  14 December 2026
-Date and time: the clock kept by the system
-    The time is kept in one place for every program and can be set, which is what lets Kosmos take the right time from the network in the next steps. Only the program that asks the network may set it.
+Date and time: the system keeps the clock
+    One place keeps the time for every program, and a program can set it.
+    That lets Kosmos take the right time from the network in the next steps.
+    Only the program that asks the network may set it.
 
 0.12.382  14 December 2026
 Keys: Control-W given back, the desktop on Super
     Control-W closes the window, or the tab, and Control-C, X, V and A reach every application as the keys they are, with copy, cut, paste and select all done by the controls that take them. Super+Control+Q ends the desktop, Super+Control and an arrow moves a window, and Super with the key left of 1 shows every shortcut on any layout.
 
 0.12.381  14 December 2026
-Preferences: the keyboard drawn at any size
-    On a smaller window each key keeps room for both its characters, and a word too long for its key, like Backspace, is shortened.
+Preferences: the keyboard fits any size
+    On a smaller window each key keeps room for both its characters, and a
+    word too long for its key, like Backspace, gets shorter.
 
 0.12.380  14 December 2026
 Preferences: the Keyboard page
@@ -1008,30 +1099,37 @@ Windows: installers answer the mouse
     A program the Windows window starts - an installer, an uninstaller - opens inside Windows' desktop with its title bar and taskbar button, and its buttons take clicks. It used to fill the screen, and only the keyboard reached it.
 
 0.12.378  14 December 2026
-Windows: any file dropped on it
-    A file dropped on the Windows window is copied into Downloads, which is drive D: in Windows, and a banner says where. A program dropped there is asked about as before - which never worked until now, because the window did not say it takes drops.
+Windows: drop any file on it
+    Drop a file on the Windows window and Kosmos copies it into Downloads,
+    which is drive D: in Windows, and a banner says where. Drop a program
+    there and Kosmos asks about it first, which never worked until now.
 Android: files dropped on it
     The Android window says it takes drops, so an APK dropped on it reaches it.
-Tracker: dropped, not moved
-    After another window takes files dragged from Tracker, its status says they were dropped. It said moved, which they usually were not.
+Tracker: says "dropped" after a drop
+    After another window takes files you drag from Tracker, its status says
+    so. It said "moved", which was usually wrong.
 
 0.12.377  14 December 2026
 Windows: Windows Settings
     Windows Settings, at the foot of the ⋮ menu, chooses its memory and processors for the next start, gives Windows folders of /Home as drives from E:, each read only or read and write, and starts Windows with Kosmos.
 Sandboxes: eight folders
-    A sandbox can be given eight folders instead of four.
+    You can give a sandbox eight folders instead of four.
 
 0.12.376  14 December 2026
 Windows: installed programs with their own icons
-    A program installed in Windows now shows in Programs, with the icon Windows takes out of it, and gets a launcher in the Deskbar's menu and the launcher pad. Opening the launcher starts Windows if it is stopped and opens the program in its window. 7-Zip installs and opens this way.
+    A program you install in Windows now shows in Programs, with the icon
+    Windows takes out of it, and gets a launcher in the Deskbar's menu and
+    the launcher pad. The launcher starts Windows if it isn't running and
+    opens the program in its window. 7-Zip installs and opens this way.
 Sandboxes: saving over a file in a shared folder
     A Linux or Windows program in a sandbox that saves by writing a new file and renaming it over the old one, as editors do, now replaces the old file. It used to fail.
 
 0.12.375  14 December 2026
 Windows: open a Windows program from Tracker
     Double-click a .exe or .msi in Tracker, drop it on the Windows window or choose Run Program, and Windows asks first: the program's name, maker, version and size, and whether this machine can run it. PuTTY runs this way.
-Android on Kosmos: x86 applications offered on a PC
-    An Android application with code only for x86-64 was said to be one this machine can't run, on the very machines that run it. It is offered now.
+Android on Kosmos: offers x86 applications on a PC
+    Kosmos said this machine can't run an Android application with code only
+    for x86-64, on the very machines that run it. It offers it now.
 
 0.12.374  14 December 2026
 Windows: Windows programs, run by Wine
@@ -1045,11 +1143,20 @@ Android on Kosmos: ready to share with Windows
 
 0.12.372  13 December 2026
 Android on Kosmos: four processors, and updates that fetch only what changed
-    Android and Linux sandboxes on a PC can now use several processors: Android starts in about 50 seconds on four, where it took nearly two minutes on one. And updating packages after Kosmos is updated fetches only the packages whose files really changed, instead of all of them.
+    Android and Linux sandboxes on a PC can now use several processors:
+    Android starts in about 50 seconds on four, where it took nearly two
+    minutes on one. And after Kosmos updates, it gets only the packages
+    whose files really changed, instead of all of them.
 
 0.12.371  13 December 2026
 Android on Kosmos: ready to use more processors
-    Android now runs on the interrupt controllers a PC with several processors has, the first step to giving it more than one; it starts in the same time and its clock keeps time. Opening Android or Linux again after their window was ended starts them afresh instead of saying they are running already, a package made for another version of Kosmos says so, buttons in a window that changes size stay where they belong, and screen sharing no longer turns itself off at every restart.
+    Android now runs on the interrupt controllers a PC with several
+    processors has, the first step to giving it more than one; it starts in
+    the same time and its clock keeps time. After their window ends, Android
+    or Linux start afresh when you open them again, instead of saying they
+    are running already. A package for another version of Kosmos says so,
+    buttons in a window that changes size stay where they belong, and screen
+    sharing no longer turns itself off at every restart.
 
 0.12.370  13 December 2026
 Android and Linux: their disks where the drive is
@@ -1065,11 +1172,18 @@ Android on Kosmos: its applications in the menu, and APKs from Tracker
 
 0.12.367  13 December 2026
 Android on Kosmos: Screenshot and Android Settings
-    Screenshot in the dots, or Control Shift S, saves Android's screen as a picture in Captures. Android Settings, at the foot of the dots, chooses its memory for the next start, whether it starts with Kosmos, and shows how much of its disk is used.
+    Screenshot in the dots, or Control Shift S, saves Android's screen as a
+    picture in Captures. Android Settings, at the foot of the dots, chooses
+    its memory for the next start and whether it starts with Kosmos, and
+    shows how much of its disk it uses.
 
 0.12.366  13 December 2026
 Android on Kosmos: asking before installing
-    An APK dropped on Android on Kosmos, chosen with Install APK, or opened from elsewhere is shown first: its icon, name, version and size, where it came from, and which processors and Android versions it needs. One this machine can't run says so, and Install stays dimmed.
+    Drop an APK on Android on Kosmos, choose one with Install APK, or open
+    one from elsewhere, and a window shows its icon, name, version and size,
+    where it came from, and which processors and Android versions it needs.
+    If this machine can't run it, the window says so, and Install stays
+    dimmed.
 
 0.12.365  13 December 2026
 Android on Kosmos: Applications...
@@ -1088,16 +1202,23 @@ Android: one door for installing, removing and opening apps
     Under the hood: a library any program can use to install an Android application, remove one, open one, or list them with their names and icons, answered by a small agent inside Android's sandbox through a shared folder beside Android's disk.
 
 0.12.361  13 December 2026
-Android: named Android on Kosmos
-    The Android application is called Android on Kosmos in the menu, as agreed for it. Under the hood, the code that draws a sandbox's screen and carries keys, the pointer and the wheel into it is now one library, which Linux uses and Android on Kosmos will.
+Android: its name is Android on Kosmos
+    The menu shows the Android application's new name. Under the hood, one
+    library now draws a sandbox's screen and carries keys, the pointer and
+    the wheel into it. Linux uses it and Android on Kosmos will.
 
 0.12.360  13 December 2026
 Android: drop an APK on the window to install it
-    An Android application file dropped from Tracker on the Android window is installed, and a notification says when it is done. The Android application can be opened with a file to install as well.
+    Drop an Android application file from Tracker on the Android window to
+    install it, and a notification says when it finishes. You can also open
+    the Android application with a file to install.
 
 0.12.359  13 December 2026
 Android: one package, and the mouse wheel
-    Android is now an application of its own, installed as one package with its system images, and it is never put on a disk or a stick unless someone installs it. The mouse wheel scrolls Android's lists, by a short drag of a finger that stops without flinging.
+    Android is now an application of its own, one package with its system
+    images, and it goes on a disk or a stick only if someone installs it.
+    The mouse wheel scrolls Android's lists, by a short drag of a finger
+    that stops without flinging.
 
 0.12.358  12 December 2026
 Packages: Android for a PC
@@ -1121,11 +1242,16 @@ Linux: the window names what it runs
 
 0.12.353  12 December 2026
 Linux: Android opens its applications in a window
-    Android starts on a Linux sandbox built for it, and its home screen, Settings, the browser and Contacts are drawn in the Kosmos window. A click opens an application, because the pointer reaches Android as a finger on a touchscreen.
+    Android starts on a Linux sandbox built for it, and its home screen,
+    Settings, the browser and Contacts appear in the Kosmos window. A click
+    opens an application, because the pointer reaches Android as a finger on
+    a touchscreen.
 
 0.12.352  11 December 2026
 Linux: Android gets further on Apple silicon
-    A Linux sandbox runs on a Mac's own cores under Apple's hypervisor, and its kernel reports memory pressure, which Android needs. The Linux window keeps a guest's last lines when it stops, so the reason is shown.
+    A Linux sandbox runs on a Mac's own cores under Apple's hypervisor, and
+    its kernel reports memory pressure, which Android needs. The Linux
+    window keeps a guest's last lines when it stops, so you can see why.
 
 0.12.351  10 December 2026
 Backlog: its own icon
@@ -1145,7 +1271,9 @@ Backlog: mark a picture
 
 0.12.347  10 December 2026
 Screenshot: the thumbnail
-    After a capture its picture shows in the corner for a few seconds, with Copy, Add to Backlog, Show in Tracker and Move to Trash, and it can be dragged into a folder. Show Thumbnail in Options brings the banner back.
+    After a capture its picture shows in the corner for a few seconds, with
+    Copy, Add to Backlog, Show in Tracker and Move to Trash, and you can
+    drag it into a folder. Show Thumbnail in Options brings the banner back.
 
 0.12.346  10 December 2026
 Screenshot: the capture bar
@@ -1153,7 +1281,8 @@ Screenshot: the capture bar
 
 0.12.345  10 December 2026
 Screenshot: a window whole
-    A window taken with screenshot window comes to the front first if something covers it, and is saved with its rounded corners clear.
+    screenshot window brings the window to the front first if something
+    covers it, and saves it with its rounded corners clear.
 
 0.12.344  10 December 2026
 Screenshot: Capture, the crosshair and the last region
@@ -1180,8 +1309,9 @@ Screenshot: The pointer left out
     A screenshot leaves the mouse pointer out of the picture, and screenshot --pointer puts it in.
 
 0.12.338  10 December 2026
-Disks: /Home found by itself
-    Kosmos finds the disk or partition that holds your Home folder without being told where it is, so one image starts on every machine.
+Disks: Kosmos finds /Home
+    Kosmos finds the disk or partition that holds your Home folder without
+    your help, so one image starts on every machine.
 
 0.12.337  10 December 2026
 Backlog: The window
@@ -1189,19 +1319,22 @@ Backlog: The window
 
 0.12.336  10 December 2026
 Network: One place to change it
-    Network in Preferences opens the Network application, where every network setting now lives, and System Monitor's page is called Network traffic.
+    Network in Preferences opens the Network application, where every
+    network setting now lives. System Monitor's page is now Network traffic.
 
 0.12.335  10 December 2026
 Wi-Fi: A new address after joining again
     Joining a Wi-Fi network again asks for its address again, so a network whose router changed under the same name gives the right one.
 
 0.12.334  10 December 2026
-Wi-Fi: Every radio is used
-    A machine with an Intel Wi-Fi card can use a USB Wi-Fi stick as well, and whichever is ready first is the one Kosmos joins with.
+Wi-Fi: Kosmos uses every radio
+    A machine with an Intel Wi-Fi card can use a USB Wi-Fi stick as well,
+    and whichever is ready first is the one Kosmos joins with.
 
 0.12.333  10 December 2026
-Wi-Fi: The radio is found by itself
-    An Intel Wi-Fi card is used when the machine has one, and a USB Wi-Fi stick otherwise, with nothing to set when the machine starts.
+Wi-Fi: Kosmos finds the radio
+    Kosmos uses an Intel Wi-Fi card when the machine has one, and a USB
+    Wi-Fi stick otherwise, with nothing to set when the machine starts.
 
 0.12.332  10 December 2026
 Backlog: Requests and bug reports kept on the machine
@@ -1209,7 +1342,11 @@ Backlog: Requests and bug reports kept on the machine
 
 0.12.331  10 December 2026
 Paint: Kosmos Paint has a brush and an eraser
-    The tool bar has Move, Brush and Eraser (V, B and E), with the brush's size, hardness, opacity and colour beside them. A stroke never gets stronger than the brush's opacity however its dabs overlap, a locked layer can be painted, and Ctrl+Z and Ctrl+Y undo and redo each stroke. Ctrl+S and Ctrl+O, which never reached Paint, now save and open.
+    The tool bar has Move, Brush and Eraser (V, B and E), with the brush's
+    size, hardness, opacity and colour beside them. A stroke never gets
+    stronger than the brush's opacity however its dabs overlap, you can
+    paint on a locked layer, and Ctrl+Z and Ctrl+Y undo and redo each
+    stroke. Ctrl+S and Ctrl+O, which never reached Paint, now save and open.
 
 0.12.330  10 December 2026
 Sketch: The drawing app has a name of its own
@@ -1217,7 +1354,10 @@ Sketch: The drawing app has a name of its own
 
 0.12.329  10 December 2026
 Network: Each Wi-Fi network keeps its own addresses
-    The joined network's Addresses sheet sets how this machine has its address on that network: from the router or typed in, with a router and DNS servers of its own if wanted. They are kept by the network's name and used whenever Kosmos joins it, the automatic join at login included.
+    The network's Addresses sheet sets how this machine has its address
+    there: from the router or typed in, with a router and DNS servers of its
+    own if you want. Kosmos keeps them by the network's name and uses them
+    whenever it joins it, at login too.
 
 0.12.328  10 December 2026
 Network: The Forget sheet reads cleanly
@@ -1225,7 +1365,9 @@ Network: The Forget sheet reads cleanly
 
 0.12.327  10 December 2026
 Packages: An installed package's record shows as a package
-    The records in Packages in your home folder now have the Packages icon and the kind Package. Opening one shows it in Packages, and Info gives its version and when it was installed.
+    The records in Packages in your home folder now have the Packages icon
+    and the kind Package. Opening one shows it in Packages, and Info gives
+    its version and when you installed it.
 
 0.12.326  10 December 2026
 Tracker: Services are no longer shown as folders
@@ -1233,29 +1375,43 @@ Tracker: Services are no longer shown as folders
 
 0.12.325  10 December 2026
 Wi-Fi: Unplugging the Wi-Fi dongle no longer holds up the keyboard and mouse
-    When the USB Wi-Fi adapter is pulled out, Kosmos notices on the first request that fails and stops talking to it, so the keyboard and mouse, served by the same USB driver, keep working.
+    When you pull the USB Wi-Fi adapter out, Kosmos notices on the first
+    request that fails and stops talking to it, so the keyboard and mouse,
+    which use the same USB driver, keep working.
 
 0.12.324  10 December 2026
-Wi-Fi: Each network says its band, and 5 GHz networks are heard
-    The network list shows 2.4 GHz or 5 GHz beside each channel. Radios that can use 5 GHz now look for networks there too; until now Kosmos only listened on 2.4 GHz.
+Wi-Fi: Each network says its band, and Kosmos hears 5 GHz networks
+    The network list shows 2.4 GHz or 5 GHz beside each channel. Radios that
+    can use 5 GHz now look for networks there too; until now Kosmos only
+    listened on 2.4 GHz.
 
 0.12.323  9 December 2026
-Wi-Fi: Remembered networks are joined by themselves
-    Kosmos now joins the strongest remembered network with "Join when Kosmos starts" on, once you have logged in, and joins again if a router sends the machine away. Leaving a network or turning Wi-Fi off stops it until you join one yourself.
+Wi-Fi: Kosmos joins the networks it remembers
+    Kosmos now joins the strongest remembered network with "Join when Kosmos
+    starts" on, once you log in, and joins again if a router sends the
+    machine away. Leaving a network or turning Wi-Fi off stops it until you
+    join one yourself.
 
 0.12.322  9 December 2026
 Network: Forget asks first, and the joined network stands out
-    Forget now asks before it takes a network's password out of the keyring, since only you can type it back. The network joined is tinted green strongly enough to see, and remembered networks out of range are listed only once a scan has heard what is around, so the list does not jump when it arrives.
+    Forget now asks before it takes a network's password out of the keyring,
+    since only you can type it back. The network you are on has a green tint
+    strong enough to see, and remembered networks out of range appear only
+    after a scan, so the list does not jump when it arrives.
 
 0.12.321  9 December 2026
 Wi-Fi: Networks stay in place in the list
-    The list of networks was ordered by exact signal strength, which changes on every scan, so rows swapped places every two seconds and a click could land on the wrong network. Networks are now ordered by signal level and then by name, and only move when the level changes.
+    The list followed exact signal strength, which changes on every scan, so
+    rows swapped places every two seconds and a click could land on the
+    wrong network. It now goes by signal level and then by name, and rows
+    only move when the level changes.
 
 0.12.320  9 December 2026
 Wi-Fi: Joins that work every time, and stay joined
     A Wi-Fi join used to fail most times on the RTL8192FU, called a wrong password or a router that did not answer. Kosmos was giving up before the dongle had even sent its request; it now waits for the dongle. A joined network also stays joined with a cable plugged in: routers sent the machine away after five quiet minutes.
 Network: Forget any remembered network
-    Every remembered network has Forget beside it, nearby or not. The network joined is tinted green, and a card says when none is.
+    Every remembered network has Forget beside it, nearby or not. The
+    network you are on has a green tint, and a card says when there is none.
 Deskbar: Wi-Fi beside the cable
     With a cable plugged in, Wi-Fi now has its own icon beside it in the Deskbar, and a click lists the networks to join.
 Tracker: No folders listed twice
@@ -1263,7 +1419,9 @@ Tracker: No folders listed twice
 
 0.12.319  9 December 2026
 Terminal: ping takes a name
-    ping google.com now looks the name up and pings the address it found. A name that cannot be looked up is said as a failed lookup, so it is not mistaken for a machine that does not answer.
+    ping google.com now looks the name up and pings the address it found. If
+    the lookup fails, ping says so, so you don't mistake it for a machine
+    that does not answer.
 
 0.12.318  9 December 2026
 Wi-Fi: The RTL8192FU joins a real network
@@ -1271,11 +1429,16 @@ Wi-Fi: The RTL8192FU joins a real network
 
 0.12.317  8 December 2026
 inside Wi-Fi: The RTL8192FU dongle starts
-    Realtek's RTL8192FU USB dongle is now driven like the RTL8188EU: it powers up, loads its firmware, sets up both radio paths, tunes and joins. It has been proved against a model of the chip; a real dongle on the M700 comes next.
+    Kosmos now drives Realtek's RTL8192FU USB dongle like the RTL8188EU: it
+    powers up, loads its firmware, sets up both radio paths, tunes and
+    joins. It works against a model of the chip; a real dongle on the M700
+    comes next.
 
 0.12.315  8 December 2026
 inside Wi-Fi: Data over the Intel radio
-    Once joined on the ThinkPad's Intel card, the network stack now uses it: an address from the router, pings and pages all go through the card. It has been proved against the simulated card; the ThinkPad itself comes next.
+    Once you join on the ThinkPad's Intel card, the network stack now uses
+    it: an address from the router, pings and pages all go through the card.
+    It works against the simulated card; the ThinkPad itself comes next.
 
 0.12.314  8 December 2026
 inside Wi-Fi: Networks with a password join on the Intel radio
@@ -1283,11 +1446,15 @@ inside Wi-Fi: Networks with a password join on the Intel radio
 
 0.12.313  8 December 2026
 inside Wi-Fi: Open networks join on the Intel radio
-    Joining an open network on the ThinkPad's Intel card now finishes: the card is told it is associated and chooses its own speed. Networks with a password, and data over the card, come next.
+    Joining an open network on the ThinkPad's Intel card now finishes:
+    Kosmos tells the card it is on the network, and the card chooses its own
+    speed. Networks with a password, and data over the card, come next.
 
 0.12.312  8 December 2026
 inside Wi-Fi: The Intel radio sends the frames that start a join
-    Joining a network on the ThinkPad's Intel card now sends the authentication and association frames and hears the network's answers. Telling the card it is associated comes next.
+    Joining a network on the ThinkPad's Intel card now sends the
+    authentication and association frames and hears the network's answers.
+    Telling the card it is on the network comes next.
 
 0.12.311  8 December 2026
 inside Wi-Fi: The Intel radio told which network to join
@@ -1303,15 +1470,22 @@ new Wi-Fi: The ThinkPad's Intel radio looks for networks
 
 0.12.308  8 December 2026
 inside Wi-Fi: A simulated Intel card for the tests
-    The Intel Wi-Fi driver can now run against a card made in software, so every test run checks that it sets the card up. A real card is not affected.
+    The Intel Wi-Fi driver can now run against a card made in software, so
+    every test run checks that it sets the card up. Nothing changes for a
+    real card.
 
 0.12.307  8 December 2026
 new Wi-Fi: The ThinkPad's Intel radio set up after it starts
-    The Intel Wi-Fi card now reads its bands, channels and address and is told which country it is in, the step before it can look for networks. Tested against a simulated card; the ThinkPad next.
+    The Intel Wi-Fi card now reads its bands, channels and address and
+    learns which country it is in, the step before it can look for networks.
+    Tested against a simulated card; the ThinkPad next.
 
 0.12.306  8 December 2026
 new Bluetooth: Mice, and devices that use Bluetooth Low Energy
-    A Bluetooth mouse now moves the pointer, and keyboards and mice that use Bluetooth Low Energy pair with a code when they can show one and are kept like any other device. Tested against simulated devices; real ones next.
+    A Bluetooth mouse now moves the pointer. Keyboards and mice that use
+    Bluetooth Low Energy pair with a code when they can show one, and Kosmos
+    remembers them like any other device. Tested against simulated devices;
+    real ones next.
 
 0.12.305  8 December 2026
 better Tracker: Big folders open at once, and typing a name finds it
@@ -1327,11 +1501,16 @@ better Kosmos: A shorter README
 
 0.12.302  7 December 2026
 better Files: Open and Save show the same sidebar as Tracker
-    Home, Desktop, your folders, the places you pinned, the Trash, your drives and the network, in the same order and with the same icons as Tracker. The system's folders are reached from the path at the top.
+    Home, Desktop, your folders, the places you pinned, the Trash, your
+    drives and the network, in the same order and with the same icons as
+    Tracker. The path at the top leads to the system's folders.
 
 0.12.301  7 December 2026
-inside Tracker: Its file view is ready to be shared
-    The list, the icons, choosing with a click or a rectangle, sorting and dragging now live in a library of their own, so the new Open and Save panel will show files exactly as Tracker does. Tracker looks and works the same.
+inside Tracker: Other windows can use its file view
+    The list, the icons, choosing with a click or a rectangle, sorting and
+    dragging now live in a library of their own, so the new Open and Save
+    panel will show files exactly as Tracker does. Tracker looks and works
+    the same.
 
 0.12.300  7 December 2026
 new Groove: Two more demo songs, Progressive and Rock  [open groove]
@@ -1343,11 +1522,22 @@ new Groove: Two new demo songs, Chillout and Warehouse  [open groove]
 
 0.12.298  7 December 2026
 better Packages: Updates at login show their progress, and an application you click opens when it is in
-    A banner says how many packages are being updated, which one is coming in and how far the whole update has come, and fills as the bytes arrive. Each application's icon in the dock, the Kosmos menu and the launcher pad wears a ring while it comes in and a dashed ring while it waits its turn. Click one that is waiting and it is fetched at once, and its window opens when it is ready. What others depend on comes first, so JetSki is never ready before WebKit.
-better Packages: When the package server goes away mid-update, you are told, with Try Again
-    The banner becomes an alert saying how many were updated and which were not, shown even under Do Not Disturb. Try Again picks up where it stopped. Under Do Not Disturb the update shows as a ring with a percentage in the strip, and Quick Settings has its row.
+    A banner says how many packages the update has, which one is coming in
+    and how far the whole update has come, and fills as the bytes arrive.
+    Each application's icon in the dock, the Kosmos menu and the launcher
+    pad wears a ring while it comes in and a dashed ring while it waits its
+    turn. Click one that waits and Kosmos gets it at once, and its window
+    opens when it is ready. What others depend on comes first, so JetSki is
+    never ready before WebKit.
+better Packages: When the package server goes away mid-update, Kosmos says so, with Try Again
+    The banner becomes an alert that says how many packages are up to date
+    and which are not, even under Do Not Disturb. Try Again picks up where
+    it stopped. Under Do Not Disturb the update shows as a ring with a
+    percentage in the strip, and Quick Settings has its row.
 better Desktop: A program's window goes the moment the program ends
-    A window whose program has quit is taken off the screen at once, and the window under it gets the keys, instead of the old one holding the focus for a few seconds.
+    When a program quits, its window leaves the screen at once, and the
+    window under it gets the keys, instead of the old one holding the focus
+    for a few seconds.
 
 0.12.297  7 December 2026
 new Tour: Kosmos shows itself, and films it
@@ -1359,31 +1549,54 @@ better Screen Recorder: Records screens of any width
 better JetSki: Save Image from a picture's right-click
     Right-click a picture and choose Save Image, or a link and choose Download Linked File. The file goes to your Downloads folder and shows in the downloads panel like any other download.
 better Kosmos IDE: The Weather example reads like a lesson  [open ide:/Kosmos/Examples/Weather/app.lua]
-    Weather's two files open with a tour of what they do, how they are laid out and what to look for: the worker that keeps the window from waiting, the forecast kept on disk, the kit's header and sidebar, the 48-hour chart. Every name says what it holds, every constant says its unit, and each section says what it is for. Weather itself works and looks exactly as before.
+    Weather's two files open with a tour of what they do, how they fit
+    together and what to look for: the worker that keeps the window from
+    waiting, the forecast kept on disk, the kit's header and sidebar, the
+    48-hour chart. Every name says what it holds, every constant says its
+    unit, and each section says what it is for. Weather itself works and
+    looks exactly as before.
 
 0.12.295  6 December 2026
-better Mail: Messages are drawn by WebKit, the engine JetSki uses  [open mail]
-    Modern layouts look as their sender meant, the message's own pictures show at once, pictures on the network wait until Load Pictures, nothing in a message runs, and a link opens in JetSki. Without WebKit on the disk Mail shows the text, with a button to install WebKit.
+better Mail: WebKit, the engine JetSki uses, draws messages  [open mail]
+    Modern layouts look as their sender meant, the message's own pictures
+    show at once, pictures on the network wait until Load Pictures, nothing
+    in a message runs, and a link opens in JetSki. Without WebKit on the
+    disk Mail shows the text, with a button to install WebKit.
 better Appearance: The dock can cast a shadow  [open /Kosmos/Apps/preferences.lua]
     Appearance's Dock group has a Shadow switch: a floating dock casts the same shadow windows do, when drop shadows are on.
 inside Mail: NetSurf is gone
     Mail's old HTML engine and its libraries, about 600,000 lines, are out of Kosmos now that WebKit draws every web page and message.
 
 0.12.294  6 December 2026
-better Weather: Your places are kept, and it says when it is fetching  [open weather]
-    The places you add are still there when Weather opens again. While a forecast is on its way the window says so with a spinner, and the big temperature and the day's cards are drawn as the mockup has them.
-better Drives: Every partition is named for what it is  [open drives]
-    Kosmos Home, Kosmos Sandboxes, Windows, the EFI system partition and the rest each say what they are, and Kosmos Home opens at /Home with its size and free space. Tracker's sidebar leaves the machine's and Kosmos's own partitions out.
+better Weather: Keeps your places, and says when it is getting the forecast  [open weather]
+    The places you add are still there when Weather opens again. While a
+    forecast is on its way the window says so with a spinner, and the big
+    temperature and the day's cards match the design.
+better Drives: Every partition has its proper name  [open drives]
+    Kosmos Home, Kosmos Sandboxes, Windows, the EFI system partition and the
+    rest each say what they are, and Kosmos Home opens at /Home with its
+    size and free space. Tracker's sidebar leaves the machine's and Kosmos's
+    own partitions out.
 better Mail: Every field in Add Account works like a text field
-    Click to put the caret where you want it, drag or double-click to select, and copy, cut and paste with Ctrl+C, X and V. A password field takes a paste but won't let its contents be copied. Choose by Name and the search work the same way, and so does Maps' search.
+    Click to put the caret where you want it, drag or double-click to
+    select, and copy, cut and paste with Ctrl+C, X and V. A password field
+    takes a paste but won't let you copy it. Choose by Name and the search
+    work the same way, and so does Maps' search.
 
 0.12.293  6 December 2026
 new Paint: Kosmos Paint, with layers  [open /Kosmos/Apps/Paint/paint.lua]
-    Open a picture as a layer and lay others over it, with blend modes, opacity, groups, clipping and locking in the Layers pane, and save the whole as a .paint folder that opens again exactly as it was. Pictures are read in PNG, JPEG, TIFF, BMP, GIF, WebP and AVIF, turned upright from their EXIF, and kept in their colour profile.
+    Open a picture as a layer and lay others over it, with blend modes,
+    opacity, groups, clipping and locking in the Layers pane, and save the
+    whole as a .paint folder that opens again exactly as it was. Paint reads
+    PNG, JPEG, TIFF, BMP, GIF, WebP and AVIF, turns pictures upright from
+    their EXIF, and keeps their colour profile.
 new Remote Screen: Another computer's screen in a window  [open screens]
     Over VNC, a Mac's included, with this machine's keyboard and pointer sent back to it, fitted or at actual size, or full screen.
 better Network: Turn Ethernet and the VPN off and on, and set your own address
-    Ethernet shows its link's speed and duplex. Its address comes from DHCP or is typed in, with a router and DNS servers of your own. The VPN page's switch turns off the VPN in use and on again the one used last.
+    Ethernet shows its link's speed and duplex. Its address comes from DHCP,
+    or you type it in, with a router and DNS servers of your own. The VPN
+    page's switch turns off the VPN in use, and turns on again the one you
+    used last.
 better Welcome: What's New shows what came since you last looked, first  [open welcome:whatsnew]
     A new application gets a card of its own, every other application a row of short headlines that opens to the longer words, and changes under the hood fold into one row. Earlier updates sit below, a line a day.
 better Desktop: Welcome is on the desktop, and the cheat sheet is gone from it
@@ -1391,17 +1604,26 @@ better Desktop: Welcome is on the desktop, and the cheat sheet is gone from it
 
 0.12.292  6 December 2026
 better Mail: Sign in to Outlook and other Microsoft accounts with your Microsoft password
-    Add Account's Outlook tile signs in with Microsoft, with nothing to set up first: Kosmos Mail is registered with Microsoft now.
+    Add Account's Outlook tile signs in with Microsoft, with nothing to set
+    up first: Microsoft knows Kosmos Mail now.
 
 0.12.291  6 December 2026
 new Weather: The weather where you are and in the places you keep
-    Right now, the next two days hour by hour with sunrise and sunset, and the next ten days. Places are found by name, kept in the sidebar and moved about. Celsius or Fahrenheit and the other units are in its menu. The forecast comes from Open-Meteo, and `forecast` prints it at the prompt.
+    Right now, the next two days hour by hour with sunrise and sunset, and
+    the next ten days. Find places by name, keep them in the sidebar and
+    move them about. Celsius or Fahrenheit and the other units are in its
+    menu. The forecast comes from Open-Meteo, and `forecast` prints it at
+    the prompt.
 better IDE: Weather is an example project you can open and read
-    The application and its library as a project, with a README on how it is put together.
+    The application and its library as a project, with a README on how it
+    works.
 inside News: News is on its way
-    Feeds in RSS, Atom and JSON Feed are read, and the channels you follow are kept up to date in the background, eight at a time, asking each publisher only for what changed. Nothing on screen yet.
+    News reads feeds in RSS, Atom and JSON Feed, and keeps the channels you
+    follow up to date in the background, eight at a time, asking each
+    publisher only for what changed. Nothing on screen yet.
 better Mail: A new message opens at once, however much mail you keep
-    The addresses it suggests are gathered in the background and arrive as you type.
+    It gathers the addresses it suggests in the background, and they arrive
+    as you type.
 inside Drives: Partition tables read more carefully, ready for the installer
     One reader for partition tables everywhere, stricter about a damaged table, and able to write a new one.
 
@@ -1429,7 +1651,8 @@ better Terminal: A clearer menu, with Copy, Paste and the text size in it
 
 0.12.286  6 December 2026
 better Wi-Fi: See the networks around you and join one  [open network:wifi]
-    A Wi-Fi page in Network lists the networks around, strongest first. Join one with its password, which is kept in the keyring, and forget it again.
+    A Wi-Fi page in Network lists the networks around, strongest first. Join
+    one with its password, which the keyring keeps, and forget it again.
 better Deskbar: Wi-Fi's arcs show the signal, and a click joins a network
 better Appearance: Put the dock on any edge, or the dock and the strip in one bar  [open preferences:appearance]
     The dock goes on the bottom, left or right edge, or across the whole width lined up from the left. One bar puts the dock and the strip together, with the indicators and the time at its end.
@@ -1441,23 +1664,26 @@ better Music: Albums show their covers
     The picture in the album's folder, the one inside its songs, or one found for it.
 better Terminal: Select text with the pointer, then copy and paste it
     Control-Shift-C copies and Control-Shift-V pastes.
-better System Monitor: The process list's text can be selected and copied
+better System Monitor: Select and copy the process list's text
 better Chat: Browse a server's channels and join one
     Browse Channels lists a server's rooms with how many people are in each; a double click joins one.
 inside Wi-Fi: A Realtek dongle starts up without making anything wait
-    It is brought up in short steps, so the mouse, sticks and the network never wait for it.
+    Kosmos starts it in short steps, so the mouse, sticks and the network
+    never wait for it.
 
 0.12.284  6 December 2026
 better Drives: Open a drive from a Mac
     Its folders and files open in Tracker and every program, the names as the Mac shows them and its free space exact.
 
 0.12.283  6 December 2026
-better Music: The meters rest when a song is paused
-    And the Play button shows its triangle, and Play and Shuffle no longer cover an album's details.
+better Music: The meters rest when you pause a song
+    And the Play button shows its triangle, and Play and Shuffle no longer
+    cover an album's details.
 
 0.12.282  6 December 2026
 better Drives: See what any drive holds, from a Mac, Linux or a disc
-    HFS+, APFS, ext4, XFS, Btrfs, ISO 9660 and ten more are named, with the label, block size and partition type, in a new Details card.
+    HFS+, APFS, ext4, XFS, Btrfs, ISO 9660 and ten more appear by name, with
+    the label, block size and partition type, in a new Details card.
 
 0.12.280  6 December 2026
 better Clipboard: Select and copy the words in many more windows
@@ -1582,7 +1808,7 @@ new Welcome: Kosmos introduced in five pages, from the Kosmos menu
     The Welcome page, the desktop, the applications, how Kosmos works, and What's new, which lists what changed in each update.
 
 0.12.248  4 December 2026
-Mail: change an account's password in Settings; the old one is kept until the server takes the new one.
+Mail: change an account's password in Settings; Mail keeps the old one until the server takes the new one.
 Mail: change an account's servers, or remove it, in Settings.
 Mail: a password typed again for an account already added no longer replaces the right one when it is wrong.
 Lists: Shift with the arrows keeps choosing after the list refreshes.
@@ -1676,7 +1902,7 @@ Mail: the status bar shows a link's address under the pointer.
 Mail: save a message as a PDF from its menu.
 
 0.12.222  3 December 2026
-Mail: the list groups messages by conversation unless By Message is ticked.
+Mail: the list groups messages by conversation unless you tick By Message.
 Mail: with several messages chosen, Archive, Move To, Mark as Read and Move to Trash act on all of them.
 Mail: Move To lists mailboxes under each account, and Choose by Name finds one (Ctrl Shift M).
 Mail: a red dot beside an account says what went wrong.
@@ -1699,7 +1925,7 @@ Packages: one notification for everything installed or updated.
 
 0.12.216  3 December 2026
 Terminal: scp copies files to and from other computers.
-Chat: catch up on what was said while you were away.
+Chat: catch up on what people said while you were away.
 Automations: post to a Chat channel, and run when someone mentions you.
 Transfer: buttons on each row, and Connect to Server takes sftp://, ftps:// and ftp:// addresses.
 
@@ -1710,7 +1936,7 @@ Terminal: ssh signs in with this computer's key, and ssh --key shows the line to
 Kosmos Write: open Word documents.
 
 0.12.213  3 December 2026
-Kosmos Write: spelling is checked as you type, and a wrong word is underlined.
+Kosmos Write: checks spelling as you type, and underlines a wrong word.
 Kosmos Write: right-click a wrong word for suggestions, Ignore and Add to Dictionary.
 Kosmos Write: turn spelling off and on in View; the document's language decides the dictionary.
 
@@ -1728,11 +1954,11 @@ Remote Terminal: passwords kept in Passwords, this computer's key, scrollback, C
 Transfer: open an SFTP server under /Network, and resume a copy that stopped.
 Chat: a new application for IRC.
 Mail: conversations, Load Older, and sign-in with Google or Microsoft.
-Tracker: the window stays responsive while a folder is listed.
+Tracker: the window stays responsive while it lists a folder.
 
 0.12.205  2 December 2026
 Remote Terminal: a new application for SSH, with saved hosts and a tab per session.
-Remote Terminal: the server's key is checked before your password is asked, and a changed key is refused.
+Remote Terminal: checks the server's key before it asks your password, and refuses a changed key.
 
 0.12.204  2 December 2026
 Deskbar: seven sections in the menu and the launcher pad; Bluetooth, Network, Preferences and Shortcuts are under System, and Media & Graphics is one section.
@@ -1742,7 +1968,7 @@ Tracker: says "Opening..." while it lists its first folder.
 Network: Add from file opens its Open panel again; it used to close Network.
 
 0.12.202  2 December 2026
-Packages: a failed install is shown in the look's colours, and every icon is drawn.
+Packages: a failed install shows in the look's colours, and every icon appears.
 
 0.12.201  2 December 2026
 Preferences: a System page with a card for each part of the machine, each with a button to its page.
@@ -1751,7 +1977,7 @@ Servers: shows when a key was last used.
 
 0.12.196  2 December 2026
 Bluetooth: a new application; turn Bluetooth on and off, see your devices with Disconnect and Forget, and add one nearby.
-Bluetooth: the six digits to type are shown when a keyboard pairs.
+Bluetooth: shows the six digits to type when a keyboard pairs.
 Desktop: a switch flips with Space only, so pressing Return elsewhere no longer turns it off.
 
 0.12.195  2 December 2026
@@ -1785,7 +2011,7 @@ Tracker: the sidebar scrolls.
 Desktop: six Kosmos wallpapers and six looks.
 Desktop: Packages, Xavier and Music on the desktop, and the version on two lines.
 Desktop: plainer words on labels, buttons and menus across the system.
-Lock: your name is filled in.
+Lock: fills in your name.
 Desktop: the machine signs in at boot and does not lock when idle unless you ask.
 Terminal: colour schemes.
 Preferences: a File Types page.
@@ -1820,11 +2046,11 @@ Deskbar: nine sections in the menu: Media, Graphics & 3D, Work, Internet, Games,
 
 0.12.178  1 December 2026
 Servers: a page for each server, Web, SSH, Telnet, Screen sharing and File sharing, each naming its protocol.
-Servers: SSH's page has the port, key-only or password sign-in, this machine's key, and the keys let in with when each was added and last used.
+Servers: SSH's page has the port, key-only or password sign-in, this machine's key, and the keys you let in, with the day you added each and its last use.
 Servers: make a key, or add a key for another machine.
 
 0.12.175  1 December 2026
-Terminal: ssh connects to other computers; a new server key is asked about and a changed one is refused.
+Terminal: ssh connects to other computers; it asks about a new server key and refuses a changed one.
 
 0.12.174  1 December 2026
 Terminal: programs that draw on the whole terminal, like vi, less and top, show properly.
@@ -1894,7 +2120,7 @@ Network: if the Intel network card's driver stops, it starts again and connectio
 Notifications: banners keep coming after the notification server restarts.
 
 0.12.138  29 November 2026
-File sharing: the computer is announced on the network again after the service that announces it restarts.
+File sharing: Kosmos announces the computer on the network again after the service that does it restarts.
 
 0.12.135  29 November 2026
 VPN: comes back on by itself if it stops.
@@ -1903,7 +2129,7 @@ VPN: comes back on by itself if it stops.
 Prompt: service lists every server and driver, and restarts, stops and starts them by name.
 
 0.12.133  29 November 2026
-System: a server that stops by fault is started again, up to three times a minute.
+System: Kosmos restarts a server that stops by fault, up to three times a minute.
 
 0.12.132  29 November 2026
 JetSki: each tab reopens with its back and forward history.
@@ -1931,12 +2157,12 @@ Deskbar: a key shows while a VPN is on.
 Prompt: vpn lists, imports, makes and removes VPNs.
 
 0.12.119  28 November 2026
-JetSki: cookies from other sites are refused, and the shield's panel can allow them on a site.
+JetSki: refuses cookies from other sites, and the shield's panel can allow them on a site.
 JetSki: a private window asks sites not to track you.
 
 0.12.118  27 November 2026
 JetSki: open a private window from the menu, with Ctrl Shift N, from a link's menu, or from the JetSki Private launcher.
-JetSki: a private window's start page says what is kept and what is not, and its Deskbar button wears a mask.
+JetSki: a private window's start page says what it keeps and what it doesn't, and its Deskbar button wears a mask.
 
 0.12.117  27 November 2026
 JetSki: a private window keeps no cookies, history or site data once it closes.
@@ -1976,7 +2202,7 @@ System Monitor: GPU, Disks and Network pages.
 System Monitor: a Processes page, with End.
 
 0.12.101  23 November 2026
-Tracker: ogg, oga, opus and aif files are known as sound.
+Tracker: knows ogg, oga, opus and aif files as sound.
 
 0.12.99  23 November 2026
 Music: a new Music, a library of your songs.
@@ -1993,13 +2219,13 @@ Sound: cleaner conversion between sample rates, and a mix with more depth.
 
 0.12.83  22 November 2026
 Mixer: an Output card shows the device that plays, its format and what else it offers.
-Deskbar: a notification when a speaker is plugged in or taken out, saying where the sound now plays.
+Deskbar: a notification when you plug in a speaker or take it out, saying where the sound now plays.
 
 0.12.82  22 November 2026
-Sound: choose which device plays, and the choice is kept; a speaker taken out mid-song hands the sound back.
+Sound: choose which device plays, and Kosmos keeps the choice; a speaker taken out mid-song hands the sound back.
 
 0.12.81  22 November 2026
-Packages: installed packages are brought up to date when you log in, with a notification.
+Packages: updates your packages when you log in, with a notification.
 
 0.12.80  22 November 2026
 Sound: play through a USB speaker.
@@ -2018,7 +2244,7 @@ Quake III: Quake III Arena in a Kosmos window.
 Desktop: a game can hold the pointer for mouse look; Super gives it back.
 
 0.12.63  21 November 2026
-Flight: the engine is always heard.
+Flight: you always hear the engine.
 
 0.12.62  21 November 2026
 Flight: a Fly to row in the sheet lists airports with their distance; Q flies there.
@@ -2086,7 +2312,7 @@ Flight: runways drawn with their markings.
 Flight: start at real airports, 9,498 of them; land gently or crash.
 
 0.12.41  21 November 2026
-Flight: the propeller turns, and the engine and wind are heard; M turns the sound off and on.
+Flight: the propeller turns, and you hear the engine and wind; M turns the sound off and on.
 
 0.12.40  21 November 2026
 Flight: T changes the time of day, from dawn to night.

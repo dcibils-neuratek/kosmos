@@ -116,7 +116,7 @@ def main():
     guest, telnet = boot()
     try:
         guest.wait_for("wm: window Deskbar at ", "the bar, with nothing typed")
-        check("keyring: its person is signed in at boot, as they asked: " + USER in guest.seen,
+        check("keyring: signed its person in at boot, as they chose: " + USER in guest.seen,
               "the keyring did not say its person is signed in at boot", guest.seen)
         check("wm: signed in at boot, without the password, as asked" in guest.seen,
               "the window manager did not say it signed in at boot", guest.seen)

@@ -305,7 +305,7 @@ struct recorder *recorder_open(void *work, size_t work_bytes, uint8_t *out,
     r->out_bytes = out_bytes;
 
     if (H264E_init(r->enc, &p) != H264E_STATUS_SUCCESS) {
-        *why = "the encoder would not start";
+        *why = "couldn't start the encoder";
         return NULL;
     }
 
@@ -326,7 +326,7 @@ struct recorder *recorder_open(void *work, size_t work_bytes, uint8_t *out,
         || mp4_h26x_write_init(&r->writer, r->mux, (int)width, (int)height, 0)
            != MP4E_STATUS_OK) {
         current = NULL;
-        *why = "the file could not be started";
+        *why = "couldn't start the file";
         return NULL;
     }
 
@@ -525,8 +525,8 @@ size_t recorder_close(struct recorder *r, const char **why)
     current = NULL;
 
     if (status != MP4E_STATUS_OK || r->frames == 0) {
-        *why = r->frames == 0 ? "no frame was recorded"
-                              : "the file could not be finished";
+        *why = r->frames == 0 ? "the recording has no frames"
+                              : "couldn't finish the file";
         return 0;
     }
 

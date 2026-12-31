@@ -523,7 +523,7 @@ def connects(image, measuring):
     if "error" in said:
         fails.append("the machine stopped: " + said["error"])
 
-    check("nothing has been asked of any server" in text("nothing"),
+    check("you have not connected to any server" in text("nothing"),
           "status before anything was asked: %r" % text("nothing")[-300:])
 
     check(("share: %s answered - MACPEER, SMB 3.1.1, signed; %s connected as %s"
@@ -545,7 +545,7 @@ def connects(image, measuring):
           in text("wrong") and "connected as" not in text("wrong"),
           "a wrong password was not refused in words: %r" % text("wrong")[-300:])
 
-    check("nothing at 10.0.2.2:%d took the connection" % NOBODY in text("nobody")
+    check("nothing answered at 10.0.2.2:%d" % NOBODY in text("nobody")
           and took.get("nobody", 99) < BOUND + 5,
           "an address with nobody on it was not 'not answering' within its bound "
           "(%.1f s): %r" % (took.get("nobody", -1), text("nobody")[-300:]))
@@ -557,7 +557,7 @@ def connects(image, measuring):
           "status did not answer at once while a stopped peer was asked "
           "(%.1f s): %r" % (took.get("asking", -1), text("asking")[-300:]))
 
-    check(("%s  away  %s took the connection and did not answer within %d seconds"
+    check(("%s  away  %s connected and did not answer within %d seconds"
            % (smb1_at, smb1_at, BOUND)) in text("gave up"),
           "a stopped peer was not given up on within the bound: %r"
           % text("gave up")[-300:])
@@ -568,7 +568,7 @@ def connects(image, measuring):
               % (sealed_at, share, account)) in text("sealed"),
           "a sealing peer was not connected, sealed: %r" % text("sealed")[-400:])
 
-    refusal = "took the connection and hung up without answering: it does not speak SMB 2 or 3"
+    refusal = "hung up without answering: it does not speak SMB 2 or 3"
     check(refusal in text("smb1") and "answered - SMB" not in text("smb1"),
           "a peer of SMB 1 alone was not refused: %r" % text("smb1")[-300:])
     check(refusal in text("smb1 connect") and "connected as" not in text("smb1 connect"),
@@ -650,13 +650,13 @@ def connects(image, measuring):
               % (n, changed.get(n)))
         check(second and second[0][1:] == ["nil", "refused"],
               "%s: an answer changed on the way was handed over: %r" % (n, second))
-        check(words is not None and ("answer was changed on the way - %s" % how)
+        check(words is not None and ("answer on the way: %s" % how)
               in words.group(1),
               "%s: the refusal is not in words: %r" % (n, words and words.group(1)))
         check(after and after[0][1] == zero_sum,
               "%s: the region still holds what the refused read put there: %r"
               % (n, after))
-        check(re.search(r"^%s  away  MACPEER's answer was changed on the way - %s"
+        check(re.search(r"^%s  away  something changed MACPEER's answer on the way: %s"
                         % (re.escape(a), re.escape(how)), text("after"), re.M)
               is not None,
               "%s: share status does not say why it ended: %r"
@@ -1184,7 +1184,7 @@ def folders(image, measuring):
 
     away_line = r"^%s  away  MACPEER is not answering - %s  since [\d.]+ s, " \
                 r"(next try in \d+ s|trying again now)"
-    check(re.search(away_line % (re.escape(at), "nothing heard from it for 10 seconds"),
+    check(re.search(away_line % (re.escape(at), "it said nothing for 10 seconds"),
                     text("away"), re.M) is not None,
           "share status does not say it is away and when it tries next: %r"
           % text("away")[-400:])
@@ -1236,8 +1236,8 @@ def folders(image, measuring):
           and ("share: %s let go" % at) in text("forget"),
           "a server away was not let go of: %r %r"
           % (n5("away again", "W"), text("forget")[-200:]))
-    check("nothing has been asked of any server" in text("forgotten")
-          and "nothing has been asked of any server" in text("still forgotten")
+    check("you have not connected to any server" in text("forgotten")
+          and "you have not connected to any server" in text("still forgotten")
           and "(empty)" in text("network forgotten"),
           "a server let go of while away was tried again or kept: %r %r %r"
           % (text("forgotten")[-200:], text("still forgotten")[-200:],

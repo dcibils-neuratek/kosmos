@@ -88,15 +88,15 @@ static const char *refused(struct k3d_fbx *out, const ufbx_error *e)
          * out (`k3d_ufbx.h`) is reached while loading. */
         return refuse(out, "not an FBX file");
     case UFBX_ERROR_TRUNCATED_FILE:
-        return refuse(out, "the file ends before its end: it was cut short");
+        return refuse(out, "the file ends too early: part of it is missing");
     case UFBX_ERROR_OUT_OF_MEMORY:
     case UFBX_ERROR_MEMORY_LIMIT:
     case UFBX_ERROR_ALLOCATION_LIMIT:
         return refuse(out, "not enough memory to read it");
     case UFBX_ERROR_UNSUPPORTED_VERSION:
-        return refuse(out, "an FBX older than any ufbx reads");
+        return refuse(out, "an FBX too old for Kosmos to read");
     case UFBX_ERROR_NODE_DEPTH_LIMIT:
-        return refuse(out, "its objects are nested more deeply than anything drawn by hand");
+        return refuse(out, "its objects nest too deeply");
     default:
         snprintf(line, sizeof(line), "a damaged FBX: %.*s", (int)e->description.length,
                  e->description.data);

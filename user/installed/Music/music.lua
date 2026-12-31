@@ -3467,7 +3467,7 @@ function win:on_frame()
       local off = nowv.held_off and nowv.held_off() or 0
 
       if off > audio.device_holds() then
-        print(("music: the machine was held off %.1f ms"):format(off))
+        print(("music: the machine stopped for %.1f ms"):format(off))
       end
 
       nowv.held_off = audio.held_off_since()

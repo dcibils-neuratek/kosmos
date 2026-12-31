@@ -408,7 +408,7 @@ static bool find(long console, unsigned i, struct card *c)
 
     if (c->family == AMDGPU_NOT_SI) {
         begin(&line, i);
-        say_text(&line, "not a Southern Islands chip - looked at no further");
+        say_text(&line, "not a Southern Islands chip - nothing more to check");
         say_send(console, &line);
         return true;
     }
@@ -417,7 +417,7 @@ static bool find(long console, unsigned i, struct card *c)
 
     if (mapped < 0) {
         begin(&line, i);
-        say_text(&line, "its registers could not be mapped: ");
+        say_text(&line, "couldn't map its registers: ");
         say_dec(&line, (unsigned long)-mapped);
         say_send(console, &line);
         return true;
@@ -764,7 +764,7 @@ static void work_place(long console, unsigned i, struct card *c)
 
         if (mapped < 0) {
             begin(&line, i);
-            say_text(&line, "the work area could not be mapped: ");
+            say_text(&line, "couldn't map the work area: ");
             say_dec(&line, (unsigned long)-mapped);
             say_send(console, &line);
             return;
@@ -799,7 +799,8 @@ static void work_place(long console, unsigned i, struct card *c)
     say_text(&line, ", MC ");
     say_hex(&line, (unsigned long)mc, 10);
     say_text(&line, c->untranslated ? " - an engine's address there is VRAM"
-                                    : " - an engine's address there may be TRANSLATED: no DMA test");
+                                    : " - the card may TRANSLATE an engine's "
+                                      "address there: no DMA test");
     say_send(console, &line);
 }
 
@@ -858,7 +859,8 @@ static void ih_start(long console, unsigned i)
 
     if (rd(c, AMDGPU_IH_RB_CNTL) & AMDGPU_IH_RB_ENABLE) {
         begin(&line, i);
-        say_text(&line, "IH already on - somebody else's; left alone, and no interrupts here");
+        say_text(&line, "IH already on - not ours; leaving it alone, and no "
+                        "interrupts here");
         say_send(console, &line);
         return;
     }
@@ -893,7 +895,7 @@ static void ih_start(long console, unsigned i)
 
     if (!amdgpu_ih_setup(&p, &cfg) || (stop = run(c, &p)) >= 0) {
         begin(&line, i);
-        say_text(&line, "IH NOT set up: the program was refused");
+        say_text(&line, "IH NOT set up: the kernel refused the program");
         say_send(console, &line);
         return;
     }
@@ -909,8 +911,10 @@ static void ih_start(long console, unsigned i)
         say_text(&line, ", its MSI vector ");
         say_dec(&line, c->regs_dev.intid);
     } else {
-        say_text(&line, c->regs_dev.intid != 0 ? ", its MSI NOT CLAIMED - entries are polled"
-                                               : ", no MSI told by the board - entries are polled");
+        say_text(&line, c->regs_dev.intid != 0 ? ", its MSI NOT CLAIMED - "
+                                                 "polling entries"
+                                               : ", no MSI from the board - "
+                                                 "polling entries");
     }
     say_send(console, &line);
 }
@@ -1109,11 +1113,12 @@ static void engine_test(long console, unsigned i, unsigned e, struct engine_resu
         say_text(&line, "DMA ");
         say_dec(&line, e);
         say_text(&line, " not tried: ");
-        say_text(&line, !c->posted ? "the card is not posted"
+        say_text(&line, !c->posted ? "the firmware did not post this card"
                         : !c->work_ok ? "no work area in VRAM"
-                        : !c->untranslated ? "its addresses may be translated"
-                        : reset ? "the engine is held in soft reset"
-                        : "its ring is already on - somebody else's");
+                        : !c->untranslated ? "the card may translate its "
+                                             "addresses"
+                        : reset ? "the engine is in soft reset"
+                        : "its ring is already on - not ours");
         say_send(console, &line);
         res->error = GPU_ERR_NO_RING;
         return;
@@ -1331,7 +1336,7 @@ static bool gart_on(long console, unsigned i)
 
     if (!amdgpu_gart_enable(&p, &cfg) || run(c, &p) >= 0) {
         begin(&line, i);
-        say_text(&line, "the GART NOT enabled: its program was refused");
+        say_text(&line, "the GART NOT enabled: the kernel refused its program");
         say_send(console, &line);
         return false;
     }
@@ -1405,8 +1410,9 @@ static void gart_test(long console, unsigned i, struct gpu_reply *rep)
     if (!c->posted || !c->work_ok || !c->untranslated || !c->ih_on) {
         begin(&line, i);
         say_text(&line, "no GART test: ");
-        say_text(&line, !c->posted ? "the card is not posted" : !c->work_ok ? "no work area"
-                        : !c->untranslated ? "its addresses may be translated" : "no interrupt ring");
+        say_text(&line, !c->posted ? "the firmware did not post this card" : !c->work_ok ? "no work area"
+                        : !c->untranslated ? "the card may translate its "
+                                             "addresses" : "no interrupt ring");
         say_send(console, &line);
         return;
     }
@@ -1612,8 +1618,9 @@ static void cp_test(long console, unsigned i, struct gpu_reply *rep)
     if (!c->posted || !c->work_ok || !c->untranslated || !c->ih_on) {
         begin(&line, i);
         say_text(&line, "no CP test: ");
-        say_text(&line, !c->posted ? "the card is not posted" : !c->work_ok ? "no work area"
-                        : !c->untranslated ? "its addresses may be translated" : "no interrupt ring");
+        say_text(&line, !c->posted ? "the firmware did not post this card" : !c->work_ok ? "no work area"
+                        : !c->untranslated ? "the card may translate its "
+                                             "addresses" : "no interrupt ring");
         say_send(console, &line);
         return;
     }
@@ -1847,7 +1854,8 @@ static void flip_test(long console, unsigned seconds, struct gpu_reply *rep)
         mapped = kosmos_dev_map((unsigned long)(c->vram_dev.base + page), pages);
 
         if (mapped < 0) {
-            say(console, "amdgpu: no flip test - the second screen could not be mapped\n");
+            say(console, "amdgpu: no flip test - couldn't map the second "
+                         "screen\n");
             rep->error = GPU_ERR_NO_MEMORY;
             return;
         }

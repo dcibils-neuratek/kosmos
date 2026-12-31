@@ -141,7 +141,7 @@ local function file_setup()
   local wrote, why = fs.write_from(ctx.path, ctx.big, FILE_BYTES)
 
   if wrote ~= FILE_BYTES then
-    return nil, "the test file could not be written: " .. tostring(why)
+    return nil, "couldn't write the test file: " .. tostring(why)
   end
 
   return ctx
@@ -160,8 +160,8 @@ local function file_ops(ctx)
 
   return {
     probe = device_ticks,
-    note = ("a %d KB file, read and written whole: its bytes written once, "
-            .. "its structure through the journal")
+    note = ("reads and writes a whole %d KB file; its bytes go straight to the disk, "
+            .. "its structure goes through the journal")
            :format(FILE_BYTES // 1024),
 
     seq = {
@@ -204,7 +204,7 @@ local function drive_ops(ctx)
   local small = math.max(1, 4096 // t.block_size)
   local where = positions(0x51ED)
   local lba = 0
-  local NEVER = "never: a drive's blocks are not written"
+  local NEVER = "never: this test only reads a drive"
 
   return {
     note = ("in %d KB reads, the most one USB read moves")
@@ -250,7 +250,7 @@ local function timed(op, seconds, probe)
     local moved, why = op()
 
     if not moved or moved <= 0 then
-      return nil, tostring(why or "nothing was moved")
+      return nil, tostring(why or "nothing moved")
     end
 
     count = count + 1

@@ -57,14 +57,14 @@ local ERRORS = {
   [1] = "the LLM server does not know that request",
   [2] = "there is no such model in the models folder",
   [3] = "that file is not a model the LLM Kit runs",
-  [4] = "there is not memory enough for that model",
-  [5] = "no model is loaded",
+  [4] = "there is not enough memory for that model",
+  [5] = "there is no loaded model",
   [6] = "the LLM server is busy with another answer",
   [7] = "the question is longer than the model can hold",
-  [8] = "there is no answer to wait on",
+  [8] = "there is no answer to wait for",
   [9] = "this machine cannot run those settings",
-  [10] = "the settings are in force, but could not be kept beside the models",
-  [11] = "that word's layers are not kept - written while nobody watched, or written over since",
+  [10] = "the settings work now, but couldn't save them beside the models",
+  [11] = "the server no longer has that word's layers - nobody was watching, or newer ones replaced them",
 }
 
 llm.STATES = { [0] = "empty", "loading", "ready", "answering" }

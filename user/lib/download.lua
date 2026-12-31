@@ -75,7 +75,7 @@ local function sum_existing(path, size, hash)
     local got, why = fs.read_into(path, piece.cap, at, want)
 
     if got ~= want then
-      return nil, ("%s could not be read at %d: %s"):format(path, at, tostring(why))
+      return nil, ("couldn't read %s at %d: %s"):format(path, at, tostring(why))
     end
 
     hash:update(piece.at, want)
@@ -125,7 +125,7 @@ local function one(address, path, from, hash, opts, state)
     local put, oops = fs.write_from_at(path, piece.cap, at, n, true)
 
     if put ~= n then
-      return nil, ("%s could not be written at %d: %s"):format(path, at, tostring(oops))
+      return nil, ("couldn't write %s at %d: %s"):format(path, at, tostring(oops))
     end
 
     hash:update(piece.at, n)
@@ -156,7 +156,7 @@ local function one(address, path, from, hash, opts, state)
         local location = d:header("location")
         d:close()
 
-        if not location then return nil, ("a %d with nowhere to go"):format(status) end
+        if not location then return nil, ("the server sent a %d with no new address"):format(status) end
 
         return "redirect", resolved(location, parts)
       end
@@ -179,7 +179,7 @@ local function one(address, path, from, hash, opts, state)
 
           if not made then
             d:close()
-            return nil, ("%s could not be begun again: %s"):format(path, tostring(cannot))
+            return nil, ("couldn't start %s again: %s"):format(path, tostring(cannot))
           end
 
           hash = crypto.sha256_begin()
@@ -210,7 +210,7 @@ local function one(address, path, from, hash, opts, state)
       heard, last_got, last_step = now, d:got(), step
     elseif now - heard > quiet then
       d:close()
-      return nil, ("nothing heard from %s for %d s"):format(parts.hostport,
+      return nil, ("%s sent nothing for %d s"):format(parts.hostport,
                                                             (now - heard) // counter_hz), at
     end
 
@@ -306,11 +306,11 @@ function download.file(address, path, opts)
   local sum = state.hash:hex()
 
   if opts.size and state.size ~= opts.size then
-    return nil, ("%s is %d bytes, not the %d it should be"):format(path, state.size or 0, opts.size), "wrong"
+    return nil, ("%s has %d bytes; it should have %d"):format(path, state.size or 0, opts.size), "wrong"
   end
 
   if opts.sha256 and sum ~= opts.sha256:lower() then
-    return nil, ("%s's SHA-256 is %s, not the %s it should be"):format(path, sum, opts.sha256:lower()), "wrong"
+    return nil, ("%s's SHA-256 is %s; it should be %s"):format(path, sum, opts.sha256:lower()), "wrong"
   end
 
   return state.size, sum

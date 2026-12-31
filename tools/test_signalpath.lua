@@ -46,7 +46,7 @@ check(s["The file"].format == "MP3 320 kbps", "an MP3's format: " .. s["The file
 
 s, changed, verdict, exact = path({}, { gain = 128, exact = false, why = "volume" })
 check(not exact and changed == "Volume" and s.Volume.detail == "Music at 50%", "the volume: " .. s.Volume.detail)
-check(verdict:find("Changed by the volume. Set the volume to full", 1, true), "its verdict: " .. verdict)
+check(verdict:find("What changes it: the volume. Set the volume to full", 1, true), "its verdict: " .. verdict)
 
 s, changed = path({ master = 64 }, { exact = false, why = "volume" })
 check(s.Volume.detail == "the system at 25%", "the system's volume: " .. s.Volume.detail)
@@ -68,7 +68,7 @@ s, changed, verdict, exact = path({ source = { format = "FLAC", lossless = true,
 check(not exact and changed == "Even Volume,Crossfade", "the queue's own changes: " .. changed)
 
 s, changed, verdict, exact = path({}, { exact = false, why = "something" })
-check(not exact and verdict == "Changed on the way to the speaker.", "an unknown reason: " .. verdict)
+check(not exact and verdict == "Something changes it on the way to the speaker.", "an unknown reason: " .. verdict)
 
 for _, missing in ipairs({ "source", "stream", "device" }) do
   local o = { source = FLAC, stream = {}, device = M60 }

@@ -60,7 +60,7 @@ def act(guest, hand, check):
     at = len(guest.seen)
     hand.click(wide - VOLUME_X + VOLUME_W // 2, strip + 68)
     tells("Volume: Music at ", "the volume halfway", at)
-    tells("Changed by the volume.", "the volume halfway", at)
+    tells("What changes it: the volume.", "the volume halfway", at)
 
     # The next song, at a rate and a size the machine's sound does not take.
     at = len(guest.seen)
@@ -81,7 +81,7 @@ def act(guest, hand, check):
     hand.click(wide - 104, 22)
     hand.item("Signal Path", at)
     tells("Equaliser: ", "the equaliser on", at)
-    tells("Changed by the equaliser, the volume, the speaker's rate and the speaker's bits.", "the equaliser on", at)
+    tells("What changes it: the equaliser, the volume, the speaker's rate and the speaker's bits.", "the equaliser on", at)
     hand.shot("changed")
     hand.step("music: signal path hidden", lambda: hand.keys("\x1b"), "Escape")
 

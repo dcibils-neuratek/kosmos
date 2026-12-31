@@ -316,10 +316,10 @@ def main():
           "the server did not cut its products across the guest's four cores")
     # And on x86 in AVX2's loops, which `-cpu max` above gives it.
     if R.machine(image) == "x86_64":
-        check(re.search(r"llm: \S+ is loaded, its loops in AVX2", said) is not None,
+        check(re.search(r"llm: \S+ is ready, its loops in AVX2", said) is not None,
               "the server did not choose AVX2's loops on a processor that has it")
     nm = line("LLM-NOMODEL")
-    check(nm and nm[0] == "true" and "no model is loaded" in nm[1],
+    check(nm and nm[0] == "true" and "there is no loaded model" in nm[1],
           "a question with no model was not refused as such: %s" % nm)
     p = line("LLM-PATH")
     check(p and p[0] == "true" and "not a path" in p[1], "a path for a name was not refused: %s" % p)
@@ -403,7 +403,7 @@ def main():
 
     # **The lens** (`xavier.md`, *The Story page*, S3).
     ln = line("LLM-LENS-NONE")
-    check(ln and ln[0] == "true" and "not kept" in ln[1], "a lens of a record never kept was not "
+    check(ln and ln[0] == "true" and "no longer has" in ln[1], "a lens of a record never kept was not "
           "refused as not kept: %s" % ln)
     ln = line("LLM-LENS")
     layers = {l[0]: l[5] for l in lines("LLM-LOAD") if len(l) > 5}
@@ -412,7 +412,7 @@ def main():
           "the last word's lens through /Running/llm was not every layer, its top layer the model's "
           "likeliest next word at its odds: %s (layers %s)" % (ln, layers))
     ln = line("LLM-LENS-GONE")
-    check(ln and ln[0] == "true" and "written over" in ln[1],
+    check(ln and ln[0] == "true" and "newer ones replaced" in ln[1],
           "a word written over since was not refused: %s" % ln)
 
     m = re.search(r"^LLM-SHUT\t(.*?)\r?$", said_shut, re.M)

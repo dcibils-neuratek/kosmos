@@ -287,7 +287,7 @@ function M.new(spec)
       { 54, "The GPU's power", S.gpu_lib and S.gpu.watts and ("%.1f W"):format(S.gpu.watts) or UNMEASURED },
       { 102, "The battery", b and ("%d%% %s"):format(b.percent, tostring(b.state or "")) or "none" },
       { 21, "Memory, used of total", t.used_mb and ("%d of %d MB"):format(t.used_mb, t.total_mb) or "-" },
-      { 101, "How much memory is spoken for",
+      { 101, "How much memory is in use",
         t.used_mb and ("%d%%"):format(t.used_mb * 100 // math.max(1, t.total_mb)) or "-" },
       { 35, "The busiest by processor", #top > 0 and table.concat(top, ", ") or "-" },
     }

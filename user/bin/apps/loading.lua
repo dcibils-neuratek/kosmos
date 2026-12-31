@@ -207,7 +207,7 @@ local reply, err = fs.send("/Running/wm", { type = "desktop", name = NAME,
 if not reply or not reply.ok then
   -- Gone rather than left over the screen with nothing to say: what the
   -- window manager could not start is in the log.
-  print(("loading: %s was not started: %s"):format(NAME,
+  print(("loading: couldn't start %s: %s"):format(NAME,
         tostring(reply and reply.error or err)))
   win:close()
   return

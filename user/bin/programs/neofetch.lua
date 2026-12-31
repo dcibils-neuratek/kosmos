@@ -255,13 +255,13 @@ if sb and sb.present and sb.formatted then
     row("Disk", ("kfs, %d of %d MB free"):format(
           (sb.free_blocks * block) // mb, ((sb.blocks or 0) * block) // mb))
   else
-    row("Disk", ("kfs, %d MB; how much is free could not be read"):format(
+    row("Disk", ("kfs, %d MB; couldn't read how much is free"):format(
           ((sb.blocks or 0) * block) // mb))
   end
 elseif sb and sb.present then
   row("Disk", "attached, no filesystem (" .. tostring(sb.why) .. ")")
 else
-  row("Disk", "none; /Home is in memory and will not survive")
+  row("Disk", "none; /Home is in memory and will not survive a restart")
 end
 
 --
@@ -298,14 +298,14 @@ if driven[1] or (info.net_mtu or 0) > 0 then
   elseif net and net.card then
     row("Network", card .. ", no address configured")
   else
-    row("Network", card .. "; its address is not this program's to ask")
+    row("Network", card .. "; this program can't ask for its address")
   end
 elseif undriven[1] then
   row("Network", ("not driven: %s at %s%s"):format(undriven[1].name,
         undriven[1].place,
         (#undriven > 1) and (", and %d more"):format(#undriven - 1) or ""))
 else
-  row("Network", "no card; this machine is on its own")
+  row("Network", "no network card")
 end
 
 --

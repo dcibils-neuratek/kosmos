@@ -23,7 +23,7 @@ local function money(n) return ("$%.2f"):format(n) end
 local function words(row, st)
   if row.id == "here" then
     return ("%d %s"):format(row.models, row.models == 1 and "model" or "models"),
-           "Free. Words never leave.", false, "Get a Model\u{2026}"
+           "Free. Your words stay here.", false, "Get a Model\u{2026}"
   end
 
   if row.id == "other" then
@@ -109,12 +109,12 @@ local function key_form(win, state, row)
     remove = row.has and (row.id == "other" and "Remove" or "Remove Key") or nil,
     rows = function(s)
       if row.id == "other" then
-        s:text("What comes before /chat/completions. An address that begins with http:// is not "
+        s:text("Type the part before /chat/completions. An http:// address is not "
                .. "encrypted, so others on that network can read your words and the key.")
         address = s:line(ui.field{ w = 200, name = "Address", hint = "http://192.168.1.20:11434/v1",
                                    text = row.address or "" })
       else
-        s:text(("Make a key in your %s account and paste it here. It is kept in Passwords and sent only to %s. "
+        s:text(("Make a key in your %s account and paste it here. Kosmos keeps it in Passwords and sends it only to %s. "
                 .. "%s bills your account for what you ask."):format(name, name, name))
       end
 
@@ -134,7 +134,7 @@ local function limit_form(win, state, st)
     rows = function(s)
       on = s:row("Stop at a limit", ui.switch{ on = st.limited, name = "Stop at a limit" })
       dollars = s:row("Dollars a month", ui.field{ w = 90, name = "Dollars a month", text = ("%.2f"):format(st.limit) })
-      s:text("Xavier stops and asks before it goes past this. Some prices are worked out from a public list, "
+      s:text("Xavier stops and asks before it goes past this. Some prices come from a public list, "
              .. "so the service\u{2019}s own bill may differ a little.")
     end,
     focus = function() return dollars end,
@@ -240,7 +240,7 @@ function list(win, state, st)
     state.sheet = nil
     if state.on_close then state.on_close() end
   end, true } }
-  s:put(ui.label{ x = SIDE, y = top + (56 - ui_h) // 2, w = 300, h = ui_h, text = "Keys are kept in Passwords",
+  s:put(ui.label{ x = SIDE, y = top + (56 - ui_h) // 2, w = 300, h = ui_h, text = "Passwords keeps your keys",
                   color = "text_dim", role = "ui" })
   s.submit = s.buttons.Done.on_click
   show(win, state, s)

@@ -590,7 +590,7 @@ static int l_message(lua_State *L)
     case CON_ERR_BUSY:       s = "the console already has a reader"; break;
     case CON_ERR_NO_POINTER: s = "this machine has no pointer"; break;
     case CON_ERR_BAD_OP:     s = "the console did not understand that"; break;
-    case CON_ERR_NO_READER:  s = "this cannot be read from"; break;
+    case CON_ERR_NO_READER:  s = "you can't read from this"; break;
     case CON_ERR_END:        s = "the input has ended"; break;
     default:                 s = "console error"; break;
     }
@@ -634,7 +634,7 @@ static int l_watch(lua_State *L)
 
     if (status != 0 || rep.length < sizeof(*r) || r->error != CON_OK) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the console would not watch it");
+        lua_pushliteral(L, "the console refused to watch it");
         return 2;
     }
 
@@ -709,7 +709,7 @@ static int l_layout(lua_State *L)
 
     if (status != 0 || rep.length < sizeof(*r) || r->error != CON_OK) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the console would not take the layout");
+        lua_pushliteral(L, "the console refused the layout");
         return 2;
     }
 
@@ -844,7 +844,7 @@ static int l_repeat(lua_State *L)
     if (kosmos_call(cap, &msg, &rep) != 0 || rep.length < sizeof(*r) ||
         r->error != CON_OK) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the console would not take the repeat");
+        lua_pushliteral(L, "the console refused the repeat");
         return 2;
     }
 

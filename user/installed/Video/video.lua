@@ -640,7 +640,7 @@ local function report_sound()
                 (stats.late or 0) / 1000,
                 h.audio_band and "in the audio band" or "not in the audio band",
                 h.periods or 0, h.dry or 0))
-  print(("video: the machine was held off %.1f ms in the %d s, by its own ticks")
+  print(("video: the machine stopped for %.1f ms in the %d s, by its own ticks")
         :format(held_off(), report))
 end
 

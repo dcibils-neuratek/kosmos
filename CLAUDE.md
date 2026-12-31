@@ -158,13 +158,14 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Bluetooth - keyboards and mice, the host stack, and the Bluetooth app - its feature set and architecture, the window, the diagram - B1, B2 and B4 built, B3 waiting on the T14, the rest to be: `docs/bluetooth.md`, `docs/bluetooth.html`, `docs/bluetooth-architecture.png`
 - Mail's HTML on WebKit - one WebKit image JetSki and Mail share, the WebKit Kit as one door, held pictures - agreed, W1 and W2 built, and W4's first half: `docs/mailweb.md`, `docs/mailweb.html`, `docs/mailweb-architecture.png`
 - Kosmos updating itself - the system as a signed package, two places on the stick, back to the last one that worked - designed 30 December 2026, for Release 1, not built: `docs/selfupdate.md`
-- The disk encrypted - `/Home` under AES-256-XTS, one password at the start, a recovery key, a disk in use changed over - designed 30 December 2026 for Diego to agree, for Release 1, not built: `docs/encryption.md`, `docs/encryption.html`, `docs/encryption-architecture.png`
+- The disk encrypted - `/Home` under AES-256-XTS, one password at the start, a recovery key, a disk in use changed over - designed 30 December 2026 and parked the next day, only the cipher built: `docs/encryption.md`, `docs/encryption.html`, `docs/encryption-architecture.png`
 - The installer - Kosmos onto a machine's own disk, beside Windows or alone; its feature set and architecture, the window, the diagram - designed and agreed 29 November, I1 to I13 after the agreed queue: `docs/installer.md`, `docs/installer.html`, `docs/installer-architecture.png`
 - Drives - what `/Drives` reads with, and NTFS by `libntfs-3g` in a server of its own - NTFS read built 28 November: `docs/drives.md`
 - Writing to a stick - FAT and exFAT written, Eject, deleting there - designed 28 November for Diego to agree, not built: `docs/drivewrite.md`, `docs/drivewrite.html`, `docs/drivewrite-architecture.png`
 - Kosmos Write as drawn: `docs/write.html`; its kits - the document, its file, pages, PDF - written before they were built, and built by 5 October: `docs/write.md`
 - What a target is, and what a new machine costs: `docs/targets.md`
 - **The Kosmos Human Interface Guidelines** - every window's header, menus, controls and words in one place, Tracker's one row the model, every command behind the three dots, the kit and the window manager drawing every standard piece - agreed 4 December 2026, and every mockup and application follows it: `docs/hig.md`, `docs/hig.html`
+- Kosmos in other languages - a text file of sentences per application, the English sentence as the key, the kit translating labels by itself - agreed 31 December 2026, T1 and T2 for Release 1, not built: `docs/languages.md`
 - The UI in plain words - every window's labels, buttons and menus reviewed, eight rules, agreed 1 December 2026 and being built: `docs/uireview.md`
 - UI kit and window manager: `docs/ui.md`
 - The path pixels take: `docs/gfx.md`
@@ -270,6 +271,8 @@ that is a line in `LICENSE` and a decision Diego makes then.
 ## Language
 
 **Everything in this repository is written in English.** Documents, source code, comments, identifiers, commit messages, test names, log output, error strings. No exceptions, including in Lua code and in strings printed over the UART.
+
+**Every message is simple, direct and in the active voice.** Diego, 31 December 2026: "No passive voice anywhere as agreed please", "Never passive voice or complex language". It covers windows, notifications, errors, programs and logs: say who does what, in short everyday words. "Couldn't reach the server", never "it could not be reached". `docs/hig.md` 11 has the rule and `tools/test_voice.py` fails a passive message.
 
 **Code is brief and comments are plain.** Diego, 7 December 2026: "code written must follow brevity, human readable and indentation good practices", and comments "concise, short, to the point, and nothing fancy and artistic". A comment says what the code does and what it returns, in full sentences with normal word order, usually one to three lines. No history, dates, quotes or arguments in the source: those belong in `docs/`. No clauses chained with colons and dashes. For example, `futex_timed_out` in `kernel/futex.c`:
 

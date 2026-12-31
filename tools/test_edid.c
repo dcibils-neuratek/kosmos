@@ -679,7 +679,7 @@ static void test_wrong(void)
     e[20] ^= 0x10;
     check(edid_decode(e, n, &info) == EDID_ERR_CHECKSUM && info.nmodes == 0 && info.maker[0] == 0,
           "a byte changed and the sum not: refused, and nothing said");
-    check(strcmp(edid_status_name(EDID_ERR_CHECKSUM), "the base block's checksum is wrong") == 0, "...by name");
+    check(strcmp(edid_status_name(EDID_ERR_CHECKSUM), "the base block has a wrong checksum") == 0, "...by name");
 
     n = build_ultrawide(e);
     e[18] = 2;

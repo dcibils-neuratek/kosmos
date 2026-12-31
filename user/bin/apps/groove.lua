@@ -146,8 +146,8 @@ local function again(size)
   why = table.concat(said, "; ")
 
   if not ok then
-    app.say("The song could not be carried across: " .. tostring(why))
-    print("groove: the song could not be carried across: " .. tostring(why))
+    app.say("Couldn't move the song to the new window: " .. tostring(why))
+    print("groove: couldn't move the song to the new window: " .. tostring(why))
     return
   end
 
@@ -177,9 +177,9 @@ app.sizing = { whole = whole, w = W, h = H }
 if carried then
   local ok, why = E.load(carried)
 
-  if not ok then app.say("The song did not come across: " .. tostring(why)) end
+  if not ok then app.say("The song did not reach the new window: " .. tostring(why)) end
   print(ok and ("groove: the song carried across, at %dx%d"):format(W, H)
-           or ("groove: the song did not come across: " .. tostring(why)))
+           or ("groove: the song did not reach the new window: " .. tostring(why)))
   fs.send(carried, { type = "delete" })
 end
 
@@ -366,7 +366,7 @@ local function reportSound()
     held = math.max(held, (c.held_off_counter or 0) - (heldOffFrom[c.index] or 0))
   end
 
-  print(("groove: the machine was held off %.1f ms in the %d s, by its own ticks")
+  print(("groove: the machine stopped for %.1f ms in the %d s, by its own ticks")
         :format(held / hz * 1000, report))
 
   local n = math.max(1, frames.n)

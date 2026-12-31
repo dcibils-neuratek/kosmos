@@ -210,11 +210,11 @@ int main(int argc, char **argv)
     refused(below_base,       "below where",              "a segment below the base");
     refused(too_long,         "longer than an image",     "an image longer than its window");
     refused(wx,               "writable and executable",  "a segment both writable and executable");
-    refused(unreadable,       "cannot be read",           "a segment that cannot be read");
+    refused(unreadable,       "without read",             "a segment that cannot be read");
     refused(overlapping,      "overlapping",              "overlapping segments");
     refused(data_first,       "not code",                 "data first");
     refused(code_after,       "code after its data",      "code after the data");
-    refused(not_kosmos,       "not built for Kosmos",     "no Kosmos header");
+    refused(not_kosmos,       "no Kosmos header",         "no Kosmos header");
     refused(rx_odd,           "whole number of pages",    "a code size in the header that is not pages");
     refused(rx_short,         "runs past where",          "code longer than the header says");
     refused(data_in_code,     "inside what its header",   "data inside the code the header describes");

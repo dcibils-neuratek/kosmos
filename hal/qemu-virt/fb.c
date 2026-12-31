@@ -59,11 +59,11 @@ const char *hal_fb_describe(void)
                    "the size opt/kosmos/fb asked";
         case FB_SIZE_REFUSED:
             return "virtio-gpu, 2D, each drawn rectangle sent to the host, at "
-                   "the size it was built for: opt/kosmos/fb asked for none "
-                   "it can show";
+                   "the size of this build: opt/kosmos/fb asked for none it "
+                   "can show";
         default:
             return "virtio-gpu, 2D, each drawn rectangle sent to the host, at "
-                   "the size it was built for";
+                   "the size of this build";
         }
     }
 
@@ -72,11 +72,11 @@ const char *hal_fb_describe(void)
         return "ramfb, the way the Pi's mailbox will be, at the size "
                "opt/kosmos/fb asked";
     case FB_SIZE_REFUSED:
-        return "ramfb, the way the Pi's mailbox will be, at the size it was "
-               "built for: opt/kosmos/fb asked for none it can show";
+        return "ramfb, the way the Pi's mailbox will be, at the size of this "
+               "build: opt/kosmos/fb asked for none it can show";
     default:
-        return "ramfb, the way the Pi's mailbox will be, at the size it was "
-               "built for";
+        return "ramfb, the way the Pi's mailbox will be, at the size of this "
+               "build";
     }
 }
 

@@ -20,7 +20,7 @@ if not which then
   end
 
   if #names == 0 then
-    print("nothing is registered. Try `wm gallery` in another window.")
+    print("no app is running. Try `wm gallery` in another window.")
     return
   end
 
@@ -29,7 +29,7 @@ if not which then
   end
 
   print()
-  print("`apps <name>` lists what one exposes.")
+  print("`apps <name>` lists what an app offers.")
   return
 end
 

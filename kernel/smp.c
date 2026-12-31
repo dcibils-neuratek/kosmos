@@ -286,7 +286,7 @@ void smp_start_others(void)
         if (online == was) {
             kputs("smp: processor ");
             kputu(i);
-            kputs(" was started and never arrived\n");
+            kputs(" did not start\n");
         }
     }
 }

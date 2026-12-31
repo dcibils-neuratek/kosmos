@@ -30,16 +30,16 @@ return function(J)
 
     if kind == "secure" then
       head = ("The connection to %s is secure"):format(host)
-      under = "What is sent and received is encrypted"
+      under = "The connection encrypts what you send and receive"
     elseif c.came == "anyway" then
       head = ("The connection to %s is not secure"):format(host)
-      under = "Opened anyway: its certificate did not check out, so this may not be " .. host
+      under = "You opened it anyway: its certificate failed the check, so this may not be " .. host
     elseif c.came == "mixed" then
       head = ("The connection to %s is not secure"):format(host)
-      under = "Something on this page came over plain HTTP, and could have been changed on the way"
+      under = "Part of this page came over plain HTTP, so someone could have changed it"
     elseif kind == "plain" then
       head = ("The connection to %s is not encrypted"):format(host)
-      under = "Anyone on the way can read what is sent, and change it"
+      under = "Others on the way can read and change what you send"
     elseif kind == "drive" then
       head, under = "File on this computer", ""
     elseif refusal then

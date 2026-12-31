@@ -248,7 +248,7 @@ static void take_from_firmware(void)
     hba_set(HBA_BOHC, hba(HBA_BOHC) | BOHC_OOS);
 
     if (!wait_until(PORTS_MOST, HBA_BOHC, BOHC_BOS, 0, 25)) {
-        tell("the firmware did not let go of the controller", 0, NULL);
+        tell("the firmware did not release the controller", 0, NULL);
     }
 
     if ((hba(HBA_BOHC) & BOHC_BB) != 0) {
@@ -288,7 +288,7 @@ static bool bring_up(struct port *p)
     unsigned n = p->n;
 
     if (!stop(n)) {
-        tell("port ", n, " would not stop; left alone");
+        tell("port ", n, " did not stop; not using it");
         return false;
     }
 
@@ -310,7 +310,7 @@ static bool bring_up(struct port *p)
     px_set(n, PX_IE, irq >= 0 ? IE_COMMANDS : 0u);
 
     if (!wait_until(n, PX_TFD, TFD_BSY | TFD_DRQ, 0, WAIT_MS)) {
-        tell("the disk on port ", n, " stayed busy; left alone");
+        tell("the disk on port ", n, " stayed busy; not using it");
         return false;
     }
 
@@ -442,12 +442,12 @@ static bool look(struct port *p)
     say_send(console, &line);
 
     if (p->id.sector_bytes != 512u) {
-        tell("a disk whose sectors are not 512 bytes is not read yet, port ", p->n, "");
+        tell("Kosmos can't read a disk without 512-byte sectors yet, port ", p->n, "");
         return false;
     }
 
     if (!command(p, ATA_READ_DMA_EXT, 0, 2, 1024, false)) {
-        tell("the disk on port ", p->n, " did not read its first sectors");
+        tell("the disk on port ", p->n, " couldn't read its first sectors");
         return false;
     }
 
@@ -751,7 +751,8 @@ static void block_guard(const struct block_request *req, struct block_reply *rep
     say_dec(&line, (unsigned long)req->lba);
     say_text(&line, " on, ");
     say_dec(&line, (unsigned long)req->count);
-    say_text(&line, " of them, a disk server's: written only by it, and kept from /Devices/disks");
+    say_text(&line, " of them, for a disk server: only it writes there, and "
+                    "/Devices/disks hides them");
     say_send(console, &line);
 }
 
@@ -894,7 +895,7 @@ void ahci_server(long console_cap, long disks_cap, long writes_cap)
                             ((dev.base & 0xFFFul) + dev.size + 4095ul) / 4096ul);
 
     if (mapped < 0) {
-        tell("the controller's registers could not be mapped", 0, NULL);
+        tell("couldn't map the controller's registers", 0, NULL);
         serve(disks_cap, writes_cap);
     }
 
@@ -969,7 +970,7 @@ void ahci_server(long console_cap, long disks_cap, long writes_cap)
         /* Its signature, which the first register FIS it sent set - so
          * read once FIS receive is on. */
         if (px(n, PX_SIG) != AHCI_SIG_DISK) {
-            tell("port ", n, " holds something that is not a disk; left alone");
+            tell("port ", n, " has something other than a disk; not using it");
             (void)stop(n);
             continue;
         }
@@ -996,7 +997,7 @@ void ahci_server(long console_cap, long disks_cap, long writes_cap)
         say_text(&line, " by a tick");
         say_send(console, &line);
     } else {
-        tell("polled: interrupt ", dev.intid, " could not be claimed");
+        tell("polling: couldn't claim interrupt ", dev.intid, "");
     }
 
     tell("", found, found == 1 ? " disk found" : " disks found");

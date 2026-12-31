@@ -184,11 +184,11 @@ end
 -- known in one place.
 local json
 function tiles.places(number, status)
-  if status ~= 200 then return nil, "the search could not be answered" end
+  if status ~= 200 then return nil, "the search server gave no answer" end
 
   local text = fs.read(CACHE .. "/places/" .. number .. ".json")
 
-  if type(text) ~= "string" then return nil, "the answer could not be read" end
+  if type(text) ~= "string" then return nil, "couldn't read the answer" end
 
   json = json or use("/Kosmos/Libraries/json.lua")
 

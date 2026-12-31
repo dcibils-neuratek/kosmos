@@ -875,7 +875,7 @@ try("and not Resume", not has("Resume row.bin"))
         # Disconnect and Connect to Server are in the dots since the header
         # was drawn to the guidelines (`hig.md` 4, 4 December 2026).
         step("Disconnect", 'try("Disconnect", tr:press("menu/more/Disconnect"))\n')
-        logged("transfer: let go of %s" % addr, mark, 20, "the server was not let go of")
+        logged("transfer: disconnected from %s" % addr, mark, 20, "the server was not let go of")
 
         # Connect to Server, as Tracker opens it, with an ftps:// address.
         mark = len(guest.seen)

@@ -369,7 +369,7 @@ A disabled control is faded, takes no focus and answers nothing.
 
 ## 11. Words
 
-`uireview.md`'s eight rules, agreed 1 December 2026:
+`uireview.md`'s eight rules, agreed 1 December 2026, and a ninth:
 
 1. No pills for state. A dot and a word.
 2. No eyebrows and no capitals for emphasis. Headings in sentence case.
@@ -383,7 +383,15 @@ A disabled control is faded, takes no focus and answers nothing.
    Shortcuts sit beside menu items, never in a label or a foot.
 8. Show only what works. Empty states are short.
 
-And: count from one ("Core 1"), active voice, no "X, not Y".
+9. Never the passive voice, and never complicated wording (31 December
+   2026). Every message on screen or in a log says who does what, in one
+   short sentence of everyday words: "Couldn't reach the server", never "it
+   could not be reached"; "Wrong password. Try again.", never "that password
+   was not accepted". A state is fine after "is": "The cable is connected".
+   `tools/test_voice.py` reads every string in the tree and fails the
+   passive ones.
+
+And: count from one ("Core 1"), no "X, not Y".
 
 ### 11a. Type sizes
 

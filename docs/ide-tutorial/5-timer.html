@@ -39,12 +39,12 @@ p.caption { font-size: 14px; color: #6b7280; margin-top: 0; }
 
 <h2>Big digits</h2>
 <pre>local shown = ui.label{ x = 24, y = 20, w = 332, text = "05:00", role = ui.sized("heading", 56) }</pre>
-<p>A label draws in a <code>role</code> - the face the desktop uses for that kind of text. <code>ui.sized</code> gives the heading's face at 56 pixels. It is asked for after the window is open, because that is when Astra tells the application what its faces are.</p>
+<p>A label draws in a <code>role</code> - the face the desktop uses for that kind of text. <code>ui.sized</code> gives the heading's face at 56 pixels. The program asks for it after the window is open, because that is when Astra tells the application what its faces are.</p>
 
 <h2>Two clocks</h2>
 <p>Kosmos keeps two clocks, and they do different jobs.</p>
 <ul>
-<li><b>The counter</b>, <code>sys.ticks()</code>, is for measuring: how long something took, or how long is left. You met it in lesson 4. It counts very fast and never misses a beat.</li>
+<li><b>The counter</b>, <code>sys.ticks()</code>, is for measuring: how long something took, or how much time remains. You met it in lesson 4. It counts very fast and never misses a beat.</li>
 <li><b>The scheduler's ticks</b> are for waiting: every time a program sleeps, or a window waits for something to happen, it says how long in these. A window's once-a-second <code>tick</code> is one of these waits.</li>
 </ul>
 <p>So the timer waits on one clock and measures on the other:</p>
@@ -61,7 +61,7 @@ deadline = began + math.floor(m * 60 * counter_hz)</pre>
     show((left + counter_hz - 1) // counter_hz)
   end
 end</pre>
-<p>Start works out the moment it should ring, on the counter. Each tick works out what is left from the counter again, rather than taking one away from a number of seconds. A tick can arrive late - when the machine is busy, or the window was being dragged - and a timer that counted its ticks would fall behind by every late one. One that measures cannot: however late a tick is, it shows the time that is really left.</p>
+<p>Start works out the moment it should ring, on the counter. Each tick works out the time that remains from the counter again, rather than taking one away from a number of seconds. A tick can arrive late - when the machine is busy, or while you drag the window - and a timer that counted its ticks would fall behind by every late one. One that measures cannot: however late a tick is, it shows the time that really remains.</p>
 <p class="note">Rounding up, with <code>counter_hz - 1</code> added before dividing, means the timer shows 00:01 for the last second rather than 00:00 while there is still time to go.</p>
 
 <h2>When the time is up</h2>
@@ -74,7 +74,7 @@ end</pre>
   fs.send("/Running/wm", { type = "launch", program = "beep", args = "880 600" })
 end</pre>
 <p><code>notify.post</code> sends a notification to the notification server, which keeps it, and Astra shows it as a banner. <code>alert = true</code> makes it one that stays until somebody closes it - a timer that rang while you were out of the room should still be saying so when you come back.</p>
-<p>The sound is asked of Astra: <code>/Running/wm</code> is its name, and <code>launch</code> asks it to start a program - here <code>beep</code>, at 880 Hz for 600 milliseconds. The timer does not play anything itself. <code>beep</code> opens a stream to the audio server, which mixes it with whatever else is playing and appears in the Mixer while it sounds.</p>
+<p>The program asks Astra for the sound: <code>/Running/wm</code> is its name, and <code>launch</code> asks it to start a program - here <code>beep</code>, at 880 Hz for 600 milliseconds. The timer does not play anything itself. <code>beep</code> opens a stream to the audio server, which mixes it with whatever else is playing and appears in the Mixer while it sounds.</p>
 
 <h2>Run it</h2>
 <p>Press <kbd>F5</kbd>, type <code>0.1</code> - six seconds - and press the timer's Start.</p>
@@ -84,13 +84,13 @@ end</pre>
 
 <h2>Try changing</h2>
 <ul>
-<li>Add a <b>Pause</b> button: keep what is left, and work out a new deadline when it carries on.</li>
+<li>Add a <b>Pause</b> button: keep the time that remains, and work out a new deadline when it carries on.</li>
 <li>Make the last ten seconds count in red: a label has <code>color</code>.</li>
 <li>Ring three times, a little higher each time.</li>
 </ul>
 
 <h2>How Kosmos does it</h2>
-<p>A timer that waits on one clock and measures on the other is the same idea the whole system is built on. Nebula, the kernel, wakes a waiting thread on the scheduler's ticks; the counter belongs to the processor and is read without asking anyone. Sound has a priority of its own, above every program, so a beep is not late because the machine was busy.</p>
+<p>A timer that waits on one clock and measures on the other uses the same idea as the whole system. Nebula, the kernel, wakes a waiting thread on the scheduler's ticks; the counter belongs to the processor, and a program reads it without asking anyone. Sound has a priority of its own, above every program, so a beep is not late because the machine was busy.</p>
 
 <h2>The real thing</h2>
 <p>Notifications is the program that shows the banners, and - from the clock in the Deskbar - everything the notification server keeps; Clock is a replicant - a small clock that can live in the Deskbar. Open the IDE's <b class="ui">System</b> tab, then <code>/Kosmos/Apps</code>, then <code>notifications.lua</code> and <code>clock.lua</code>.</p>

@@ -1105,7 +1105,7 @@ return function(_ENV)
     -- what is held, then Load Pictures and Always for This Sender - or,
     -- with no WebKit here, what is missing and WebKit offered.
     if message.as_html or message.bar then
-      local words = message.bar or (webkit_asked and "Installing WebKit\u{2026} Open Mail again once it is in."
+      local words = message.bar or (webkit_asked and "Installing WebKit\u{2026} Open Mail again when it's done."
                                     or NO_WEBKIT)
       local warm = theme.mix(theme.raised, 0xffe5a50a, 110)
 
@@ -1424,7 +1424,7 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
   function part_to_file(path, id, to)
     local r, size = regions.read_whole(path)
 
-    if not r then return nil, "the message could not be read" end
+    if not r then return nil, "couldn't read the message" end
 
     local m = mailkit.parse(r.at, size)
     local p = m and m:parts()[id]

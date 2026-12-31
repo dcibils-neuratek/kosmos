@@ -227,7 +227,7 @@ const char *igpu_aux_unpowered(unsigned channel, uint32_t pwr_ctl1, uint32_t pwr
     }
 
     if ((dc_state & IGPU_DC_STATE_DC5_DC6) != 0) {
-        return "DC5 or DC6 is allowed, and the DMC may power the channel off";
+        return "DC5 or DC6 is on, and the DMC may power the channel off";
     }
 
     if (channel != 0u && ((pwr_ctl1 | pwr_ctl2) & IGPU_PW2_STATE) == 0) {

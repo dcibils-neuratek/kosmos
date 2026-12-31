@@ -961,10 +961,10 @@ static void take_from_firmware(const struct controller *c, uintptr_t legsup,
     about(line, c);
 
     if (!held) {
-        say_text(line, " was not the firmware's; claimed");
+        say_text(line, " was free; Kosmos claimed it");
     } else if ((mmio_read8(legsup + LEGSUP_BIOS_BYTE) & LEGSUP_OWNED) != 0) {
-        say_text(line, " is still the firmware's after a second of asking; "
-                       "used anyway");
+        say_text(line, " still belongs to the firmware after a second; using it "
+                       "anyway");
     } else {
         say_text(line, " taken from the firmware after ");
         say_dec(line, (unsigned long)waited * 1000u / tick_hz);
@@ -1522,11 +1522,12 @@ static bool start(struct controller *c, const struct dev_info *dev,
 
     if (c->rt + RT_ERDP + 8u > c->base + c->size
         || c->doorbells + 4u * (DEVICES_MAX + 1u) > c->base + c->size) {
-        why = "'s runtime registers or doorbells lie outside its window";
+        why = "'s runtime registers or doorbells are outside its window";
     } else if ((mmio_read32(c->op + OP_PAGESIZE) & PAGESIZE_4K) == 0) {
-        why = " does not take 4K pages; not driven";
+        why = " has no 4K pages; not using it";
     } else if (c->scratchpads > SCRATCHPADS_MAX) {
-        why = " asks for more scratchpad buffers than one page lists; not driven";
+        why = " asks for more scratchpad buffers than one page lists; not using "
+              "it";
     } else if (c->slots == 0) {
         why = " has no device slots";
     }
@@ -1537,7 +1538,7 @@ static bool start(struct controller *c, const struct dev_info *dev,
         bus = region < 0 ? region : kosmos_mem_phys(region);
 
         if (region < 0 || mapped < 0 || bus <= 0) {
-            why = " could not have memory it can reach";
+            why = " got no memory it can reach";
         } else {
             c->mem = (uintptr_t)mapped;
             c->bus = (uint64_t)bus;
@@ -1547,8 +1548,8 @@ static bool start(struct controller *c, const struct dev_info *dev,
             /* 5.3.6: without AC64 the controller ignores the high half. */
             if ((hcc1 & HCC1_AC64) == 0
                 && c->bus + (uint64_t)c->pages * PAGE > 0x100000000ull) {
-                why = " addresses 32 bits and its memory is above 4 GB; "
-                      "not driven";
+                why = " addresses 32 bits and its memory is above 4 GB; not "
+                      "using it";
             }
         }
     }
@@ -1632,7 +1633,7 @@ static bool start(struct controller *c, const struct dev_info *dev,
     } else {
         say_text(line, "interrupt ");
         say_dec(line, c->intid);
-        say_text(line, " not claimed, so polled");
+        say_text(line, " unavailable, so polling");
     }
 
     say_send(console, line);
@@ -1752,7 +1753,7 @@ static bool reset_port(struct controller *c, unsigned port)
 static const char *completion_name(uint32_t code)
 {
     switch (code) {
-    case 0u: return "no answer in the time allowed";
+    case 0u: return "no answer in time";
     case 1u: return "Success";
     case 2u: return "Data Buffer Error";
     case 3u: return "Babble Detected Error";
@@ -1950,7 +1951,7 @@ static bool address_device(struct controller *c, struct device *d,
         about(line, c);
         say_text(line, " port ");
         say_where(line, d);
-        say_text(line, ": would not reset for a second attempt");
+        say_text(line, ": did not reset for a second attempt");
         say_send(console, line);
         return false;
     }
@@ -2347,9 +2348,9 @@ static void to_pointer(int dx, int dy, int wheel)
     said = true;
     say_begin(&line);
     say_text(&line, refused == SYS_ERR_NO_DEVICE
-                    ? "xhci: this machine's pointer is absolute, and a "
-                      "mouse's movement is not added to it"
-                    : "xhci: the kernel would not take a mouse's movement");
+                    ? "xhci: this machine's pointer is absolute, so mouse "
+                      "movement can't change it"
+                    : "xhci: the kernel refused a mouse's movement");
     say_send(console, &line);
 }
 
@@ -2873,7 +2874,7 @@ static void media_report(struct controller *c, unsigned slot,
         say_dec(&line, m->port);
         say_text(&line, ": the media keys' report failed: ");
         say_text(&line, completion_name(code));
-        say_text(&line, "; they are not read again until it is plugged in again");
+        say_text(&line, "; they won't work until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -2967,7 +2968,7 @@ static void pointer_report(struct controller *c, unsigned slot,
         say_dec(&line, p->port);
         say_text(&line, ": its mouse's report failed: ");
         say_text(&line, completion_name(code));
-        say_text(&line, "; not read again until it is plugged in again");
+        say_text(&line, "; it won't work until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -3027,7 +3028,7 @@ static void drain_report(struct controller *c, unsigned slot, unsigned k,
         say_dec(&line, dr->interface);
         say_text(&line, "'s report failed: ");
         say_text(&line, completion_name(code));
-        say_text(&line, "; it is not read again");
+        say_text(&line, "; Kosmos stopped reading it");
         say_send(console, &line);
         dr->dci = 0;
         return;
@@ -3160,7 +3161,8 @@ static void take_report(struct controller *c, const uint32_t *event)
         say_dec(&line, code);
         say_text(&line, "); it failed ");
         say_dec(&line, REPORT_RETRIES);
-        say_text(&line, " times in a row - not read again until it is plugged in again");
+        say_text(&line, " times in a row - it won't work until you plug it in "
+                        "again");
         say_send(console, &line);
         return;
     }
@@ -3172,7 +3174,7 @@ static void take_report(struct controller *c, const uint32_t *event)
         about(&line, c);
         say_text(&line, " port ");
         say_dec(&line, m->port);
-        say_text(&line, ": read again after its report failed");
+        say_text(&line, ": works again after its report failed");
         say_send(console, &line);
     }
 
@@ -3746,7 +3748,7 @@ static const char *transact(struct controller *c, struct device *d,
         return NULL;
     }
 
-    say_failure(c, d->port, failed, ", so the stick is reset", line);
+    say_failure(c, d->port, failed, ", so Kosmos resets the stick", line);
     failed = recover(c, d, s);
 
     if (failed != NULL) {
@@ -3756,7 +3758,7 @@ static const char *transact(struct controller *c, struct device *d,
     about(line, c);
     say_text(line, " port ");
     say_where(line, d);
-    say_text(line, ": the stick is reset, and the ");
+    say_text(line, ": Kosmos reset the stick, and the ");
     say_text(line, command);
     say_text(line, " sent again");
     say_send(console, line);
@@ -4023,7 +4025,7 @@ static void first_blocks(struct controller *c, struct device *d,
 
     if (capacity.too_many) {
         say_text(line, ": the stick has more blocks than READ CAPACITY (10) "
-                       "counts, and READ CAPACITY (16) is not asked yet");
+                       "counts, and Kosmos has no READ CAPACITY (16) yet");
         say_send(console, line);
         return;
     }
@@ -4051,7 +4053,7 @@ static void first_blocks(struct controller *c, struct device *d,
     }
 
     if (capacity.block_size > BLOCK_MOST || capacity.blocks < 3u) {
-        say_text(line, ", and its blocks are not read");
+        say_text(line, ", and Kosmos can't read its blocks");
         say_send(console, line);
         return;
     }
@@ -4163,20 +4165,20 @@ static void use_stick(struct controller *c, struct device *d,
     if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         say_failure(c, d->port, "Configure Endpoint",
-                    "; the stick is not spoken to", line);
+                    "; Kosmos won't use the stick", line);
         return;
     }
 
     if (!control_nodata(c, d, SET_CONFIGURATION, found->configuration, 0)) {
         say_failure(c, d->port, "SET_CONFIGURATION",
-                    "; the stick is not spoken to", line);
+                    "; Kosmos won't use the stick", line);
         return;
     }
 
     if (!stick_buffer(c, s)) {
         c->last_code = CC_SUCCESS;
-        say_failure(c, d->port, "a transfer buffer the controller can reach",
-                    " could not be had; the stick is not spoken to", line);
+        say_failure(c, d->port, "no transfer buffer the controller can reach",
+                    "; Kosmos won't use the stick", line);
         return;
     }
 
@@ -4471,7 +4473,7 @@ static void recover_frames(struct controller *c, struct say_line *line)
         if (failed != NULL) {
             e->recoveries = ETHER_RECOVERIES;
             say_failure(c, e->port, failed,
-                        "; no frame goes through it until it is plugged in again", line);
+                        "; it won't work until you plug it in again", line);
         }
     }
 }
@@ -4681,7 +4683,7 @@ static void ether_probe(struct controller *c, unsigned slot, unsigned packet,
         say_text(line, " port ");
         say_dec(line, e->port);
         say_text(line, ": opt/kosmos/ethprobe wants two addresses, "
-                       "<mine>,<theirs>, and no frame is sent");
+                       "<mine>,<theirs>; sending no frame");
         say_send(console, line);
         return;
     }
@@ -4752,7 +4754,7 @@ static void ether_probe(struct controller *c, unsigned slot, unsigned packet,
             say_dec(line, e->port);
             say_text(line, ": the ");
             say_dec(line, bytes);
-            say_text(line, "-byte frame would not go out: ");
+            say_text(line, "-byte frame failed to go out: ");
             say_text(line, completion_name(c->last_code));
             say_send(console, line);
         }
@@ -4861,8 +4863,7 @@ static void take_note(struct controller *c, const uint32_t *event)
         say_text(&line, completion_name(code));
         say_text(&line, " (");
         say_dec(&line, code);
-        say_text(&line, "); its link is not watched until it is plugged in "
-                        "again");
+        say_text(&line, "); its link won't show until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -4932,7 +4933,7 @@ static void rtl8153_receive(struct controller *c, struct ether *e,
 
     if (!ok) {
         say_failure(c, d->port, "reading the adapter's receive filter",
-                    "; it is left as it was", line);
+                    "; it stays unchanged", line);
         ep0_recover(c, d);
         return;
     }
@@ -5051,7 +5052,7 @@ static void use_ethernet(struct controller *c, struct device *d,
             say_hex(line, e->mac[i], 2);
         }
     } else {
-        say_text(line, ": its MAC address string would not read");
+        say_text(line, ": couldn't read its MAC address string");
     }
 
     say_text(line, ", frames up to ");
@@ -5153,20 +5154,20 @@ static void use_ethernet(struct controller *c, struct device *d,
     if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         say_failure(c, d->port, "Configure Endpoint",
-                    "; the adapter is not driven", line);
+                    "; Kosmos won't use the adapter", line);
         return;
     }
 
     if (!control_nodata(c, d, SET_CONFIGURATION, ecm->configuration, 0)) {
         say_failure(c, d->port, "SET_CONFIGURATION",
-                    "; the adapter is not driven", line);
+                    "; Kosmos won't use the adapter", line);
         return;
     }
 
     if (!control_nodata(c, d, SET_INTERFACE, ecm->data_alternate, ecm->data)) {
         say_failure(c, d->port, "SET_INTERFACE",
                     "; its Data interface is on setting 0, which has no "
-                    "endpoints, so no frame would ever arrive", line);
+                    "endpoints, so no frame can arrive", line);
         return;
     }
 
@@ -5214,8 +5215,8 @@ static void use_ethernet(struct controller *c, struct device *d,
     if (e->notify_dci != 0) {
         say_text(line, "; listening for its link");
     } else {
-        say_text(line, "; it has no interrupt endpoint, so nothing will say "
-                       "whether its link is up");
+        say_text(line, "; it has no interrupt endpoint, so Kosmos can't tell if "
+                       "its link is up");
     }
 
     say_send(console, line);
@@ -5231,8 +5232,8 @@ static void use_ethernet(struct controller *c, struct device *d,
      */
     if (!ether_buffer(c, e)) {
         c->last_code = CC_SUCCESS;
-        say_failure(c, d->port, "a frame buffer the controller can reach",
-                    " could not be had; no frame moves", line);
+        say_failure(c, d->port, "no frame buffer the controller can reach",
+                    "; no frame moves", line);
         return;
     }
 
@@ -5309,8 +5310,7 @@ static void take_midi(struct controller *c, const uint32_t *event)
         say_text(&line, completion_name(code));
         say_text(&line, " (");
         say_dec(&line, code);
-        say_text(&line, "); nothing is read from it until it is plugged in "
-                        "again");
+        say_text(&line, "); it won't work until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -5429,13 +5429,13 @@ static void use_midi(struct controller *c, struct device *d,
     if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         say_failure(c, d->port, "Configure Endpoint",
-                    "; the MIDI device is not read", line);
+                    "; Kosmos won't read the MIDI device", line);
         return;
     }
 
     if (!control_nodata(c, d, SET_CONFIGURATION, info->configuration, 0)) {
         say_failure(c, d->port, "SET_CONFIGURATION",
-                    "; the MIDI device is not read", line);
+                    "; Kosmos won't read the MIDI device", line);
         return;
     }
 
@@ -5443,7 +5443,7 @@ static void use_midi(struct controller *c, struct device *d,
         && !control_nodata(c, d, SET_INTERFACE, info->alternate,
                            info->interface)) {
         say_failure(c, d->port, "SET_INTERFACE",
-                    "; the MIDI device is not read", line);
+                    "; Kosmos won't read the MIDI device", line);
         return;
     }
 
@@ -5698,8 +5698,8 @@ static void take_bt_acl(struct controller *c, const uint32_t *event)
         say_text(&line, " (");
         say_dec(&line, code);
         a->acl_recover = ++a->acl_failures <= BT_ACL_TRIES;
-        say_text(&line, a->acl_recover ? "); it is started again"
-                 : "); no data is read from it until it is plugged in again");
+        say_text(&line, a->acl_recover ? "); starting it again"
+                 : "); no data comes from it until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -5767,7 +5767,7 @@ static void recover_bt_acl(struct controller *c, struct say_line *line)
                             "Bluetooth bulk IN");
 
         if (failed != NULL) {
-            say_failure(c, a->port, failed, "; no data is read from it", line);
+            say_failure(c, a->port, failed, "; no data comes from it", line);
             continue;
         }
 
@@ -5844,8 +5844,7 @@ static void take_bt(struct controller *c, const uint32_t *event)
         say_text(&line, completion_name(code));
         say_text(&line, " (");
         say_dec(&line, code);
-        say_text(&line, "); nothing is read from it until it is plugged in "
-                        "again");
+        say_text(&line, "); it won't work until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -6129,7 +6128,7 @@ static void use_bluetooth(struct controller *c, struct device *d,
         say_where(line, d);
         say_text(line, ": a Bluetooth adapter whose event endpoint is ");
         say_dec(line, info->event_packet);
-        say_text(line, " bytes, more than this driver reads; not driven");
+        say_text(line, " bytes, more than this driver reads; not using it");
         say_send(console, line);
         return;
     }
@@ -6180,13 +6179,13 @@ static void use_bluetooth(struct controller *c, struct device *d,
     if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         say_failure(c, d->port, "Configure Endpoint",
-                    "; the Bluetooth adapter is not driven", line);
+                    "; Kosmos won't use the Bluetooth adapter", line);
         return;
     }
 
     if (!control_nodata(c, d, SET_CONFIGURATION, info->configuration, 0)) {
         say_failure(c, d->port, "SET_CONFIGURATION",
-                    "; the Bluetooth adapter is not driven", line);
+                    "; Kosmos won't use the Bluetooth adapter", line);
         return;
     }
 
@@ -6208,9 +6207,10 @@ static void use_bluetooth(struct controller *c, struct device *d,
     say_dec(line, info->acl_in);
     say_text(line, " and ");
     say_dec(line, info->acl_out);
-    say_text(line, ours ? "; the host stack is told"
-                        : hci_simulated ? "; left alone, the simulated one is in use"
-                                        : "; left alone, another is in use");
+    say_text(line, ours ? "; telling the host stack"
+                        : hci_simulated ? "; not used, the simulated one is in "
+                                          "use"
+                                        : "; not used, another is in use");
     say_send(console, line);
 
     bt_ask(c, d->slot);
@@ -6963,8 +6963,8 @@ static bool camera_start(struct camera *k, int size, uint8_t *target,
         say_text(line, ": camera: no isochronous setting carries its ");
         say_dec(line, got.max_payload);
         say_text(line, "-byte payload");
-        say_text(line, k->info.bulk ? " - it streams on bulk, which this "
-                                      "does not read yet" : "");
+        say_text(line, k->info.bulk ? " - it streams on bulk, which Kosmos "
+                                      "can't read yet" : "");
         say_send(console, line);
         return false;
     }
@@ -6998,8 +6998,8 @@ static bool camera_start(struct camera *k, int size, uint8_t *target,
                               &k->frame, NULL))) {
         camera_release(k);
         c->last_code = CC_SUCCESS;
-        say_failure(c, d->port, "memory for the camera's stream",
-                    " could not be had; it streams nothing", line);
+        say_failure(c, d->port, "no memory for the camera's stream",
+                    "; it streams nothing", line);
         return false;
     }
 
@@ -7155,7 +7155,8 @@ static void use_camera(struct controller *c, struct device *d,
         about(line, c);
         say_text(line, " port ");
         say_where(line, d);
-        say_text(line, ": camera: two are driven already; this one is not");
+        say_text(line, ": camera: Kosmos already uses two; it won't use this "
+                       "one");
         say_send(console, line);
         return;
     }
@@ -7170,7 +7171,7 @@ static void use_camera(struct controller *c, struct device *d,
     if (!control_nodata(c, &k->dev, SET_CONFIGURATION, info->configuration,
                         0)) {
         say_failure(c, d->port, "SET_CONFIGURATION for the camera",
-                    "; it is not driven", line);
+                    "; Kosmos won't use it", line);
         k->used = false;
         return;
     }
@@ -7195,7 +7196,7 @@ static void use_camera(struct controller *c, struct device *d,
         about(line, c);
         say_text(line, " port ");
         say_where(line, d);
-        say_text(line, ": camera: no size in YUY2 or MJPEG; it is not driven");
+        say_text(line, ": camera: no size in YUY2 or MJPEG; Kosmos won't use it");
         say_send(console, line);
         return;
     }
@@ -7939,8 +7940,9 @@ static bool speaker_volume_range(struct speaker *s, struct say_line *line)
     if (n == 0) {
         say_speaker(line, s);
         say_text(line, f->read_only
-                       ? "its own volume will not be set; the master stays in the mix"
-                       : "no volume of its own; the master stays in the mix");
+                       ? "its own volume can't change; the master stays in the "
+                         "mix"
+                       : "it has no volume; the master stays in the mix");
         say_send(console, line);
         return false;
     }
@@ -8258,8 +8260,8 @@ static bool speaker_open(struct speaker *s, int which, uint32_t rate,
     if (!camera_region(c, s->tds_pages, true, &s->tds_cap, &s->tds,
                        &s->tds_bus)) {
         c->last_code = CC_SUCCESS;
-        say_failure(c, d->port, "memory for the speaker's stream",
-                    " could not be had; it plays nothing", line);
+        say_failure(c, d->port, "no memory for the speaker's stream",
+                    "; it plays nothing", line);
         return false;
     }
 
@@ -8902,7 +8904,8 @@ static bool wifi_present(struct wifi_usb *w)
     if (!w->lost
         && (mmio_read32(w->c->op + OP_PORTSC(w->port)) & PORTSC_CCS) == 0) {
         w->lost = true;
-        say(console, "xhci: the Wi-Fi chip left its port; nothing more is sent to it");
+        say(console, "xhci: the Wi-Fi chip left its port; sending it nothing "
+                     "more");
     }
 
     return !w->lost;
@@ -9380,8 +9383,7 @@ static void take_wifi(struct controller *c, const uint32_t *event)
         say_text(&line, completion_name(code));
         say_text(&line, " (");
         say_dec(&line, code);
-        say_text(&line, "); nothing is read from it until it is plugged in "
-                        "again");
+        say_text(&line, "); it won't work until you plug it in again");
         say_send(console, &line);
         return;
     }
@@ -9477,13 +9479,13 @@ static bool use_wifi(struct controller *c, struct device *d,
     say_text(line, " Wi-Fi chip");
 
     if (wifi.on) {
-        say_text(line, "; left alone, another is in use");
+        say_text(line, "; not used, another is in use");
         say_send(console, line);
         return true;
     }
 
     if (eps.bulk_in == 0u || eps.outs == 0u) {
-        say_text(line, "; without the bulk IN and OUT it needs; not driven");
+        say_text(line, "; without the bulk IN and OUT it needs; not using it");
         say_send(console, line);
         return true;
     }
@@ -9500,7 +9502,7 @@ static bool use_wifi(struct controller *c, struct device *d,
         if (region >= 0) {
             (void)kosmos_cap_drop(region);
         }
-        say_text(line, "; no page for what it hears; not driven");
+        say_text(line, "; no page for what it hears; not using it");
         say_send(console, line);
         return true;
     }
@@ -9553,7 +9555,7 @@ static bool use_wifi(struct controller *c, struct device *d,
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         say_send(console, line);
         say_failure(c, d->port, "Configure Endpoint",
-                    "; the Wi-Fi chip is not driven", line);
+                    "; Kosmos won't use the Wi-Fi chip", line);
         (void)kosmos_share_unmap((unsigned long)mapped, 1);
         (void)kosmos_cap_drop(region);
         memset(&wifi, 0, sizeof(wifi));
@@ -9563,7 +9565,7 @@ static bool use_wifi(struct controller *c, struct device *d,
     if (!control_nodata(c, d, SET_CONFIGURATION, eps.configuration, 0)) {
         say_send(console, line);
         say_failure(c, d->port, "SET_CONFIGURATION",
-                    "; the Wi-Fi chip is not driven", line);
+                    "; Kosmos won't use the Wi-Fi chip", line);
         (void)kosmos_share_unmap((unsigned long)mapped, 1);
         (void)kosmos_cap_drop(region);
         memset(&wifi, 0, sizeof(wifi));
@@ -9689,7 +9691,7 @@ static void wifi_brought_up(int r, struct say_line *line)
         say_dec(line, ms);
         say_text(line, " ms, ");
         say_dec(line, wifi.refused);
-        say_text(line, " transfers refused; not driven");
+        say_text(line, " transfers refused; not using it");
         say_send(console, line);
         return;
     }
@@ -10297,7 +10299,7 @@ static void serve_wifi_chip(struct say_line *line)
             wifi_about(line);
             say_text(line, "channel ");
             say_dec(line, wifi.channel);
-            say_text(line, " would not tune; the sweep stops");
+            say_text(line, " did not tune; the sweep stops");
             say_send(console, line);
             wifi.channel = WIFI_CHANNELS + 1u;
         } else {
@@ -10329,7 +10331,7 @@ static void serve_wifi_chip(struct say_line *line)
         say_dec(line, wifi.crc_errors);
         say_text(line, " CRC errors, ");
         say_dec(line, wifi.walk_errors);
-        say_text(line, " reads that would not walk)");
+        say_text(line, " unreadable reads)");
         say_send(console, line);
         wifi_offer(line);
         return;
@@ -10577,7 +10579,7 @@ static void use_pointer(struct controller *c, struct device *d,
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         memset(p, 0, sizeof(*p));
         say_failure(c, d->port, "Configure Endpoint for its mouse",
-                    "; it is not read", line);
+                    "; Kosmos won't read it", line);
         return;
     }
 
@@ -10668,8 +10670,7 @@ static void use_drains(struct controller *c, struct device *d,
 
         if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
                      TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
-            say_failure(c, d->port, "Configure Endpoint for an interface set "
-                        "aside", "", line);
+            say_failure(c, d->port, "Configure Endpoint for an unused interface", "", line);
             continue;
         }
 
@@ -10686,7 +10687,7 @@ static void use_drains(struct controller *c, struct device *d,
         say_dec(line, t->interface);
         say_text(line, " read from endpoint ");
         say_dec(line, t->endpoint);
-        say_text(line, ", its reports set aside");
+        say_text(line, ", its reports ignored");
         say_send(console, line);
     }
 }
@@ -10733,9 +10734,9 @@ static void use_media(struct controller *c, struct device *d,
         about(line, c);
         say_text(line, " port ");
         say_where(line, d);
-        say_text(line, m->apple ? ": no media keys of its own; F7 to F12 are"
-                                  " them, as on a Mac"
-                                : ": no media keys this reads");
+        say_text(line, m->apple ? ": no media keys; F7 to F12 do that job, as "
+                                  "on a Mac"
+                                : ": no media keys this driver reads");
         say_send(console, line);
         return;
     }
@@ -10774,7 +10775,7 @@ static void use_media(struct controller *c, struct device *d,
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         m->media_dci = 0;
         say_failure(c, d->port, "Configure Endpoint for the media keys",
-                    "; they are not read", line);
+                    "; Kosmos won't read them", line);
         return;
     }
 
@@ -10814,7 +10815,8 @@ static void use_media(struct controller *c, struct device *d,
         say_text(line, ", and Fn");
     }
     if (m->apple) {
-        say_text(line, "; F7 to F12 are them unless Fn is held, as on a Mac");
+        say_text(line, "; F7 to F12 are media keys unless you hold Fn, as on a "
+                       "Mac");
     }
     say_send(console, line);
 
@@ -11038,14 +11040,14 @@ static void use_device(struct controller *c, struct device *d,
         say_where(line, d);
 
         if (found.kind == USB_CONFIG_MALFORMED) {
-            say_text(line, ": a configuration descriptor that does not add "
-                           "up; not read");
+            say_text(line, ": its configuration descriptor makes no sense; not "
+                           "reading it");
         } else if (found.kind == USB_CONFIG_STORAGE_OTHER) {
-            say_text(line, ": mass storage this does not speak to (subclass ");
+            say_text(line, ": mass storage Kosmos can't use (subclass ");
             say_dec(line, found.storage_subclass);
             say_text(line, ", protocol ");
             say_dec(line, found.storage_protocol);
-            say_text(line, "), or no bulk IN and OUT in it; not read");
+            say_text(line, "), or no bulk IN and OUT in it; not reading it");
         } else if (found.kind == USB_CONFIG_HID_OTHER) {
             say_text(line, ": a HID device, not a boot mouse (subclass ");
             say_dec(line, found.hid_subclass);
@@ -11054,11 +11056,11 @@ static void use_device(struct controller *c, struct device *d,
             say_text(line, "); not read");
         } else if (found.kind == USB_CONFIG_XBOX360
                    || found.kind == USB_CONFIG_XBOXONE) {
-            say_text(line, ": a SuperSpeed Xbox controller, which this "
-                           "does not read yet");
-        } else {
-            say_text(line, ": a SuperSpeed boot mouse, which this does not "
+            say_text(line, ": a SuperSpeed Xbox controller, which Kosmos can't "
                            "read yet");
+        } else {
+            say_text(line, ": a SuperSpeed boot mouse, which Kosmos can't read "
+                           "yet");
         }
 
         say_send(console, line);
@@ -11140,13 +11142,13 @@ static void use_device(struct controller *c, struct device *d,
     if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
                  TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
         say_failure(c, d->port, "Configure Endpoint",
-                    "; it is not read", line);
+                    "; Kosmos won't read it", line);
         return;
     }
 
     if (!control_nodata(c, d, SET_CONFIGURATION, found.configuration, 0)) {
         say_failure(c, d->port, "SET_CONFIGURATION",
-                    "; it is not read", line);
+                    "; Kosmos won't read it", line);
         return;
     }
 
@@ -11218,7 +11220,7 @@ static void use_device(struct controller *c, struct device *d,
         if (!control_nodata(c, d, SET_PROTOCOL, PROTOCOL_BOOT,
                             found.interface)) {
             say_failure(c, d->port, "SET_PROTOCOL for the boot protocol",
-                        "; the keyboard is not read", line);
+                        "; Kosmos won't read the keyboard", line);
             return;
         }
 
@@ -11246,7 +11248,7 @@ static void use_device(struct controller *c, struct device *d,
     }
 
     if (found.report_length > 0) {
-        why = "its Report descriptor could not be read";
+        why = "couldn't read its Report descriptor";
     }
 
     if (found.report_length > 0 && found.report_length <= PAGE
@@ -11255,7 +11257,7 @@ static void use_device(struct controller *c, struct device *d,
         say_descriptor(c, d->port, "its Report descriptor", d->buffer,
                        found.report_length, 128u, line);
         usb_decode_mouse_report(d->buffer, found.report_length, &m->layout);
-        why = "its Report descriptor lays out no relative X and Y";
+        why = "its Report descriptor has no relative X and Y";
 
         /* One report to a request: a longer one would arrive as several,
          * which nothing here puts back together. */
@@ -11273,7 +11275,7 @@ static void use_device(struct controller *c, struct device *d,
         say_failure(c, d->port,
                     m->layout.ok ? "SET_PROTOCOL for the report protocol"
                                  : "SET_PROTOCOL for the boot protocol",
-                    "; the mouse is not read", line);
+                    "; Kosmos won't read the mouse", line);
         return;
     }
 
@@ -11399,8 +11401,7 @@ static bool settled(struct controller *c, unsigned port,
     about(line, c);
     say_text(line, " port ");
     say_dec(line, port);
-    say_text(line, ": a connection that would not settle, left for its next "
-                   "change");
+    say_text(line, ": an unstable connection; waiting for it to change");
     say_send(console, line);
     return false;
 }
@@ -11528,10 +11529,9 @@ static void attach(struct controller *c, unsigned port, bool running,
         say_dec(line, PORTSC_SPEED(sc));
         say_text(line, reset_done ? "), after its reset" : ")");
     } else if (c->usb[port] == 2) {
-        say_text(line, running ? ", USB 2: a device whose port would not "
-                                 "reset"
+        say_text(line, running ? ", USB 2: a device whose port did not reset"
                                : ", USB 2: a device, its speed unknown until "
-                                 "the port is reset");
+                                 "its port resets");
     } else {
         say_text(line, ": a device, on a port no protocol capability "
                        "describes");
@@ -11827,8 +11827,9 @@ static void hub_attach(struct controller *c, struct hub *h, unsigned port,
         say_dec(line, hd->port);
         say_text(line, ", hub port ");
         say_dec(line, port);
-        say_text(line, d.tier > 5u ? ": more than five hubs deep; not read"
-                                   : ": a device whose hub port would not reset");
+        say_text(line, d.tier > 5u ? ": more than five hubs deep; not reading "
+                                     "it"
+                                   : ": a device whose hub port did not reset");
         say_send(console, line);
         return;
     }
@@ -12025,7 +12026,7 @@ static unsigned bring_up(struct controller *c, unsigned index,
 
     if (mapped < 0) {
         about(line, c);
-        say_text(line, " could not be mapped");
+        say_text(line, " has registers Kosmos couldn't map");
         say_send(console, line);
         return 0;
     }
@@ -12050,7 +12051,7 @@ static unsigned bring_up(struct controller *c, unsigned index,
 
     if ((word & 0xFFu) + OP_PORTSC(c->ports) + 4u > c->size) {
         about(line, c);
-        say_text(line, "'s ports lie outside its window");
+        say_text(line, "'s ports are outside its window");
         say_send(console, line);
         return 0;
     }
@@ -12508,8 +12509,8 @@ static void block_flush(const struct block_request *req, struct say_line *line,
             about(line, c);
             say_text(line, " port ");
             say_dec(line, s->dev.port);
-            say_text(line, ": the stick does not do SYNCHRONIZE CACHE (10), "
-                           "so it is not asked again: ");
+            say_text(line, ": the stick does not do SYNCHRONIZE CACHE (10), so "
+                           "Kosmos won't ask again: ");
             say_sense(line, &sense);
             say_send(console, line);
             rep->error = BLOCK_ERR_NO_FLUSH;
@@ -12621,7 +12622,8 @@ static void block_answer(const struct message *in, uint64_t sender, long cap,
                 say_dec(line, (unsigned long)req->lba);
                 say_text(line, " on, ");
                 say_dec(line, (unsigned long)req->count);
-                say_text(line, " of them, kept from /Devices/blocks: a disk server's");
+                say_text(line, " of them, for a disk server: /Devices/blocks "
+                               "hides them");
                 say_send(console, line);
             }
             break;
@@ -13492,9 +13494,9 @@ static void stream_tick(struct say_line *line)
     } else if (now - stream.looked_at
                > counter_hz * (unsigned long)CAMERA_LEASE_SECONDS) {
         say_begin(line);
-        say_text(line, "xhci: camera: nobody has looked at it for ");
+        say_text(line, "xhci: camera: nobody has used it for ");
         say_dec(line, CAMERA_LEASE_SECONDS);
-        say_text(line, " s; the stream is closed");
+        say_text(line, " s; closed the stream");
         say_send(console, line);
         stream_close(line);
         return;
@@ -14348,8 +14350,8 @@ static void recover_reports(struct controller *c, struct say_line *line)
             about(line, c);
             say_text(line, " port ");
             say_dec(line, m->port);
-            say_text(line, ": its endpoint would not start again; not read until it is "
-                           "plugged in again");
+            say_text(line, ": its endpoint did not start again; it won't work "
+                           "until you plug it in again");
             say_send(console, line);
             continue;
         }
@@ -14413,7 +14415,7 @@ static void watch(struct controller *list, unsigned count,
             say_text(line, "xhci: the kernel refused the wait on its lines and "
                            "endpoints (");
             say_dec(line, (unsigned long)(-woke));
-            say_text(line, "); every device is looked at by napping instead");
+            say_text(line, "); polling every device instead");
             say_send(console, line);
         }
 
@@ -14497,8 +14499,7 @@ void xhci_server(long console_cap, long blocks_cap, long writes_cap,
 
     if (index < NAMED_MAX && asked != SYS_ERR_NO_DEVICE) {
         say_begin(&line);
-        say_text(&line, "xhci: the board would not say where the "
-                        "controllers are");
+        say_text(&line, "xhci: couldn't find out where the controllers are");
         say_send(console, &line);
         serve_without_controllers(1);
     }
@@ -14553,7 +14554,7 @@ void xhci_server(long console_cap, long blocks_cap, long writes_cap,
             && memcmp(fault, "once", 4) == 0) {
             mouse_fault = true;
             say_begin(&line);
-            say_text(&line, "xhci: a mouse's first good report is taken for a "
+            say_text(&line, "xhci: treating a mouse's first good report as a "
                             "Transaction Error, as opt/kosmos/mousefault asks");
             say_send(console, &line);
         }

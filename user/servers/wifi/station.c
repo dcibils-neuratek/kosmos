@@ -45,7 +45,7 @@ const char *station_reason_name(enum station_reason r)
     case STATION_REASON_USER:              return "disconnected";
     case STATION_REASON_NOT_FOUND:         return "network not found";
     case STATION_REASON_NEEDS_PASSWORD:    return "needs a password";
-    case STATION_REASON_SECURITY_MISMATCH: return "network is not secured";
+    case STATION_REASON_SECURITY_MISMATCH: return "network has no security";
     case STATION_REASON_UNSUPPORTED:       return "security not supported";
     case STATION_REASON_AUTH_REJECTED:     return "authentication refused";
     case STATION_REASON_AUTH_TIMEOUT:      return "no answer to authentication";
@@ -54,7 +54,7 @@ const char *station_reason_name(enum station_reason r)
     case STATION_REASON_HANDSHAKE_TIMEOUT: return "no handshake";
     case STATION_REASON_WRONG_PASSWORD:    return "wrong password";
     case STATION_REASON_HANDSHAKE_FAILED:  return "handshake failed";
-    case STATION_REASON_DEAUTHENTICATED:   return "sent away";
+    case STATION_REASON_DEAUTHENTICATED:   return "the network ended it";
     case STATION_REASON_DISASSOCIATED:     return "disassociated";
     }
     return "?";

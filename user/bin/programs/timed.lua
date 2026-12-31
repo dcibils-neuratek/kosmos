@@ -164,7 +164,7 @@ local function sync(server)
   local seconds = math.floor(moment)
   local ok, set_why = sys.clock_set(seconds, math.floor((moment - seconds) * 1e9))
 
-  if not ok then return nil, "the clock could not be set: " .. tostring(set_why) end
+  if not ok then return nil, "couldn't set the clock: " .. tostring(set_why) end
 
   synced_this_boot = true
   keep({ set = seconds, asked = seconds, server = server, address = ipv4.text(address),
@@ -223,7 +223,7 @@ local function ask_zone(by_itself)
 
   local t = prefs.read("clock")
 
-  if by_itself and t.auto_zone == false then return nil, "a city was chosen meanwhile" end
+  if by_itself and t.auto_zone == false then return nil, "you chose a city meanwhile" end
   t.zone = name
   prefs.write("clock", t)
 

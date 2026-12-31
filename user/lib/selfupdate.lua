@@ -29,21 +29,21 @@ local FOLDER = "/Home/System/Update"
 M.PHASES = { [0] = "idle", "checking", "writing", "ready", "failed" }
 
 M.ERRORS = {
-  "a question it does not know",
-  "it is at work on another",
-  "no stick here has room for a second Kosmos; write it once more from a computer",
+  "the updater does not know that request",
+  "the updater is busy with another one",
+  "no stick here has room for a second Kosmos; write the stick again from a computer",
   "there is not enough memory",
-  "it is not signed by Kosmos",
+  "Kosmos did not sign it",
   "it does not say what it is",
   "it is for another kind of processor",
   "it is older than this one",
-  "it is damaged: its bytes are not the ones it names",
-  "it is larger than its place on the stick",
-  "the stick could not be read",
-  "the stick could not be written",
-  "the stick does not hold what was written to it",
-  "there is no whole Kosmos from before on the stick",
-  "this program may not say so",
+  "it is damaged: its checksum is wrong",
+  "it is too large for its place on the stick",
+  "couldn't read the stick",
+  "couldn't write to the stick",
+  "the stick did not save it correctly",
+  "the stick has no complete earlier Kosmos",
+  "this program may not do that",
 }
 
 local function ask(op, bytes, statement, signature, region)
@@ -98,7 +98,7 @@ function M.install(path, statement, signature)
 
     if not got or got == 0 then
       sys.destroy(region)
-      return nil, "it could not be read: " .. tostring(why)
+      return nil, "couldn't read it: " .. tostring(why)
     end
 
     at = at + got

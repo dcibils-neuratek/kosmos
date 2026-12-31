@@ -185,8 +185,8 @@ bool hal_cpu_on(unsigned cpu, uintptr_t entry, unsigned long context)
         || page_word(TRAMPOLINE_ENTRY) != (uint32_t)entry
         || page_word(TRAMPOLINE_CONTEXT) != (uint32_t)context
         || page_word(TRAMPOLINE_REACHED) != REACHED_NOTHING) {
-        say(cpu, "not started: page 0x8000 did not keep what was written to "
-                 "it, and reads 0x");
+        say(cpu, "not started: page 0x8000 did not keep its bytes, and reads "
+                 "0x");
         kputx(page_word(0), 8);
         kputs(" where the trampoline begins\n");
         return false;

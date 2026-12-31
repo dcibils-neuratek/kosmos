@@ -428,7 +428,7 @@ def main():
         # and on a busy Mac that line can arrive after `mark`.
         cut = guest.seen.index("chatd: Peer: connection lost", mark)
         for _ in range(40):
-            got = re.search(r"chatd: Peer: missed in #kosmos, played back: (\d+)\r?\n",
+            got = re.search(r"chatd: Peer: messages missed in #kosmos: (\d+)\r?\n",
                             guest.seen[cut:])
             if got:
                 back = got.group(1)
@@ -475,7 +475,7 @@ def main():
         while time.monotonic() < end:
             time.sleep(1)
             guest._read_available()
-        check("chatd: Peer: banned by the server; waiting for Connect" in guest.seen[mark:],
+        check("chatd: Peer: the server banned you; waiting for Connect" in guest.seen[mark:],
               "chatd did not say it was banned", guest.seen[mark:][-800:])
         check(peer.connections <= before,
               "chatd connected %d more times after a ban" % (peer.connections - before))
@@ -944,7 +944,7 @@ show("side", has("Conversations", "Peer2/#linux-help"))
         peer.stop()
         peer2.stop()
 
-    for bad in (" died: ", "chatd: a request failed", "ui: an answer was not taken",
+    for bad in (" died: ", "chatd: a request failed", "ui: couldn't handle an answer",
                 "wm: Chat shown before it had drawn", "wm: Chat is not collecting its events"):
         if bad in transcript:
             at = transcript.find(bad)

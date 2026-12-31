@@ -697,8 +697,8 @@ bool apic_init(void)
         return false;
 
     default:
-        description = "a pair of 8259s, because the local APIC is switched "
-                      "off in IA32_APIC_BASE";
+        description = "a pair of 8259s, because IA32_APIC_BASE says the local "
+                      "APIC is off";
         return false;
     }
 

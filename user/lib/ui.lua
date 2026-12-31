@@ -12351,7 +12351,7 @@ CONTROLS.slider = function(v)
              read = function() return tostring(v.value or 0) end,
              write = function(n)
                n = tonumber(n)
-               if not n then error("a slider is set to a number") end
+               if not n then error("a slider needs a number") end
                v.value = math.max(v.min or 0, math.min(v.max or 100, n))
                if v.on_change then v.on_change(v, v.value) end
              end } }
@@ -12717,20 +12717,20 @@ function window:control_reply(req, rest)
     return { ok = true, attrs = { kind = "control", control = found.kind,
                                   writable = found.write ~= nil, pressable = found.press ~= nil } }
   elseif req.type == "read" then
-    if not found.read then return { ok = false, error = rest .. " cannot be read" } end
+    if not found.read then return { ok = false, error = "you can't read " .. rest } end
     local ok, value = pcall(found.read)
     return ok and { ok = true, value = tostring(value) } or { ok = false, error = tostring(value) }
   elseif req.type == "write" then
-    if not found.write then return { ok = false, error = rest .. " cannot be written" } end
+    if not found.write then return { ok = false, error = "you can't write to " .. rest } end
     local ok, why = pcall(found.write, (tostring(req.value or ""):gsub("\n$", "")))
     return ok and { ok = true } or { ok = false, error = tostring(why) }, true
   elseif req.type == "press" then
-    if not found.press then return { ok = false, error = rest .. " cannot be pressed" } end
+    if not found.press then return { ok = false, error = "you can't press " .. rest } end
     local ok, why = pcall(found.press)
     return ok and { ok = true } or { ok = false, error = tostring(why) }, true
   end
 
-  return { ok = false, error = "a control is read, written or pressed" }
+  return { ok = false, error = "you can only read, write or press a control" }
 end
 
 -- What follows `controls` in a request's path, or nil when it is for one of
@@ -12777,7 +12777,7 @@ function window:property_reply(req)
 
   elseif req.type == "write" then
     if not p.set then
-      reply = { ok = false, error = name .. " is read-only" }
+      reply = { ok = false, error = "you can't change " .. name }
     else
       -- A trailing newline is what `write` from a shell sends and never
       -- what a property means.
@@ -13021,7 +13021,7 @@ function window:place_lights(view, x, y)
                                               x = x, y = y })
 
   if not (reply and reply.ok) then
-    print(("ui: %s's three were not placed: %s"):format(
+    print(("ui: couldn't place %s's three: %s"):format(
           tostring(self.title), tostring(reply and reply.error or why)))
   end
 end
@@ -13149,7 +13149,7 @@ function window:show_close_sheet(instead)
   local had = list[self.focus or 0]
 
   s:put(ui.label{ x = 18, y = 50, role = "ui", color = "text_dim",
-                  text = "If you don't save, the changes are lost." })
+                  text = "If you don't save, you lose the changes." })
 
   local function done()
     s:close()
@@ -14161,7 +14161,7 @@ function window:folder_changed(ev)
   if w and w.code == ev.code and w.fn then
     local ok, err = pcall(w.fn, w.path)
 
-    if not ok then print("ui: a folder's change was not taken: " .. tostring(err)) end
+    if not ok then print("ui: couldn't handle a folder's change: " .. tostring(err)) end
 
     self.served_change = true
     return
@@ -14172,7 +14172,7 @@ function window:folder_changed(ev)
   if fn then
     local ok, err = pcall(fn, ev.code)
 
-    if not ok then print("ui: a pulse was not taken: " .. tostring(err)) end
+    if not ok then print("ui: couldn't handle a pulse: " .. tostring(err)) end
 
     self.served_change = true
   end
@@ -14295,7 +14295,7 @@ local function asks_answered(self)
         if job then
           local ok, err = pcall(job.done, nil, "the worker stopped: " .. tostring(said))
 
-          if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
+          if not ok then print("ui: couldn't handle an answer: " .. tostring(err)) end
         end
 
         for _, queued in ipairs(a.queue) do self:ask(queued.source, queued.args, queued.done, queued.name) end
@@ -14316,7 +14316,7 @@ local function asks_answered(self)
 
       local ok, err = pcall(job.done, answer, reply.why)
 
-      if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
+      if not ok then print("ui: couldn't handle an answer: " .. tostring(err)) end
 
       -- `done` returns "same" for an answer that changes nothing drawn.
       if err ~= "same" then self.dirty = true end
@@ -14343,7 +14343,7 @@ function window:ask_next()
     self:soon(function()
       local ok, err = pcall(job.done, nil, "its args could not cross to the worker: " .. tostring(why))
 
-      if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
+      if not ok then print("ui: couldn't handle an answer: " .. tostring(err)) end
 
       self:ask_next()
     end)
@@ -14415,7 +14415,7 @@ function window:ask(source, args, done, name)
 
       if ok then fine, err = pcall(done, answer, said) else fine, err = pcall(done, nil, tostring(answer)) end
 
-      if not fine then print("ui: an answer was not taken: " .. tostring(err)) end
+      if not fine then print("ui: couldn't handle an answer: " .. tostring(err)) end
     end)
     return true
   end
@@ -15119,7 +15119,7 @@ function window:edit_refusal(kind)
   if kind == "paste" then
     if not gives then return title .. " does not take text" end
     if not self:clipboard_holds() then return "Nothing to paste" end
-    return "Nothing here takes what was copied"
+    return "You can't paste that here"
   end
 
   if not gives then

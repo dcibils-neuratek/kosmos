@@ -27,7 +27,7 @@ return function(_ENV)
     local inside = #names.below(a.boxes, b) - 1
     local with = inside > 0 and (" and the %s in it"):format(inside == 1 and "folder" or inside .. " folders") or ""
 
-    if a.gmail then return ("This folder%s will go. The messages stay in All Mail."):format(with) end
+    if a.gmail then return ("This deletes this folder%s. The messages stay in All Mail."):format(with) end
 
     return ("The messages in this folder%s go to the Trash."):format(with)
   end

@@ -169,8 +169,7 @@ local function rows()
     local note = grouped(count.bytes) .. " bytes"
 
     if count.unreadable > 0 then
-      note = note .. ", " .. plural(count.unreadable, "folder")
-             .. " could not be read"
+      note = note .. ", couldn't read " .. plural(count.unreadable, "folder")
     end
 
     out[#out + 1] = { "Size", files.size(count.bytes) .. so_far, note }

@@ -151,7 +151,7 @@ struct series_pair {
 _Static_assert(sizeof(struct series_step) == 32, "a step's header moved");
 _Static_assert(offsetof(struct series_ring, step) == 32, "the steps moved");
 _Static_assert(sizeof(struct series_ring) == 32 + 32 * SERIES_STEPS,
-               "the ring's header changed size; both sides must be rebuilt");
+               "the ring's header changed size; rebuild both sides");
 _Static_assert(sizeof(struct series_label) == 32, "a label changed size");
 _Static_assert(sizeof(struct series_pair) == 16, "a pair changed size");
 

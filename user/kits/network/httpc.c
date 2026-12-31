@@ -247,7 +247,8 @@ static int parse_head(struct httpc *h)
         h->closes = 1;
     }
 
-    if (h->gzip && streaming(h)) return fail(h, "the download came gzipped, which it was asked not to be");
+    if (h->gzip && streaming(h)) return fail(h, "the server sent the download "
+                                                "gzipped, against the request");
 
     h->state = HTTPC_BODY;
     return HTTPC_BODY;
@@ -294,7 +295,7 @@ static int finish(struct httpc *h)
         if (work == NULL || kosmos_gunzip(h->body, h->body_len, work, gather_put, &g, &got)
                             != GUNZIP_WHOLE) {
             free(g.bytes);
-            return fail(h, "the reply's gzip would not inflate");
+            return fail(h, "couldn't inflate the reply's gzip");
         }
 
         free(h->body);
@@ -317,7 +318,7 @@ static int chunks(struct httpc *h, const uint8_t *p, size_t n)
             size_t take = n - i;
 
             if ((long long)take > h->chunk_left) take = (size_t)h->chunk_left;
-            if (!keep(h, p + i, take)) return fail(h, "the reply is larger than allowed");
+            if (!keep(h, p + i, take)) return fail(h, "the reply is too large");
 
             h->chunk_left -= (long long)take;
             i += take;
@@ -440,7 +441,7 @@ int httpc_step(struct httpc *h)
 
             if (r != HTTPC_BODY) return r;
         } else {
-            if (!keep(h, buf, (size_t)n)) return fail(h, "the reply is larger than allowed");
+            if (!keep(h, buf, (size_t)n)) return fail(h, "the reply is too large");
 
             if (h->length >= 0 && h->got >= h->length) return finish(h);
         }

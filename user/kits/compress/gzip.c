@@ -625,11 +625,13 @@ const char *kosmos_gunzip_said(int result)
 {
     switch (result) {
     case GUNZIP_WHOLE:     return "whole";
-    case GUNZIP_SHORT:     return "the gzip stream was cut short";
+    case GUNZIP_SHORT:     return "the gzip stream ends too early";
     case GUNZIP_NOT_GZIP:  return "that is not gzip";
-    case GUNZIP_BAD_DATA:  return "the gzip stream's data would not inflate";
-    case GUNZIP_BAD_CHECK: return "the gzip stream inflated to something its check does not match";
-    case GUNZIP_REFUSED:   return "the gzip stream inflates past what this machine has room for";
-    default:               return "gzip went wrong in a way nobody named";
+    case GUNZIP_BAD_DATA:  return "couldn't inflate the gzip stream's data";
+    case GUNZIP_BAD_CHECK: return "the gzip stream's data doesn't match its "
+                                  "checksum";
+    case GUNZIP_REFUSED:   return "the gzip stream is too large for this "
+                                  "machine once inflated";
+    default:               return "gzip failed with an unknown error";
     }
 }

@@ -333,7 +333,7 @@ function win:on_frame()
     done(ok, "updated, and opened")
   elseif text:find("done failed", 1, true) then
     update = nil
-    facts.kind, facts.said = "install", last or "it was not installed"
+    facts.kind, facts.said = "install", last or "it did not install"
     said = why.explain(facts)
     show(said.buttons)
   end

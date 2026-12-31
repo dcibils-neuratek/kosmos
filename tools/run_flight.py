@@ -433,7 +433,7 @@ def island_checks(seen, island, asked, guest):
         fails.append("going offline did not start the flight again over the island's middle: "
                      "%r, then y=%r" % (again.group(0) if again else None, island["y"]))
     if not pl or pl[-1] != ("Offline: an invented island",
-                            "the imagery and terrain could not be fetched"):
+                            "couldn't get the imagery and terrain"):
         fails.append("the place box did not say the island: %r" % (pl,))
     drawn = re.match(r"drawn=(\d+) of (\d+)", island["drawn"])
     if island["tiles"] < 20 or not drawn or int(drawn.group(1)) == 0:

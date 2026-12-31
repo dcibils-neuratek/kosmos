@@ -260,7 +260,7 @@ local function buffer_of(doc, index, has_bin)
   if data then return { base64 = data }, length end
 
   if uri:find("^%a[%w+.%-]*:") or uri:find("^/") or uri:find("%.%.") then
-    return nil, "a buffer somewhere else than beside the file"
+    return nil, "a buffer that is not beside the file"
   end
 
   return { file = uri }, length

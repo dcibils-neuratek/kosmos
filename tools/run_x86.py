@@ -561,7 +561,7 @@ def usb(image, check):
     # Step two's start: both running, each with its interrupt claimed.
     running = re.findall(r"xhci: " + at + r" runs: contexts of (\d+) bytes, "
                          r"(\d+) scratchpad pages?, (\d+) slots enabled, "
-                         r"interrupt (\d+)(?! not claimed)", out)
+                         r"interrupt (\d+)(?! unavailable)", out)
 
     check(len(running) == 2,
           "the driver did not start both controllers with an interrupt "
@@ -692,9 +692,9 @@ def usb(image, check):
     spoiled = re.search(r"xhci: " + at + r" port \d+: its first command goes "
                         r"out with a wrong signature", out)
     recovered = re.search(r"xhci: " + at + r" port \d+: the INQUIRY's command "
-                          r"failed: Stall Error \(6\), so the stick is reset"
-                          r".*?xhci: " + at + r" port \d+: the stick is "
-                          r"reset, and the INQUIRY sent again", out, re.S)
+                          r"failed: Stall Error \(6\), so Kosmos resets the stick"
+                          r".*?xhci: " + at + r" port \d+: Kosmos reset the "
+                          r"stick, and the INQUIRY sent again", out, re.S)
 
     check(spoiled is not None,
           "the driver did not say it spoiled the stick's first command, so "
@@ -871,7 +871,7 @@ def usb_blocks(image, check):
           "`write_gpt` wrote - \"KOSMOS\", blocks 34 to %d, an EFI system "
           "partition:\n    %s" % (blocks - 34, shown))
 
-    check("past:\tnil\tthat block is past the last" in out,
+    check("past:\tnil\tthat block is past the drive's end" in out,
           "a read of block %d, one past the last, was not refused by the "
           "driver as past the last:\n    %s" % (blocks, shown))
 
@@ -926,7 +926,7 @@ def usb_diskbench(image, check):
     def row(start):
         return next((l for l in lines if l.startswith(start)), "")
 
-    never = "never: a drive's blocks are not written"
+    never = "never: this test only reads a drive"
     seq = row("sequential 1 MB x1")
     rnd = row("random 4 KB x1")
 
@@ -1599,13 +1599,13 @@ def usb_home(image, check):
           "%d - %d sectors - on both boots:\n    %s\n    %s"
           % (first, last, last - first + 1, shown(one), shown(two)))
 
-    check(re.search(r"inside:\tnil\tthat block is a drive's a disk server holds", one) is not None
+    check(re.search(r"inside:\tnil\ta disk server uses that drive", one) is not None
           and re.search(r"outside:\t512", one) is not None,
           "a program's read of block %d, inside /Home's partition, was not "
           "refused, or block 1 outside it not answered:\n    %s"
           % (first + 64, "\n    ".join(l for l in one.splitlines()
                                        if "inside:" in l or "outside:" in l
-                                       or "kept from" in l)))
+                                       or "/Devices/blocks hides" in l)))
 
     check("filesystem: version" in one and "saved notes.txt" in one,
           "the first boot did not format the blank partition and save a file "
@@ -2259,14 +2259,14 @@ def usb_sandboxes(image, check):
                               or "home has it" in l or "missing:" in l
                               or "saved" in l or "in home" in l)
 
-    check(one.count("it was blank, so it has been formatted") == 2
-          and "sandboxes: it was blank, so it has been formatted" in one
+    check(one.count("the disk was blank, so Kosmos formatted it") == 2
+          and "sandboxes: the disk was blank, so Kosmos formatted it" in one
           and "written:\ta guest disk" in one and "saved notes.txt" in one,
           "the two partitions were not each formatted by their own server, "
           "or a file not written to /Sandboxes and /Home:\n    %s" % shown(one))
 
-    check(re.search(r"inside:\tnil\tthat block is a drive's a disk server "
-                    r"holds", one) is not None,
+    check(re.search(r"inside:\tnil\ta disk server "
+                    r"uses that drive", one) is not None,
           "a program's read of block %d, inside /Sandboxes' partition, was "
           "not refused:\n    %s" % (s_first + 64, shown(one)))
 
@@ -2310,7 +2310,7 @@ def usb_sandboxes(image, check):
 
     check("missing:\tnil" in three
           and "in home" in three.split("cat /Home/notes.txt")[-1]
-          and three.count("it was blank, so it has been formatted") == 0,
+          and three.count("the disk was blank, so Kosmos formatted it") == 0,
           "named a partition no stick has, /Sandboxes did not say it is not "
           "there, or /Home was not read as before:\n    %s" % shown(three))
 
@@ -2435,19 +2435,19 @@ def usb_models(image, check):
                               or "where:" in l or "cp:" in l or name in l
                               or "xavier" in l)
 
-    check("models: it was blank, so it has been formatted" in one,
+    check("models: the disk was blank, so Kosmos formatted it" in one,
           "/Models was not formatted by a server of its own:\n    %s" % shown(one))
 
     check(re.search(r"%s\s+%d" % (re.escape(name), len(want)), one) is not None,
           "the model was not copied into /Models at its size, %d bytes:\n    %s"
           % (len(want), shown(one)))
 
-    check("where:\t/Models" in one and "llm: %s is loaded" % name in one,
+    check("where:\t/Models" in one and "llm: %s is ready" % name in one,
           "the LLM server did not load the model from /Models, with /Home's "
           "copy gone:\n    %s" % shown(one))
 
-    check(re.search(r"inside:\tnil\tthat block is a drive's a disk server "
-                    r"holds", one) is not None,
+    check(re.search(r"inside:\tnil\ta disk server "
+                    r"uses that drive", one) is not None,
           "a program's read of block %d, inside /Models' partition, was not "
           "refused:\n    %s" % (m_first + 64, shown(one)))
 
@@ -2867,8 +2867,8 @@ def usb_mouse_recovers(image, check):
     the driver take the first good one for a Transaction Error. What follows
     is the real recovery: the endpoint stopped, its dequeue pointer set past
     the request, the report asked for again - and the mouse read again, its
-    movements reaching the pointer, rather than "not read again until it is
-    plugged in again".
+    movements reaching the pointer, rather than "it won't work until you
+    plug it in again".
     """
     machine = PluggedMachine(image, ("-device", "qemu-xhci,id=usb0",
                                      "-device", "usb-mouse,bus=usb0.0,port=1,id=m0",
@@ -2879,7 +2879,7 @@ def usb_mouse_recovers(image, check):
             check(False, "the USB driver never said it was watching")
             return
 
-        check(machine.wait_for(0, r"taken for a Transaction Error, as opt/kosmos/mousefault asks", 5),
+        check(machine.wait_for(0, r"treating a mouse's first good report as a Transaction Error, as opt/kosmos/mousefault asks", 5),
               "the driver did not say it took the mouse fault option")
 
         listed = re.search(r"Mouse #(\d+): QEMU HID Mouse", machine.monitor.ask("info mice", quiet=0.3))
@@ -2892,7 +2892,7 @@ def usb_mouse_recovers(image, check):
         for i in range(40):
             machine.monitor.ask("mouse_move %d 0" % (3 if i % 2 == 0 else -3), quiet=0.05)
 
-            if re.search(r"read again after its report failed", machine.since(mark)):
+            if re.search(r"works again after its report failed", machine.since(mark)):
                 break
 
         said = machine.since(mark)
@@ -2900,11 +2900,11 @@ def usb_mouse_recovers(image, check):
                         r"asked for again, 1 of 5", said) is not None,
               "the failed report was not asked for again: %r"
               % [l for l in said.splitlines() if "xhci" in l][-4:])
-        check(re.search(r"port \d+: read again after its report failed", said) is not None
+        check(re.search(r"port \d+: works again after its report failed", said) is not None
               and re.search(r"the mouse's first report: buttons 0, moved -?3,0", said) is not None,
               "the mouse was not read again after its report failed: %r"
               % [l for l in said.splitlines() if "xhci" in l][-4:])
-        check("not read again until it is plugged in again" not in said,
+        check("it won't work until you plug it in again" not in said,
               "the mouse was given up after one failed report")
     finally:
         machine.close()
@@ -5665,7 +5665,7 @@ s:close()
                   "it wrote: %r" % (label, played and played.group(0)))
 
         _, out = machine.typed("run /Temporary/fmt48000_20_2.lua", r"FMT refused[^\n]*\n", 30)
-        check("FMT refused the audio server cannot take that format" in out,
+        check("FMT refused the audio server can't play that format" in out,
               "20 bits was not refused as a format: %r"
               % [l for l in out.splitlines() if l.startswith("FMT")])
     finally:
@@ -6264,7 +6264,7 @@ def usb_audio_mixer(image, check):
         machine.monitor.ask("device_add usb-audio,id=spk,bus=usb0.0,audiodev=ua0", quiet=0.3)
         check(machine.wait_for(mark, r"speaker: playing the mix on 1\.1 at 48000 Hz", 30),
               "the speaker plugged in was not streamed")
-        check(machine.wait_for(mark, r"deskbar: told that QEMU USB Audio was plugged in; "
+        check(machine.wait_for(mark, r"deskbar: told that you plugged in QEMU USB Audio; "
                                      r"playing on QEMU USB Audio", 20),
               "plugged in, the Deskbar did not say so with the sound playing there: %r"
               % said(mark))
@@ -6274,7 +6274,7 @@ def usb_audio_mixer(image, check):
 
         mark = machine.mark()
         machine.monitor.ask("device_del spk", quiet=0.3)
-        check(machine.wait_for(mark, r"deskbar: told that QEMU USB Audio was unplugged; "
+        check(machine.wait_for(mark, r"deskbar: told that you unplugged QEMU USB Audio; "
                                      r"playing on Built-in", 20)
               and machine.wait_for(mark, r"mixer: output Built-in, 16 bit, 44100 Hz, "
                                          r"2 channels; 1 devices", 20),
@@ -6466,7 +6466,7 @@ def usb_keyboard(image, check):
         line.close()
 
     out = boot(image, None, 90.0, extra=extra,
-               poke=("Type `help` for what there is", typed_on_the_keyboard),
+               poke=("Type `help` for help", typed_on_the_keyboard),
                until="Devices found on this machine")
 
     if out is None:
@@ -6896,7 +6896,7 @@ def usb_ethernet(image, check):
               "own answer to GET_INTERFACE rather than what it was told."
               % driven.group(1))
 
-    check("is not driven" not in out and "no frame would ever arrive" not in out,
+    check("won't use the adapter" not in out and "no frame can arrive" not in out,
           "a request the adapter is configured with was refused:\n    "
           + shown)
 
@@ -7096,7 +7096,7 @@ def ethernet(image, check):
           and "net: started again (stack 2)" in stack,
           "init did not start the network stack again after `kill net`:\n    "
           + told)
-    check("e1000: the stack that had it has ended; the new one takes it" in stack,
+    check("e1000: the old network stack ended; the new one has it now" in stack,
           "the driver did not give the dead stack's ring to the new one:\n    "
           + told)
     check(len(re.findall(r"ttl=255 time=", stack)) >= 2,
@@ -7551,7 +7551,7 @@ def settings_text(image, check):
           "a setting in the old binary form was not read, or not written again: %r"
           % next((l for l in out.splitlines() if "OLD" in l), "nothing said"))
     check(re.search(r"BROKEN\tnil\t.*not a table Kosmos can read: line 3: "
-                    r"only values are read, not 'print'", out) is not None,
+                    r"expected a value, found 'print'", out) is not None,
           "a setting broken by hand was not refused at its line: %r"
           % next((l for l in out.splitlines() if l.startswith("BROKEN")), "nothing said"))
     check("HAND\ttable\t6" in out, "a setting edited by hand was not read: %r"

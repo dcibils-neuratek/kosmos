@@ -92,7 +92,7 @@ if report then
          .. "its input dry %d times")
         :format(h.audio_band and "in" or "not in", (h.worst_pass or 0) / hz * 1000,
                 h.dry or 0))
-  print(("listen: the device holds %.1f ms; the machine was held off %.1f ms, by its own ticks")
+  print(("listen: the device holds %.1f ms; the machine stopped for %.1f ms, by its own ticks")
         :format(audio.device_holds(), held_off()))
 else
   print(("listen: %s, %s, %.1f s"):format(path, f.sound.codec or "sound", f.duration))

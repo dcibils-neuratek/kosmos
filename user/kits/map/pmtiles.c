@@ -32,7 +32,8 @@ const char *pmt_said(int result)
     case PMT_NOT_FOUND:   return "no such tile";
     case PMT_NOT_PMTILES: return "not a PMTiles archive of version 3";
     case PMT_DAMAGED:     return "the archive is damaged: something points past its end";
-    case PMT_UNSUPPORTED: return "compressed in a way Kosmos does not read (only none and gzip)";
+    case PMT_UNSUPPORTED: return "Kosmos can't read this compression (only none "
+                                 "and gzip)";
     case PMT_NO_MEMORY:   return "no memory for its directory";
     }
 

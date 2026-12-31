@@ -396,7 +396,7 @@ def main():
         mark = len(guest.seen)
         guest.type("run /Home/sharing.lua")
         guest.wait_for_line("sharing:", "the copy in /Home answering", since=mark)
-        check("not handed smbd's door" in guest.seen[mark:],
+        check("has no access to smbd" in guest.seen[mark:],
               "a copy of sharing in /Home was handed smbd's door:\n"
               + guest.seen[mark:][-300:])
 
@@ -406,7 +406,7 @@ def main():
         mark = len(guest.seen)
         guest.type("sharing start kosmos")
         guest.wait_for_line("sharing:", "a start with no account kept", since=mark)
-        check("no account by that name is kept" in guest.seen[mark:],
+        check("there is no account with that name" in guest.seen[mark:],
               "a start before any password was kept was not refused:\n"
               + guest.seen[mark:][-300:])
 
@@ -414,10 +414,10 @@ def main():
         # the keyring's file on it - has the password, it waits; then serves.
         mark = len(guest.seen)
         guest.type("sharing start kosmos patient")
-        guest.wait_for_line("smbd: waiting for the keyring to hold kosmos", "a patient start", mark)
+        guest.wait_for_line("smbd: waiting for the keyring to have kosmos", "a patient start", mark)
         guest.type("sharing account kosmos " + PASSWORD)
-        guest.wait_for("password kept, as its NT hash", "the account kept")
-        guest.wait_for_line("smbd: the keyring holds kosmos", "the wait over", mark)
+        guest.wait_for("password, as its NT hash", "the account kept")
+        guest.wait_for_line("smbd: the keyring has kosmos", "the wait over", mark)
         guest.wait_for_line("smbd: sharing on port 445", "smbd listening", mark)
         check(True, "")
         time.sleep(1)

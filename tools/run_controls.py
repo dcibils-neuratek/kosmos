@@ -167,7 +167,7 @@ def main():
               "a key that is not there was not refused: %r" % said["none"])
 
         said["unpressable"] = run(session, "ask", "Calculator|press|display/Result")
-        check("refused display/Result cannot be pressed" in said["unpressable"],
+        check("refused you can't press display/Result" in said["unpressable"],
               "the display was pressed: %r" % said["unpressable"])
 
         # ---- 3: the Text Editor, a menu item chosen by name ----

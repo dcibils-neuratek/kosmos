@@ -7,9 +7,9 @@
 
 print("Hello from a process of my own.")
 print("")
-print("  what I was given:  " .. table.concat(fs.mounts(), "  "))
+print("  what I can reach:  " .. table.concat(fs.mounts(), "  "))
 print("  arguments:         " .. (args ~= "" and args or "(none)"))
 print("")
 print("I cannot reach anything that is not on that list. There is no")
 print("global filesystem to walk and no name to guess: a capability is an")
-print("index into my own table, and I only have the ones I was handed.")
+print("index into my own table, and I have only the ones in it.")

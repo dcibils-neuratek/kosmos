@@ -271,7 +271,7 @@ return function(env)
       return { ok = false, error = text }
     end
 
-    if S then return refuse("something is being chosen already") end
+    if S then return refuse("there is already a choice on screen") end
     if OUT.locked then return refuse("the screen is locked") end
     if not cap or cap < 0 then return refuse("choose needs the copy of the screen") end
 

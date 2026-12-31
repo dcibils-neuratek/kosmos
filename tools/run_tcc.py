@@ -359,8 +359,8 @@ def main():
           "the broken file was not one error on line 3:\n"
           + "\n".join(l for l in said.splitlines() if "BUILD" in l or "PROBLEM" in l))
 
-    check(re.search(r"^TWICE /Kosmos/apptest\.elf false /Kosmos/apptest\.elf would not be "
-                    r"written", said, re.M) is not None
+    check(re.search(r"^TWICE /Kosmos/apptest\.elf false couldn't write "
+                    r"/Kosmos/apptest\.elf", said, re.M) is not None
           and re.search(r"^TWICE /Home/t/build/twice\.elf true -", said, re.M) is not None,
           "a build after one whose image was refused did not build (18.431):\n"
           + "\n".join(l for l in said.splitlines() if "TWICE" in l or "tcc:" in l))

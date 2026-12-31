@@ -509,7 +509,7 @@ bool reserve_fill(struct process *p, uintptr_t va)
                 }
             } else {
                 pmm_free_page(mem);
-                refused(p, "the page could not be mapped");
+                refused(p, "couldn't map the page");
             }
         }
     }

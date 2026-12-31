@@ -236,7 +236,7 @@ local function settle_candidate(a, state, why)
   elseif state == "error" then
     a.tried = "refused: " .. tostring(why)
     a.candidate = nil
-    print(("maild: %s: the new password refused, the old one kept"):format(a.address))
+    print(("maild: %s: the new password did not work; keeping the old one"):format(a.address))
   end
 end
 
@@ -454,7 +454,7 @@ local function keep(a, s, folder, m, fresh, head)
   if f then
     local ok, why = keep_facts(path, f)
 
-    if not ok then note(a, ("message %d's facts not kept: %s"):format(m.uid, tostring(why))) end
+    if not ok then note(a, ("couldn't save the facts of message %d: %s"):format(m.uid, tostring(why))) end
   end
 
   if fresh then a.arrived[#a.arrived + 1] = { path = path, uid = m.uid, facts = f or {}, about = about } end
@@ -550,7 +550,7 @@ local function counted(a, mailbox, folder)
 
   local ok, why = ix:save()
 
-  if not ok then note(a, ("%s's index not written: %s"):format(mailbox.title or mailbox.name, tostring(why))) end
+  if not ok then note(a, ("couldn't write %s's index: %s"):format(mailbox.title or mailbox.name, tostring(why))) end
 
   local messages, unseen = ix:count()
 
@@ -602,7 +602,7 @@ local function sync(a, s, mailbox, quiet)
   -- A mailbox whose UIDVALIDITY moved is another mailbox: what was kept
   -- of it names messages that are no longer those.
   if ch.reset and state then
-    note(a, mailbox.name .. " is not the mailbox it was; kept again from the start")
+    note(a, mailbox.name .. " is a new mailbox on the server; fetching it from the start")
 
     for _, name in ipairs(fs.list(folder) or {}) do
       if name:match("%.eml$") then files.remove(folder .. "/" .. name) end
@@ -941,7 +941,7 @@ function keep_body(a, s, b, uid)
   local got, fwhy = await(s:fetch(uid, path))
 
   if not got then
-    note(a, ("%s: the body of %s not fetched: %s"):format(b.title or b.name, tostring(uid), tostring(fwhy)))
+    note(a, ("%s: couldn't fetch the body of %s: %s"):format(b.title or b.name, tostring(uid), tostring(fwhy)))
     return true
   end
 
@@ -1045,7 +1045,7 @@ local function trash_folder(a, s, b)
           box = ok and await(s:select(m.name))
         end
 
-        if not box then return nil, why or "the messages could not be moved" end
+        if not box then return nil, why or "couldn't move the messages" end
         if box.exists > 0 then return nil, "some messages are still in " .. m.title end
       end
     end
@@ -1075,7 +1075,7 @@ local function change_folder(a, s, op)
     title, why = mailnames.inside(a.list, b, op.name)
     if title then ok, why = answered(s:create(imap.name(title))) end
   elseif not b or b.use then
-    why = "that folder is not there any more"
+    why = "that folder no longer exists"
   elseif op.act == "rename" then
     title, why = mailnames.beside(a.list, b, op.name)
     if title then ok, why = rename_folder(a, s, b, title) end
@@ -1166,7 +1166,7 @@ local function do_ops(a, s)
 
         if r.ok and done then forget_files(a, b, op.uids) end
       else
-        note(a, ("%s in %s: nowhere to put them"):format(op.type, b.title))
+        note(a, ("%s in %s: there is no folder to put them in"):format(op.type, b.title))
       end
     end
   end
@@ -1253,7 +1253,7 @@ local function token_of(a, fresh)
   if t.refresh and t.refresh ~= refresh then
     local kept, kwhy = oauth.keep(id, a.address, t.refresh)
 
-    if not kept then note(a, "the new refresh token was not kept: " .. tostring(kwhy)) end
+    if not kept then note(a, "couldn't save the new refresh token: " .. tostring(kwhy)) end
   end
 
   a.token = t
@@ -1518,7 +1518,7 @@ local function pop_sync(a, s, list, quiet)
       forget_files(a, POP_BOXES[2], op.uids)
       counted(a, POP_BOXES[2], folder_of(a, POP_BOXES[2]))
     elseif MOVES[op.type] then
-      note(a, ("%s in %s: a POP3 account has nowhere to put them"):format(op.type, op.mailbox or "?"))
+      note(a, ("%s in %s: a POP3 account has no folder to put them in"):format(op.type, op.mailbox or "?"))
     end
     -- A flag is the window's, on the file here; the server has none.
   end
@@ -1809,7 +1809,7 @@ local function start_send(id)
   end
 
   if not a then send_failed(o, "no account " .. o.account) return true end
-  if #rcpt == 0 then send_failed(o, "it is to nobody") return true end
+  if #rcpt == 0 then send_failed(o, "it has no recipient") return true end
 
   o.rcpt, o.a = rcpt, a
 
@@ -1859,7 +1859,7 @@ function begin_job(o)
   local acc = a.account
   local password, token, why
 
-  if not (acc.smtp and acc.smtp.host) then send_failed(o, "the account has no server to send by") return true end
+  if not (acc.smtp and acc.smtp.host) then send_failed(o, "the account has no server for sending mail") return true end
 
   if oauth_account(a) then
     if a.token and a.token.access and (a.token.expires_at or 0) - 60 > seconds_now() then
@@ -1967,7 +1967,7 @@ local function step_sending(conns)
         a.wake = true
         publish()
       else
-        send_failed(o, job.why or "the server would not take it")
+        send_failed(o, job.why or "the server refused it")
       end
     end
   end
@@ -2009,7 +2009,7 @@ local function save_indexes()
   for folder, ix in pairs(indexes) do
     local ok, why = ix:save()
 
-    if not ok then print(("maild: %s's index not written: %s"):format(folder, tostring(why))) end
+    if not ok then print(("maild: couldn't write %s's index: %s"):format(folder, tostring(why))) end
   end
 end
 
@@ -2063,7 +2063,7 @@ local function answer()
         publish()
         reply = { ok = true }
       else
-        reply = { ok = false, why = "it has been sent" }
+        reply = { ok = false, why = "Mail already sent it" }
       end
     elseif t == "send_now" and id_ok(req.name) then
       -- One waiting to be sent later, sent at the next pass.
@@ -2181,7 +2181,7 @@ local function answer()
       index_flag(a, req.mailbox, a.ops[#a.ops].uids, req.flag, req.on ~= false)
       reply = { ok = true }
     elseif (t == "older" or t == "body") and a and a.pop then
-      reply = { ok = false, why = "a POP3 account keeps everything it is given" }
+      reply = { ok = false, why = "a POP3 account already has all its mail here" }
     elseif t == "older" and a and type(req.mailbox) == "string" then
       a.ops[#a.ops + 1] = { type = "older", mailbox = req.mailbox }
       a.wake = true

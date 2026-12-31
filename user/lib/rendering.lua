@@ -31,43 +31,43 @@ rendering.DEFAULT = 2
 rendering.MODES = {
   [0] = {
     name = "Framebuffer", needs = "no GPU driver - the firmware's screen",
-    sentence = "The processor composes each frame and copies it into the screen while "
-               .. "the display reads it; the pointer is drawn into every frame. No GPU.",
+    sentence = "The processor composes each frame and copies it to the screen while "
+               .. "the display reads it. It draws the pointer into every frame. No GPU.",
     stages = { "cpu", "cpu", "cpu", "cpu", "cpu", "cpu" },
     memory = "none", note = "what Kosmos did before",
   },
   [1] = {
     name = "Cursor plane", needs = "the GPU's display engine",
-    sentence = "As Framebuffer, and the display draws the pointer over the screen - "
-               .. "moving the mouse composes nothing.",
+    sentence = "Like Framebuffer, but the display draws the pointer over the screen. "
+               .. "Moving the mouse composes nothing.",
     stages = { "cpu", "cpu", "cpu", "cpu", "cpu", "display" },
     memory = "16 KB", note = "a 64 x 64 picture",
   },
   [2] = {
     name = "Page flips", needs = "the GPU's display engine",
     sentence = "Two screens: the processor copies into the hidden one and the display "
-               .. "flips to it at its blank - no tearing, a frame a refresh.",
+               .. "flips to it between refreshes. No tearing, one frame a refresh.",
     stages = { "cpu", "cpu", "cpu", "cpu", "display", "display" },
     memory = "one screen", note = "one more screen", tag = "smoothest",
   },
   [3] = {
     name = "Blitter copy", needs = "the GPU's display engine and its blitter", tag = "least processor",
-    sentence = "As Page flips, and the GPU's blit engine does the copy into the hidden "
-               .. "screen - the processor only composes.",
+    sentence = "Like Page flips, but the GPU's blitter copies into the hidden "
+               .. "screen. The processor only composes.",
     stages = { "cpu", "cpu", "cpu", "gpu", "display", "display" },
     memory = "one screen", note = "the back buffer shared",
   },
   [4] = {
     name = "Blitter composing", needs = "the GPU's display engine and its blitter", tag = "experimental",
-    sentence = "As Blitter copy, and windows' opaque interiors copied by the blitter from "
+    sentence = "Like Blitter copy, but the blitter also copies the solid parts of windows from "
                .. "their own buffers. Less processor; on this GPU, fewer frames.",
     stages = { "cpu", "cpu", "gpu+cpu", "gpu", "display", "display" },
     memory = "one screen", note = "and windows' buffers shared",
   },
   [5] = {
     name = "GPU composing", needs = "the GPU's display engine and its 3D engine", tag = "not yet",
-    sentence = "As Blitter composing, on the render engine: windows' uncovered interiors drawn "
-               .. "by the 3D pipeline from their own buffers, and the copy to the screen too.",
+    sentence = "Like Blitter composing, but the GPU's 3D engine draws the visible parts of windows "
+               .. "from their own buffers, and copies to the screen too.",
     stages = { "cpu", "cpu", "gpu+cpu", "gpu", "display", "display" },
     memory = "one screen", note = "and windows' buffers shared", unbuilt = true,
   },

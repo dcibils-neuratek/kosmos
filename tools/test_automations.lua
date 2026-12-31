@@ -71,7 +71,7 @@ r, why = refused({ name = "x", when = at("8:00"), steps = { { verb = "press", ap
 check(r, "a press without its control was not refused: " .. tostring(why))
 r, why = refused({ name = "x", when = at("8:00"), steps = { { verb = "format_disk" } } }, "does nothing Automations knows")
 check(r, "a verb that does not exist was not refused: " .. tostring(why))
-r, why = refused({ name = "a/b", when = at("8:00"), steps = good.steps }, "no name")
+r, why = refused({ name = "a/b", when = at("8:00"), steps = good.steps }, "needs a name")
 check(r, "a name with a slash was not refused: " .. tostring(why))
 
 -- Mail as a trigger, its words optional.

@@ -163,7 +163,7 @@ if words[1] == "kernel" then
   local wild, wwhy, code = compute.kernel(kernels.wild)
 
   if wild then
-    print("gpu: the stateless kernel was kept - it should have been refused")
+    print("gpu: the driver kept the stateless kernel - it should refuse it")
     wild:forget()
   elseif code == 13 then
     print("gpu: the stateless kernel refused, " .. tostring(wwhy))
@@ -174,7 +174,7 @@ if words[1] == "kernel" then
 
   local k, kwhy = compute.kernel(kernels.fill)
 
-  if not k then print("gpu: the fill kernel was not kept: " .. tostring(kwhy)) return end
+  if not k then print("gpu: couldn't keep the fill kernel: " .. tostring(kwhy)) return end
 
   -- The fill's 64 by 4 bytes, in a picture 16 pixels - 64 bytes - wide and
   -- 64 rows high, seen as R8: its first 256 bytes are the fill's four rows
@@ -245,7 +245,7 @@ void main() {
 
   local k, kwhy = compute.kernel(text)
 
-  if not k then print("gpu: the copy was not kept: " .. tostring(kwhy)) return end
+  if not k then print("gpu: couldn't keep the copy: " .. tostring(kwhy)) return end
 
   local from, fwhy = compute.buffer(n * 4)
   local to, twhy = compute.buffer(n * 4)
@@ -554,7 +554,7 @@ if words[1] == "contexts" then
   -- does not move on.
   local refused = 0
 
-  if not c[1]:bind(BUF, bufs[2]) then refused = refused + 1 else fail("a binding over another was taken") end
+  if not c[1]:bind(BUF, bufs[2]) then refused = refused + 1 else fail("the driver accepted a binding over another") end
 
   -- Each run's batch, written, given, and waited for by a pulse.
   local function run(i, words_, signal)
@@ -592,7 +592,7 @@ if words[1] == "contexts" then
 
   local elapsed = sys.ticks() - t0
 
-  if c[1]:exec(BATCH, 20, 2) then fail("a value that does not move on was taken") else refused = refused + 1 end
+  if c[1]:exec(BATCH, 20, 2) then fail("the driver accepted a value that does not move on") else refused = refused + 1 end
 
   local got = {}
   local first = { sys.region_load32(bufs[1], 8), sys.region_load32(bufs[2], 8) }
@@ -638,7 +638,7 @@ if words[1] == "hang" then
   local name = which and "the render engine" or "the blitter"
 
   if r then
-    print(("gpu: %s spun until the driver reset it, %d ms after it was given; reset %d time%s since boot; then it wrote %08x")
+    print(("gpu: %s spun until the driver reset it, %d ms after it started; reset %d time%s since boot; then it wrote %08x")
           :format(name, r.reset_ms, r.resets, r.resets == 1 and "" or "s", r.value))
   else
     print("gpu: " .. name .. ": " .. tostring(why)
@@ -700,7 +700,7 @@ if words[1] == "engine" then
   end
 
   if r and times <= 1 then
-    print(("gpu: %s wrote %08x where it was told, %d us after its tail moved"):format(who, r.value, r.elapsed_us))
+    print(("gpu: %s wrote %08x in the right place, %d us after its tail moved"):format(who, r.value, r.elapsed_us))
   elseif done > 0 then
     print(("gpu: %d of %d written, the last %08x; %d us fastest, %d slowest, %d on average")
           :format(done, times, gpu.last_engine.value, fastest, slowest, total // done))

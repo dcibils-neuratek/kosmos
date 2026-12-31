@@ -58,7 +58,7 @@ int q3_lua_sound(lua_State *L)
 qboolean SNDDMA_Init(void)
 {
     if (snd_ring == NULL || snd_rate == 0) {
-        Com_Printf("No sound: Quake III was not given a stream\n");
+        Com_Printf("No sound: Quake III has no stream\n");
         return qfalse;
     }
 

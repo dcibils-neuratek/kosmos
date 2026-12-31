@@ -7715,6 +7715,8 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# Labels that open something end in one character, never three full stops.
 	$(HOSTDIR)/lua tools/test_labels.lua $(sort $(shell find user/bin user/lib \
 	        user/installed user/desktops -name '*.lua'))
+	@# No message in the passive voice (`hig.md` 11, rule 9).
+	python3 tools/test_voice.py
 	@# The dock's arithmetic (roadmap, a dock at the bottom): its cells for
 	@# what is pinned and what runs, where each goes, what a press does.
 	$(HOSTDIR)/lua tools/test_dock.lua

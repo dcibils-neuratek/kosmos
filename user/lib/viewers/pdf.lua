@@ -154,7 +154,7 @@ function viewer.open(view, path, named, place)
   local ok, opened = pcall(pdf.open, path)
 
   if not ok or not opened or #opened.pages == 0 then
-    return nil, "it would not open: " .. (ok and "no pages" or tostring(opened))
+    return nil, "couldn't open it: " .. (ok and "no pages" or tostring(opened))
   end
 
   local box = opened:resolve(opened:page(1).MediaBox) or { 0, 0, 612, 792 }

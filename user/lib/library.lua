@@ -1329,7 +1329,7 @@ local function check_rule(rule, depth)
     end
 
     if rule.limit ~= nil and not (math.tointeger(rule.limit) and rule.limit > 0) then
-      return nil, "a limit is a number of songs"
+      return nil, "a limit must be a number of songs"
     end
 
     return true
@@ -1914,7 +1914,7 @@ function Library:edit(path, changes)
   local attrs, after = {}, {}
 
   for f, v in pairs(changes) do
-    if not OWN[f] then return nil, "not a fact that can be changed: " .. tostring(f) end
+    if not OWN[f] then return nil, "you can't change this about a song: " .. tostring(f) end
 
     if OWN[f] == "number" then v = math.tointeger(tonumber(v)) else v = text_of(v) end
 

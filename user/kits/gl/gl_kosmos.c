@@ -52,7 +52,7 @@ static struct glctx *check_ctx(lua_State *L, int index)
     struct glctx *g = luaL_checkudata(L, index, GL_CONTEXT_MT);
 
     if (g->ctx == NULL) {
-        luaL_error(L, "this GL context has been closed");
+        luaL_error(L, "this GL context is closed");
     }
 
     return g;
@@ -73,7 +73,7 @@ static int l_context(lua_State *L)
 
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) {
         lua_pushnil(L);
-        lua_pushstring(L, "a GL context that size is not one this machine has");
+        lua_pushstring(L, "this machine can't make a GL context of that size");
         return 2;
     }
 

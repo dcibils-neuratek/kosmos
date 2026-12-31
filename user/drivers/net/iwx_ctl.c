@@ -465,7 +465,8 @@ bool iwx_ctl_scan(struct iwx_ctl *c, const uint8_t mac[6], uint8_t channel)
         return false;
     }
     if (c->facts.scan_version == 17) {
-        fail(c, "the firmware wants a version 17 scan request, which is not written");
+        fail(c, "the firmware wants a version 17 scan request, which Kosmos "
+                "lacks");
         return false;
     }
     memcpy(c->mac, mac, 6);

@@ -105,11 +105,11 @@ def main():
         during = guest.seen[mark:]
         # Let go twice: the screenshot's when it has its picture, and the
         # recorder's when its five seconds are up.
-        check(during.count("wm: the screen is watched by") == 2
-              and during.count("no longer watched (let go)") == 2,
+        check(during.count("wm: sharing the screen with") == 2
+              and during.count("stopped sharing the screen (let go)") == 2,
               "the screen was not lent to the recorder and the screenshot at once: "
-              "watched %d times, let go %d" % (during.count("wm: the screen is watched by"),
-                                               during.count("no longer watched (let go)")))
+              "watched %d times, let go %d" % (during.count("wm: sharing the screen with"),
+                                               during.count("stopped sharing the screen (let go)")))
         check("another asked" not in during,
               "the screenshot took the screen from the recording")
 

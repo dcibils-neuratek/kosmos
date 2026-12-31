@@ -136,10 +136,10 @@ function favorites.add(address, title, dir, at)
   dir = dir or favorites.DIR
 
   if type(address) ~= "string" or address == "" then
-    return nil, "there is no address to keep"
+    return nil, "there is no address to save"
   end
 
-  if not files.make_folder(dir) then return nil, ("%s could not be made"):format(dir) end
+  if not files.make_folder(dir) then return nil, ("couldn't make %s"):format(dir) end
 
   local list = favorites.read(dir)
   local top = 0
@@ -167,7 +167,7 @@ function favorites.add(address, title, dir, at)
 
   local path = dir .. "/" .. name
 
-  if not fs.write(path, "") then return nil, "the file could not be written" end
+  if not fs.write(path, "") then return nil, "couldn't write the file" end
 
   fs.setattr(path, { type = favorites.TYPE, address = address, order = top + 1 })
 

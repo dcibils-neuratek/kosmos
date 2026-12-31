@@ -99,7 +99,7 @@ end
 print("")
 
 if sb and sb.formatted and not sb.free_blocks then
-  print(("disk: %s, and how much of it is free could not be read (%s)")
+  print(("disk: %s; couldn't read how much is free (%s)")
         :format(files.size(sb.blocks * sb.block_size), tostring(sb.free_why)))
 elseif sb and sb.formatted then
   local used = sb.blocks - sb.free_blocks
@@ -109,5 +109,5 @@ elseif sb and sb.formatted then
                 files.size(sb.blocks * sb.block_size),
                 sb.free_blocks, sb.blocks))
 else
-  print("disk: none formatted; /Home is in memory and will not survive")
+  print("disk: none formatted; /Home is in memory and will not survive a restart")
 end

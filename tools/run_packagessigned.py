@@ -135,18 +135,18 @@ def main():
         # The list changed after it was signed.
         offer("2.0", "second")
         served["/moved/index.txt"] = served["/moved/index.txt"].replace(b"a test's", b"changed!")
-        said = run("pkg install hello", "not signed")
-        check("not signed by Kosmos" in said and installed() == "first",
+        said = run("pkg install hello", "did not sign")
+        check("Kosmos did not sign" in said and installed() == "first",
               "an index changed after it was signed was used:\n" + said[-600:])
 
         del served["/index.sig"]
-        said = run("pkg install hello", "not signed")
-        check("not signed by Kosmos" in said and installed() == "first",
+        said = run("pkg install hello", "did not sign")
+        check("Kosmos did not sign" in said and installed() == "first",
               "an index with no signature was used:\n" + said[-600:])
 
         offer("2.0", "second", other)
-        said = run("pkg install hello", "not signed")
-        check("not signed by Kosmos" in said and installed() == "first",
+        said = run("pkg install hello", "did not sign")
+        check("Kosmos did not sign" in said and installed() == "first",
               "an index signed by another key was used:\n" + said[-600:])
 
         # Another package's zip, whole and with a manifest of its own, under
@@ -170,8 +170,8 @@ def main():
 
         # The window, with a list that is not signed.
         offer("3.0", "third", other)
-        run("wm packages:--tell", "not signed by Kosmos", 90)
-        check("packages: the server did not answer: its list of packages is not signed by Kosmos"
+        run("wm packages:--tell", "Kosmos did not sign", 90)
+        check("packages: the server did not answer: Kosmos did not sign its list of packages"
               in guest.seen, "the Packages window did not refuse the unsigned list")
         time.sleep(1.5)
         with open(os.path.join("build", "gate", "x86-packages-signed.ppm"), "wb") as f:

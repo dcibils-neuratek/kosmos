@@ -96,7 +96,7 @@ local function colour_of(line)
   local said = line:gsub("^%[%d+%.%d+%] ", "", 1)
 
   if said:match("^PANIC") or said:match("died") or said:match("[Ee]rror")
-     or said:match("could not") then
+     or said:match("could not") or said:match("[Cc]ouldn't") then
     return FAULT
   end
 

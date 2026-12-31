@@ -85,7 +85,7 @@ if #found == 0 then
   -- ask anywhere is a different fact from "nothing matches" - and looks
   -- identical.
   if asked == 0 then
-    print("  nothing that was mounted could answer a query")
+    print("  no folder here can answer a search")
   end
 
   return

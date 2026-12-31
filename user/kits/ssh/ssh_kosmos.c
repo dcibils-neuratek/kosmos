@@ -247,7 +247,7 @@ static void on_send(void *ctx, const uint8_t *bytes, size_t n)
         if (!p) {
             /* Nowhere to keep it: the stream would have a hole, so it ends. */
             s->ended = 1;
-            strcpy(s->why, "no memory for what was to be sent");
+            strcpy(s->why, "no memory for the data to send");
             return;
         }
         s->pending = p;
@@ -1543,9 +1543,10 @@ static long id_public(long door, uint8_t pub[32], int *made)
 static const char *id_why(long e)
 {
     switch (e) {
-    case SSHID_ERR_LOCKED:  return "the keyring is locked until the password is typed";
-    case SSHID_ERR_NO_DISK: return "there is no disk to keep a key on";
-    case SSHID_ERR_DISK:    return "the keyring could not keep a key";
+    case SSHID_ERR_LOCKED:  return "the keyring is locked: type the password "
+                                   "first";
+    case SSHID_ERR_NO_DISK: return "there is no disk to save a key on";
+    case SSHID_ERR_DISK:    return "the keyring couldn't save a key";
     case -1:                return "the keyring did not answer";
     default:                return "the keyring has no key for this computer";
     }
@@ -1945,7 +1946,7 @@ static int l_rekey(lua_State *L)
     rq.op = SSHKEY_OP_REKEY;
     if (ask_keyring((long)luaL_checkinteger(L, 1), &rq, &rp)) {
         lua_pushnil(L);
-        lua_pushstring(L, "the keyring could not make a new key");
+        lua_pushstring(L, "the keyring couldn't make a new key");
         return 2;
     }
     ssh_fingerprint_text(rp.key, text);
@@ -1984,7 +1985,7 @@ static int l_keypair(lua_State *L)
     if (!fn || !ln) {
         memset(file, 0, sizeof file);
         lua_pushnil(L);
-        lua_pushstring(L, "the key could not be written");
+        lua_pushstring(L, "couldn't write the key");
         return 2;
     }
     ssh_fingerprint_text(pub, text);
@@ -2026,13 +2027,13 @@ static int l_identity(lua_State *L)
 /* The passwords on the `sshclient` door: `keyproto.h`, kind SSH. */
 static const char *const KEY_WHY[] = {
     [KEY_ERR_BAD_OP] = "the keyring did not understand",
-    [KEY_ERR_NOT_THIS_DOOR] = "not this door's to ask",
-    [KEY_ERR_NONE] = "nothing is kept for that",
+    [KEY_ERR_NOT_THIS_DOOR] = "this program may not ask for that",
+    [KEY_ERR_NONE] = "the keyring has nothing for that",
     [KEY_ERR_FULL] = "the keyring is full",
-    [KEY_ERR_DISK] = "the keyring could not write its file",
+    [KEY_ERR_DISK] = "the keyring couldn't write its file",
     [KEY_ERR_SEALED] = "the keyring did not open",
-    [KEY_ERR_TOO_LONG] = "a password that long is not kept",
-    [KEY_ERR_LOCKED] = "the keyring is locked until the password is typed",
+    [KEY_ERR_TOO_LONG] = "that password is too long to save",
+    [KEY_ERR_LOCKED] = "the keyring is locked: type the password first",
 };
 
 static int key_ask(lua_State *L, long door, struct key_request *rq, struct key_reply *rp)
@@ -2190,7 +2191,7 @@ static int l_allow(lua_State *L)
     memcpy(rq.name, name, name_n);
     if (ask_keyring(door, &rq, &rp)) {
         lua_pushnil(L);
-        lua_pushstring(L, "the keyring could not keep it");
+        lua_pushstring(L, "the keyring couldn't save it");
         return 2;
     }
     ssh_fingerprint_text(rq.key, text);
@@ -2222,7 +2223,7 @@ static int l_forbid(lua_State *L)
         memcpy(del.key, rp.key, 32);
         if (ask_keyring(door, &del, &got)) {
             lua_pushnil(L);
-            lua_pushstring(L, "the keyring could not remove it");
+            lua_pushstring(L, "the keyring couldn't remove it");
             return 2;
         }
         lua_pushstring(L, rp.name);

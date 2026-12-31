@@ -202,7 +202,7 @@ def main():
         return 1
 
     out = boot(image, disk, stick, [("f", FINDS), ("k", KINDS), ("s", SUMS), ("l", LISTING)],
-               "ntfs: listed done", "NTFS volumes are read by the NTFS server")
+               "ntfs: listed done", "the NTFS server reads NTFS volumes")
 
     if out is None:
         return 1
@@ -281,7 +281,7 @@ def main():
     # by the NTFS server through `/Devices/disks`, and shown on the SATA
     # drive by the Drives window's model.
     out = boot(image, disk, stick, [("l", LISTING), ("s", SUMS), ("d", SATA)],
-               "ntfs: drivelist done", "NTFS volumes are read by the NTFS server", sata=True)
+               "ntfs: drivelist done", "the NTFS server reads NTFS volumes", sata=True)
 
     if out is None:
         return 1

@@ -75,7 +75,7 @@ One application and the rings around it: `security-rings.png`, from
 
 | | What | Why there |
 |---|---|---|
-| X7 | **The disk encrypted**, AES-256-XTS. In Release 1 since 30 December, before the installer (`release1.md` R1-30) | Agreed 27 December |
+| X7 | **The disk encrypted**, AES-256-XTS. Parked since 31 December, with only the cipher built (`release1.md` R1-30) | Agreed 27 December |
 | X9 | **A person asked** what an installed application may use | Stands on X6 |
 | X10 | **A stack check** in the kernel, servers and kits, and **addresses chosen at random** at each start | A fault becomes a crash instead of a break-in |
 | X11 | **SMAP**: the kernel reads a program's memory only where it means to | Every such access goes through one pair of functions first |

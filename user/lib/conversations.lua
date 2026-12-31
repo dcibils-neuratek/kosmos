@@ -140,7 +140,7 @@ function conversations.parse(bytes)
 
       qn, an = tonumber(qn), tonumber(an)
 
-      if not qn or at + qn + an + 1 > #bytes + 1 then return nil, "a turn is cut short" end
+      if not qn or at + qn + an + 1 > #bytes + 1 then return nil, "a turn ends too early" end
 
       local t = { you = bytes:sub(at, at + qn - 1), tokens = number(tokens),
                   read_us = number(read_us), write_us = number(write_us),
@@ -274,7 +274,7 @@ function conversations.preamble(away)
                                                           clock.FULL_MONTHS[now.month], now.year)
   end
 
-  words[#words + 1] = "Answer any question as well as you can, in the language it was asked in."
+  words[#words + 1] = "Answer any question as well as you can, in the language of the question."
 
   return table.concat(words, " ") .. "\n"
 end

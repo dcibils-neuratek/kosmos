@@ -829,7 +829,7 @@ function inside_view:draw(g)
                    or ("the answer: token %d, made from all before it"):format(r.pos),
          theme.text_dim, theme.window, "ui")
 
-  local state = shown and ("held on %d of the last %d \u{b7} End follows"):format(shown, #recs)
+  local state = shown and ("paused on %d of the last %d \u{b7} End follows"):format(shown, #recs)
                 or ("following \u{b7} %d tokens held"):format(#recs)
   if ring and ring.skipped > 0 then state = state .. (" \u{b7} %d skipped"):format(ring.skipped) end
   g:text(W - x - gfx.measure(state, "ui"), IN.phase + (20 - gfx.height("ui")) // 2, state, FAINT,
@@ -844,7 +844,8 @@ function inside_view:draw(g)
 
     for _, k in ipairs({ { 0xff1d2733, 0xffb8dfe6, "the question, read in batches" },
                          { 0xff241f40, 0xffcfc8fb, "the answer, a token at a time" },
-                         { nil, READ, "the arc: where the chosen head looks from the token being made" } }) do
+                         { nil, READ, "the arc: where the chosen head looks from the "
+                                      .. "current token" } }) do
       if k[1] then
         g:fill_round(kx, ky + 3, 12, 12, k[1], 3)
         g:frame_round(kx, ky + 3, 12, 12, k[2], 3)
@@ -1002,7 +1003,7 @@ function story_view:draw(g)
 
   g:text(x, IN.phase + 2, ui.fitted(headline, W - 2 * x - 240, "ui"), theme.text, theme.window, "ui")
 
-  local state = shown and ("held on %d of the last %d \u{b7} End follows"):format(shown, #recs)
+  local state = shown and ("paused on %d of the last %d \u{b7} End follows"):format(shown, #recs)
                 or ("following \u{b7} %d tokens held"):format(#recs)
   g:text(W - x - gfx.measure(state, "ui"), IN.phase + 2, state, FAINT, theme.window, "ui")
 
@@ -1065,9 +1066,9 @@ function story_view:draw(g)
   local note
 
   if got and got.why then
-    note = "The layers' guesses are not kept for this word: " .. got.why .. "."
+    note = "No layers' guesses for this word: " .. got.why .. "."
   elseif not layers_got then
-    note = "The layers' guesses come when the answer has ended: the model is busy writing."
+    note = "The layers' guesses appear when the answer ends. The model is busy writing."
   else
     local l = story_layer or arrive
     local Ly, gl = layer_of(r, l), layers_got[l]

@@ -357,7 +357,7 @@ static int tls_begin(struct ftpfs *fs, struct tls_conn **tp, int data)
 {
     struct tls_io io = { fs, data ? data_io_write : ctl_io_write,
                          data ? data_io_read : ctl_io_read };
-    const char *why = "TLS could not begin";
+    const char *why = "couldn't start TLS";
 
     if (*tp == NULL) {
         *tp = calloc(1, sizeof(**tp));
@@ -375,7 +375,7 @@ static int tls_begin(struct ftpfs *fs, struct tls_conn **tp, int data)
     if (tls_core_open(*tp, fs->host, NULL, NULL, 0, 1, io, &why) != 0) {
         char text[160];
 
-        snprintf(text, sizeof(text), "TLS could not begin: %s", why);
+        snprintf(text, sizeof(text), "couldn't start TLS: %s", why);
         end(fs, SFTPFS_GONE, text);
         return -1;
     }
@@ -652,7 +652,8 @@ static void ctl_secured(struct ftpfs *fs)
     fs->ctl_secure = 1;
 
     if (!key_of(fs->ctl_tls, fs->key)) {
-        end(fs, SFTPFS_GONE, "the server's certificate carries no key this can read");
+        end(fs, SFTPFS_GONE, "Kosmos can't read the key in the server's "
+                             "certificate");
         return;
     }
 
@@ -660,8 +661,8 @@ static void ctl_secured(struct ftpfs *fs)
 
     if (fs->has_expect && memcmp(fs->expect, fs->key, 32) != 0) {
         ftpfs_fingerprint(fs->key, seen);
-        snprintf(text, sizeof(text), "its certificate's key is %s, not the one this "
-                 "computer knew", seen);
+        snprintf(text, sizeof(text), "its certificate's key is now %s; this "
+                                     "computer knew another", seen);
         end(fs, SFTPFS_CHANGED, text);
         return;
     }
@@ -702,7 +703,7 @@ static void login_reply(struct ftpfs *fs, int code, const char *text, size_t n)
         }
 
         if (code != 220) {
-            snprintf(why, sizeof(why), "it would not talk: %d %s", code, line);
+            snprintf(why, sizeof(why), "it refused to talk: %d %s", code, line);
             end(fs, SFTPFS_GONE, why);
             return;
         }
@@ -727,8 +728,8 @@ static void login_reply(struct ftpfs *fs, int code, const char *text, size_t n)
         }
 
         if (fs->tls_mode == FTPFS_TLS_EXPLICIT) {
-            snprintf(why, sizeof(why), "it offers no TLS (%d %s), and ftps:// was asked "
-                     "for", code, line);
+            snprintf(why, sizeof(why), "it offers no TLS (%d %s), and ftps:// "
+                                       "needs it", code, line);
             end(fs, SFTPFS_REFUSED, why);
             return;
         }
@@ -744,8 +745,8 @@ static void login_reply(struct ftpfs *fs, int code, const char *text, size_t n)
             char *with = NULL;
 
             if (code == 332) {
-                end(fs, SFTPFS_REFUSED, "it asks for an account as well, which this "
-                    "does not send");
+                end(fs, SFTPFS_REFUSED, "it also wants an FTP account, which "
+                                        "Kosmos doesn't send");
                 return;
             }
 
@@ -794,7 +795,7 @@ static void login_reply(struct ftpfs *fs, int code, const char *text, size_t n)
 
     case L_PROT:
         if (ftp_class(code) != 2) {
-            snprintf(why, sizeof(why), "it would not encrypt the files themselves: %d %s",
+            snprintf(why, sizeof(why), "it refused to encrypt the files: %d %s",
                      code, line);
             end(fs, SFTPFS_REFUSED, why);
             return;
@@ -807,7 +808,8 @@ static void login_reply(struct ftpfs *fs, int code, const char *text, size_t n)
 
     case L_TYPE:
         if (ftp_class(code) != 2) {
-            snprintf(why, sizeof(why), "it would not send files as they are: %d %s",
+            snprintf(why, sizeof(why), "it refused to send files unchanged: %d "
+                                       "%s",
                      code, line);
             end(fs, SFTPFS_GONE, why);
             return;
@@ -1236,8 +1238,8 @@ static void op_reply(struct ftpfs *fs, struct op *o, int code, const char *text,
         }
 
         if (data_begin(fs, port) != 0) {
-            snprintf(o->says, sizeof(o->says), "a data connection to port %u could not be "
-                     "opened", (unsigned)port);
+            snprintf(o->says, sizeof(o->says), "couldn't open a data connection "
+                                               "to port %u", (unsigned)port);
             finish(fs, o, SFTPC_FAILED);
             return;
         }
@@ -1786,7 +1788,7 @@ void ftpfs_begin(struct ftpfs *fs, const char *user, const char *password, size_
 
         if (memchr(fs->pass, '\r', password_n) || memchr(fs->pass, '\n', password_n)
             || strpbrk(fs->user, "\r\n") != NULL) {
-            end(fs, SFTPFS_REFUSED, "a name or a password with a line's end in it");
+            end(fs, SFTPFS_REFUSED, "the name or password contains a line break");
             return;
         }
     }

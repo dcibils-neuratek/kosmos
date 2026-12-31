@@ -83,7 +83,7 @@ win:add(words)
 local function answer(on)
   local r, no = fs.send("/Running/wm", { type = "drive_answer", on = on })
 
-  if not (r and r.ok) then print("allowdrive: not taken: " .. tostring(no or (r and r.error))) end
+  if not (r and r.ok) then print("allowdrive: answer refused: " .. tostring(no or (r and r.error))) end
   win:close()
 end
 

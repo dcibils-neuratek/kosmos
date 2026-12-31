@@ -1160,7 +1160,7 @@ def main():
             # which is what says the click reached the chips at all.
             check("renderer:GPU" in chips_now and "renderer:Processor" in chips_now,
                   "the Render tab has no Renderer chips: %r" % sorted(chips_now))
-            why_not = said("cafesa3d: the GPU cannot be chosen: ", opened_at, 5)
+            why_not = said("cafesa3d: can't use the GPU: ", opened_at, 5)
             check(why_not is not None, "the Render tab did not say why the GPU cannot be chosen")
 
             if "renderer:GPU" in chips_now:
@@ -1299,7 +1299,7 @@ def main():
             check(got.startswith("Broken, 1 objects, ") and got.endswith(", 1 skipped"),
                   "the broken scene did not open with its box and its triangle skipped: %r" % got)
             check(said("cafesa3d:   skipped ", mark, 10)
-                  == "Tri: a mesh whose faces name points it does not have",
+                  == "Tri: the mesh's faces name points it doesn't have",
                   "the skipped triangle was not named with why")
 
             # **Importing and exporting** (step 5c), through the dots' Import...

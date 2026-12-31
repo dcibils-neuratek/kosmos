@@ -246,7 +246,7 @@ if verb == "connect" then
     print("share: signing in as " .. account .. " with the remembered password")
   else
     print("password for " .. account .. " at " .. server
-          .. " (shown as it is typed):")
+          .. " (the screen shows it as you type):")
     password = (fs.read("/Devices/console") or ""):gsub("[\r\n]+$", "")
   end
 
@@ -287,7 +287,7 @@ elseif verb == "shares" then
       print(("%s  %s"):format(one.name, one.state))
     end
 
-    if not list.known then print("share: its own list was not heard yet") end
+    if not list.known then print("share: the server's own list has not arrived yet") end
   end
 elseif verb == "probe" then
   local server = split(words[2])
@@ -311,7 +311,7 @@ elseif verb == "status" then
   if not list then
     print("share: " .. tostring(why))
   elseif #list == 0 then
-    print("share: nothing has been asked of any server")
+    print("share: you have not connected to any server")
   else
     for _, s in ipairs(list) do print(line(s)) end
   end

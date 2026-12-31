@@ -129,9 +129,9 @@ section("devices")
 -- the prompt waiting for one and wrote nothing at all.
 --
 local NOT_READ = {
-  console = "a read of it is a line of typed input",
-  audio   = "the audio server speaks its own protocol, not a read",
-  blocks  = "the USB driver speaks its own protocol; the sticks are below",
+  console = "reading it waits for you to type a line",
+  audio   = "the audio server has nothing to read this way",
+  blocks  = "the USB driver has nothing to read this way; the sticks are below",
 }
 
 for _, entry in ipairs(fs.list("/Devices") or {}) do
@@ -233,8 +233,8 @@ local on_disk = path:sub(1, 6) == "/Home/"
                 and fs.read("/Home/.super").formatted
 
 if path:sub(1, 6) == "/Home/" and not on_disk then
-  print(("diagnose: %d KB saved to %s - but /Home is in memory, so it goes "
-         .. "when the machine does: the stick was not there when it started")
+  print(("diagnose: %d KB saved to %s - but /Home is in memory, so you lose it "
+         .. "when the computer turns off: the stick was not there when it started")
         :format((#body + 1023) // 1024, path))
 else
   print(("diagnose: %d KB saved to %s - on the Mac, `make stick-log` brings it back")

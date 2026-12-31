@@ -81,9 +81,9 @@ print(("wmlatency: a round trip to the window manager takes %.3f ms on "
 
 if average > tick / 2 then
   print(("FAIL: the window manager answers in %.2f scheduler ticks on "
-         .. "average. It answers when its sleep ends, not when it is asked.")
+         .. "average. It answers only when its sleep ends.")
         :format(average / tick))
 else
   print(("PASS: the window manager answers in %.3f of a scheduler tick on "
-         .. "average. It wakes when it is asked."):format(average / tick))
+         .. "average. It wakes when a request arrives."):format(average / tick))
 end

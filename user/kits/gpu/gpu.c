@@ -221,13 +221,13 @@ const char *kg_why(uint32_t error)
 {
     switch (error) {
     case GPU_OK:             return "done";
-    case GPU_ERR_NO_DEVICE:  return "no Intel GPU this driver knows";
-    case GPU_ERR_BAD_OP:     return "the driver did not take the request";
+    case GPU_ERR_NO_DEVICE:  return "no Intel GPU that Kosmos knows";
+    case GPU_ERR_BAD_OP:     return "the driver refused the request";
     case GPU_ERR_NO_MEMORY:  return "the GPU has no room for it";
     case GPU_ERR_BUSY:       return "busy";
     case GPU_ERR_NOT_YOURS:  return "another program's";
     case GPU_ERR_NO_CONTEXT: return "no such context";
-    case GPU_ERR_OVERLAP:    return "over a binding already there, or out of range";
+    case GPU_ERR_OVERLAP:    return "overlaps another binding, or out of range";
     case KG_NO_ANSWER:       return "no GPU's driver answered";
     default:                 return "the GPU's driver refused";
     }

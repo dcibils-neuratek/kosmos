@@ -180,7 +180,7 @@ function zip.write(spec)
   if not items then return nil, why end
 
   if #items > 65535 then
-    return nil, ("%d things will not go in one zip without ZIP64")
+    return nil, ("%d files and folders are too many for one zip without ZIP64")
                 :format(#items)
   end
 
@@ -233,7 +233,7 @@ function zip.write(spec)
 
       if got ~= e.size then
         free(input, out)
-        return nil, (e.path or e.name) .. ": could not be read"
+        return nil, "couldn't read " .. (e.path or e.name)
       end
 
       usize = got
@@ -363,7 +363,7 @@ local function read_directory(path, listing)
 
     if read_in(path, whole, size) ~= size then
       free(whole)
-      return nil, path .. ": could not be read"
+      return nil, "couldn't read " .. path
     end
 
     tail = sys.region_read(whole.cap, size - n, n)
@@ -388,7 +388,7 @@ local function read_directory(path, listing)
     string.unpack("<I4I2I2I2I2I4I4", tail, at)
 
   if disk ~= 0 or cd_disk ~= 0 then
-    return damaged(" is split across several files, which is not read here")
+    return damaged(" comes in several files; Kosmos can't open those")
   end
 
   if cd_at + cd_size > size then return damaged() end
@@ -412,19 +412,19 @@ local function read_directory(path, listing)
     pos = pos + 46 + nlen + elen + clen
 
     if flags & 1 == 1 then
-      return damaged(" is encrypted, which is not read here")
+      return damaged(" is encrypted; Kosmos can't open it")
     end
 
     if method ~= 0 and method ~= 8 then
-      return damaged((" holds %s compressed with method %d, which is not "
-                      .. "read here"):format(raw, method))
+      return damaged((" has %s, compressed with method %d; Kosmos can't open that")
+                     :format(raw, method))
     end
 
     local name = safe(raw)
 
     if not name then
-      return damaged(" names " .. raw .. ", which is outside the folder it "
-                     .. "would be opened into")
+      return damaged(" names " .. raw .. ", which is outside the folder you "
+                     .. "are opening it into")
     end
 
     if offset + 30 > size then return damaged() end

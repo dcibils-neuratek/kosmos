@@ -5,11 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Philosophy - Kosmos</title>
-<meta name="description" content="Why Kosmos is built the way it is: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
+<meta name="description" content="Why I build Kosmos the way I do: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
 <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Philosophy - Kosmos">
-<meta property="og:description" content="Why Kosmos is built the way it is: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
+<meta property="og:description" content="Why I build Kosmos the way I do: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
 <meta property="og:image" content="images/scenes/desktop.jpg">
 <link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,7 +43,7 @@
 <div class="page-head">
   <div class="wrap">
     <div class="text">
-      <h1>Why Kosmos is built this way</h1>
+      <h1>Why I build Kosmos this way</h1>
       <p class="lede">I didn't invent the ideas in Kosmos. Almost all of them worked in another system first. What's new is having them all in one place.</p>
     </div>
   </div>
@@ -56,7 +56,7 @@
       <p>When two of them clash, the one that comes first wins. Security used to be third. I moved it to the top in December 2026, and there's work left before Kosmos lives up to it.</p>
     </div>
     <ol class="goals">
-      <li><b>Secure</b><span>One hacked program shouldn't be able to take over the computer. Some of this works today and <a href="security.html">some is still to be built</a>.</span></li>
+      <li><b>Secure</b><span>One hacked program shouldn't be able to take over the computer. Some of this works today and <a href="security.html">I still have to build the rest</a>.</span></li>
       <li><b>Fast</b><span>A small kernel and nothing slow on the desktop. When something is slow, I measure it and fix it.</span></li>
       <li><b>Responsive</b><span>A key press shows up on screen right away, however busy the machine is.</span></li>
       <li><b>Scalable</b><span>All of this still holds when the machine is under heavy load.</span></li>
@@ -72,10 +72,10 @@
       <p>Each one protects something, and each one has a cost.</p>
     </div>
     <ul class="ideas principles">
-      <li><b>Apps are built from shared kits</b><p>Reading a PDF or playing a video is a kit every app can use. Two copies of the same code is a bug.</p></li>
+      <li><b>Apps use shared kits</b><p>Reading a PDF or playing a video is a kit every app can use. Two copies of the same code is a bug.</p></li>
       <li><b>A small kernel</b><p>Nebula only handles programs, memory, messages and permissions. Most drivers run outside it, so when one of those crashes, the kernel keeps running.</p></li>
-      <li><b>Only what you were given</b><p>Each program gets its own list of what it may use, and can't even name anything else. Today the list still includes all your files. Release 1 shortens it.</p></li>
-      <li><b>Messages and shared memory</b><p>Messages say what to do. Sound, video and network data go through shared memory, so nothing big gets copied.</p></li>
+      <li><b>Only what you gave it</b><p>Each program gets its own list of what it may use, and can't even name anything else. Today the list still includes all your files. Release 1 shortens it.</p></li>
+      <li><b>Messages and shared memory</b><p>Messages say what to do. Sound, video and network data go through shared memory, so nothing copies the big things.</p></li>
       <li><b>C for the system, Lua for apps</b><p>Code other programs depend on is in C, with no garbage collector to pause it. Apps are in Lua.</p></li>
       <li><b>Nothing waits for slow hardware</b><p>A service never sits waiting on a device. It keeps answering everyone else.</p></li>
       <li><b>Unix only inside ported programs</b><p>WebKit and SQLite get the Unix calls they expect, inside their own program. Kosmos itself has no Unix underneath.</p></li>
@@ -163,7 +163,7 @@
       <li><b>IRIX</b><span>Low delay as a goal you choose on purpose</span></li>
       <li><b>Linux</b><span>Kernel pools that grow with memory, and its drivers as a guide to hardware</span></li>
       <li><b>macOS</b><span>Each app draws its own window, and the window server puts them together</span></li>
-      <li><b>Phones</b><span>An app gets the permissions it was given, and nothing more</span></li>
+      <li><b>Phones</b><span>An app gets the permissions you give it, and nothing more</span></li>
     </ul>
   </div>
 </section>
@@ -172,7 +172,7 @@
   <div class="wrap">
     <h2 id="cost-h">The trade-offs</h2>
     <div class="prose">
-      <p>Building it this way has a price. Most programs made for Linux or Windows don't run on Kosmos as they are, so they have to be ported. And a microkernel is a little slower, because programs talk to each other through messages.</p>
+      <p>Building it this way has a price. Most programs made for Linux or Windows don't run on Kosmos as they are, so someone has to port them. And a microkernel is a little slower, because programs talk to each other through messages.</p>
       <p>But Kosmos is my own project. There's no company to keep alive, no customers and no deadline. So when something is wrong, I fix it properly, and when something is slow, I take the time to find out why. What I want most is to understand every part of it.</p>
     </div>
     <p class="more">The full story is in the book: <a href="book/design/principles.html">the principles</a>, <a href="book/design/decisions.html">the decisions and the ones I got wrong</a>, <a href="book/design/lineage.html">where the ideas came from</a>, and <a href="book/design/lua-and-c.html">Lua and C</a>.</p>

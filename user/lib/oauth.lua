@@ -314,14 +314,14 @@ end
 function oauth.answer(flow, url)
   local q = oauth.query(url)
 
-  if q.state ~= flow.state then return nil, "the answer was not to this sign-in" end
+  if q.state ~= flow.state then return nil, "that answer is for another sign-in" end
 
   if q.error then
-    return nil, q.error == "access_denied" and "the sign-in was cancelled"
+    return nil, q.error == "access_denied" and "you did not allow the sign-in"
                 or ("the provider said: %s"):format(q.error_description or q.error)
   end
 
-  if not q.code or q.code == "" then return nil, "the answer carried no code" end
+  if not q.code or q.code == "" then return nil, "the answer has no code" end
 
   return q.code
 end

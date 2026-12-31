@@ -124,7 +124,8 @@ struct kw_window *kw_open(const char *title, unsigned width, unsigned height,
     }
 
     if (!lua_istable(L, -2)) {
-        say(lua_isstring(L, -1) ? lua_tostring(L, -1) : "the window manager would not open it");
+        say(lua_isstring(L, -1) ? lua_tostring(L, -1) : "the window manager "
+                                                        "refused to open it");
         lua_settop(L, top);
         return NULL;
     }
@@ -170,7 +171,7 @@ struct kw_window *kw_open(const char *title, unsigned width, unsigned height,
     w->wm = kit_capability(L, "/Running/wm");
 
     if (w->wm < 0) {
-        say("the window manager's endpoint was not found for the frame path");
+        say("couldn't find the window manager for the frame path");
         kw_close(w);
         return NULL;
     }

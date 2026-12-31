@@ -287,7 +287,7 @@ do
     if got ~= want then
       fail(("TCP through the tunnel brought %d of %d bytes"):format(got, want))
     elseif mss ~= MTU - 40 or most > MTU - 40 or most == 0 then
-      fail(("TCP's segments were not held to the tunnel: mss %s, the largest %d")
+      fail(("TCP's segments did not fit the tunnel: mss %s, the largest %d")
            :format(tostring(mss), most))
     elseif synacks < 2 then
       fail("the connection opened without its SYN-ACK sent again")
@@ -337,9 +337,9 @@ do
   local c, error = fs.connect("/Network", FAR, 80)
 
   if c then
-    fail("a connection was made while the kill switch held")
+    fail("a connection opened while the kill switch was on")
   else
-    print("tun: a connection refused by the kill switch: " .. tostring(error))
+    print("tun: the kill switch refused a connection: " .. tostring(error))
   end
 end
 

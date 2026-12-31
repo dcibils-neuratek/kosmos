@@ -234,7 +234,7 @@ head[#head + 1] = "end\n"
 local text = table.concat(head, "\n")
 
 if #text > HEAD_ROOM then
-  print("profile: more processes than the header holds; not written")
+  print("profile: too many processes for the file's header; nothing written")
   return
 end
 

@@ -620,7 +620,7 @@ if role == R_BLOCKED then
   -- crosses back out to EL0 as an error a Lua program can read.
   local m, e = sys.receive(0)
   check(m == nil, "receive returned a message after the endpoint went away")
-  check(e == "the endpoint was destroyed", "the wrong error: " .. tostring(e))
+  check(e == "the endpoint no longer exists", "the wrong error: " .. tostring(e))
   sys.exit(0)
 end
 
@@ -1779,7 +1779,7 @@ if role == R_OWNED_MAIN then
   local said, who = sys.receive(ep)
   check(said, "the client never reported")
   sys.reply(who, {})
-  check(said.error == "the endpoint was destroyed",
+  check(said.error == "the endpoint no longer exists",
         "the waiting client was woken with: " .. tostring(said.error))
 
   local id, code = sys.wait()
@@ -1867,7 +1867,7 @@ if role == R_TAKEN_MAIN then
   local said, from = sys.receive(report, false, 2000)
   check(said ~= nil, "the client was left waiting for a call its taker took and never answered")
   if from then sys.reply(from, {}) end
-  check(said == nil or said.error == "the endpoint was destroyed",
+  check(said == nil or said.error == "the endpoint no longer exists",
         "the abandoned client was woken with: " .. tostring(said and said.error))
 
   local id, ccode = sys.wait()

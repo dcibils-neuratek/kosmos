@@ -68,14 +68,14 @@ if sb.search and sb.search.looks then
 end
 
 if sb.flush_why then
-  print("  its cache: not written out when asked, so a commit is only as "
+  print("  its cache: the stick didn't write it out when asked, so files are only as "
         .. "safe as the stick (" .. sb.flush_why .. ")")
 end
 
 if not sb.formatted then
   print("filesystem: none (" .. tostring(sb.why) .. ")")
   print("")
-  print("`mkfs --yes` lays one down. It erases everything.")
+  print("`mkfs --yes` makes one. It erases everything.")
   return
 end
 
@@ -89,5 +89,5 @@ print(("  journal at block %d, every write goes through it"):format(sb.journal_a
 print(("  data    at block %d, %s blocks free of %d")
       :format(sb.data_at,
               sb.free_blocks and tostring(sb.free_blocks)
-                or ("an unreadable number of (" .. tostring(sb.free_why) .. ")"),
+                or ("an unknown number of (" .. tostring(sb.free_why) .. ")"),
               sb.blocks))

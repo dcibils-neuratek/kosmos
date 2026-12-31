@@ -69,7 +69,7 @@ static int l_new(lua_State *L)
         rows < 1 || cols < 1 || rows > rows_max || cols > cols_max ||
         lines < 0 || lines > LINES_MOST) {
         lua_pushnil(L);
-        lua_pushliteral(L, "a terminal's size out of its bounds");
+        lua_pushliteral(L, "a terminal can't have that size");
         return 2;
     }
 
@@ -79,7 +79,7 @@ static int l_new(lua_State *L)
     if (vt_init_lines(vt, (uint8_t *)vt + sizeof *vt, mem, rows_max, cols_max, rows, cols,
                       (int)lines) != 0) {
         lua_pushnil(L);
-        lua_pushliteral(L, "the terminal could not be made");
+        lua_pushliteral(L, "couldn't make the terminal");
         return 2;
     }
 

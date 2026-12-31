@@ -464,7 +464,7 @@ int llm_open(struct llm_model *m, const void *file, size_t size, uint32_t n_ctx,
 
   m->version = rd_u32(&r);
   if (m->version != 2 && m->version != 3) {
-    say(why, room, "a GGUF version this does not read (2 and 3 are)");
+    say(why, room, "Kosmos can't read this GGUF version (it reads 2 and 3)");
     return -1;
   }
 
@@ -542,7 +542,8 @@ bad_tensor:
   if (str_is(m->arch, "phi2")) m->kind = LLM_ARCH_PHI2;
   else if (str_is(m->arch, "qwen2")) m->kind = LLM_ARCH_QWEN2;
   else {
-    say(why, room, "an architecture this does not run yet (phi2 and qwen2 are)");
+    say(why, room, "Kosmos can't run this architecture yet (it runs phi2 and "
+                   "qwen2)");
     return -1;
   }
 
@@ -567,7 +568,7 @@ bad_tensor:
       || m->n_head_kv > m->n_head || m->n_head % m->n_head_kv
       || !m->n_layer || m->n_layer > 1024 || !m->n_ff || m->n_ff > (1u << 20)
       || m->n_embd > (1u << 16) || !m->n_vocab || m->n_vocab > (1u << 20)) {
-    say(why, room, "its shape is missing, or not one this runs");
+    say(why, room, "its shape is missing, or Kosmos can't run it");
     return -1;
   }
 

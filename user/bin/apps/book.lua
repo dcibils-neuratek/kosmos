@@ -30,7 +30,7 @@ if page:find("%.%.") or page:sub(1, 1) == "/" then
 end
 
 if not fs.read(BOOK .. "/index.html") then
-  print("book: this image does not carry the book")
+  print("book: this build does not include the book")
   return
 end
 

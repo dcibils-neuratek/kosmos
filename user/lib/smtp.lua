@@ -103,7 +103,7 @@ function J:reply(code, lines)
 
     if self.security == "starttls" and not self.stream.tls then
       if not self.can.STARTTLS then
-        return finish(self, false, "the server does not offer STARTTLS, and will not be sent a password in the clear")
+        return finish(self, false, "the server does not offer STARTTLS, so Mail won't send your password unencrypted")
       end
 
       self:write("STARTTLS\r\n")
@@ -153,7 +153,7 @@ function J:reply(code, lines)
     end
   elseif step == "to" then
     if code ~= 250 and code ~= 251 then
-      return finish(self, false, ("%s was refused: %d %s")
+      return finish(self, false, ("the server refused %s: %d %s")
                                  :format(self.to[self.next_to - 1], code, said))
     end
 
@@ -305,7 +305,7 @@ function smtp.send(opts)
 
   for _, who in ipairs(opts.to or {}) do to[#to + 1] = who end
 
-  if #to == 0 then return nil, "a message needs somebody to go to" end
+  if #to == 0 then return nil, "a message needs a recipient" end
 
   local security = opts.security or (opts.port == 465 and "tls") or "starttls"
   local stream, why = netstream.open{

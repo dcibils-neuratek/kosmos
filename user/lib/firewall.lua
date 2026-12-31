@@ -43,11 +43,11 @@ for n, word in pairs(REACH) do REACH_NUMBER[word] = n end
 
 M.ERRORS = {
   [1] = "the firewall did not understand that",
-  [2] = "that is not something the firewall can be told",
+  [2] = "the firewall doesn't accept that",
   [3] = "there is no more",
   [4] = "this computer is not on a network",
-  [5] = "there is no memory for that",
-  [6] = "the firewall's settings cannot be read",
+  [5] = "there is not enough memory",
+  [6] = "couldn't read the firewall's settings",
 }
 local THE_END = M.ERRORS[3]
 
@@ -73,7 +73,7 @@ local function ask(op, q)
   local ok, reply, why = pcall(fs.raw, "/Network/Firewall", bytes, nil, "firewall")
 
   if not ok or type(reply) ~= "string" or #reply < REPLY_BYTES then
-    return nil, tostring(not ok and reply or why or "this program was not handed the firewall")
+    return nil, tostring(not ok and reply or why or "this program has no access to the firewall")
   end
 
   local r, at = {}, nil
@@ -195,20 +195,20 @@ M.REACH_WORDS = { nobody = "Nobody", chosen = "Chosen computers", ["local"] = "L
 
 -- Why somebody was stopped, as a sentence. `service` is the program's name.
 function M.why(e, service)
-  if e.why == "blocked" then return "This address is blocked" end
+  if e.why == "blocked" then return "The firewall blocks this address" end
   if e.why == "public" then return "This is a Public network" end
   if e.why == "passwords" then return e.count .. " wrong passwords; blocked for 15 minutes" end
   if e.why == "unused" then
-    return e.ports > 1 and "Looked for a way in; nothing answered" or "Nothing answers there"
+    return e.ports > 1 and "Tried several ports; nothing answered" or "Nothing answers there"
   end
-  if e.why == "nobody" then return service .. " is for nobody" end
-  if e.why == "chosen" then return service .. " is only for chosen computers" end
+  if e.why == "nobody" then return "Nobody may use " .. service end
+  if e.why == "chosen" then return "Only chosen computers may use " .. service end
   if e.why == "outside" then
-    return service and service .. " is only for the local network"
-           or "Only the local network may ask"
+    return service and "Only the local network may use " .. service
+           or "Only the local network may connect"
   end
 
-  return "Nothing was let in"
+  return "The firewall let nothing in"
 end
 
 --

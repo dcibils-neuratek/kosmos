@@ -97,7 +97,7 @@ end
 function automations.check(a)
   if type(a) ~= "table" then return nil, "it is not an automation" end
   if type(a.name) ~= "string" or a.name == "" or a.name:find("[/%c]") then
-    return nil, "it has no name it can be kept by"
+    return nil, "it needs a name without a /"
   end
 
   local w = a.when

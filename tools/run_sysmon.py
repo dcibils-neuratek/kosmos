@@ -1469,7 +1469,7 @@ def main():
         # than showing a temperature nobody read - and the prompt comes back.
         heard = len(guest.seen)
         guest.type("clocks")
-        check(said("says nothing of its heat or its power to this kernel", heard, 30) is not None,
+        check(said("does not report its heat or power", heard, 30) is not None,
               "clocks did not say QEMU's processor keeps no heat or power")
         deadline = time.monotonic() + 30
         while guest.seen.find("kosmos> ", heard) < 0 and time.monotonic() < deadline:

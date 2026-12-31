@@ -368,10 +368,10 @@ local ERRORS = {
   [3] = "that is not an audio ring",
   [4] = "too many streams already",
   [5] = "the audio server did not understand that",
-  [6] = "the audio server cannot take that format",
+  [6] = "the audio server can't play that format",
   [7] = "no such effect",
   [8] = "the effect cannot go there",
-  [9] = "those are not that effect's settings",
+  [9] = "those settings are not for that effect",
   [10] = "the audio server is out of memory",
 }
 
@@ -731,7 +731,7 @@ function audio.clock()
 
   local at = sys.memory_map(cap)
 
-  if not at then return nil, "the clock could not be mapped" end
+  if not at then return nil, "couldn't map the clock" end
 
   the_clock = setmetatable({ at = at, cap = cap }, clock)
 

@@ -127,7 +127,7 @@ static const char *const ERROR_TEXT[] = {
     [6] = "the server does not do that",
     [7] = "the connection has ended",
     [8] = "the server's answer made no sense",
-    [9] = "too much asked at once",
+    [9] = "too many requests at once",
     [10] = "a name or a size too long to send",
     [11] = "not signed in yet",
 };
@@ -257,7 +257,7 @@ static int io_host_key(void *ctx, const uint8_t pub[32])
 
         ssh_fingerprint_text(fs->expect, was);
         ssh_fingerprint_text(pub, is);
-        snprintf(why, sizeof why, "its key is %s, and %s was expected", is, was);
+        snprintf(why, sizeof why, "its key is %s; this computer expected %s", is, was);
         end(fs, SFTPFS_CHANGED, why);
         return -1;
     }
@@ -758,7 +758,7 @@ static int conn_event(void *ctx, const struct ssh_event *ev)
         fs->chan = ssh_conn_open_subsystem(&fs->c, "sftp");
 
         if (fs->chan < 0) {
-            end(fs, SFTPFS_NO_SFTP, "no channel for SFTP could be opened");
+            end(fs, SFTPFS_NO_SFTP, "couldn't open a channel for SFTP");
         }
 
         return 0;
@@ -800,7 +800,8 @@ static int conn_event(void *ctx, const struct ssh_event *ev)
     case SSH_EV_CLOSE:
         if ((int)ev->chan == fs->chan) {
             if (fs->phase != SFTPFS_READY) {
-                end(fs, SFTPFS_NO_SFTP, "it signed this account in and offers no SFTP");
+                end(fs, SFTPFS_NO_SFTP, "it accepts this account but offers no "
+                                        "SFTP");
             } else {
                 end(fs, SFTPFS_GONE, "it closed the SFTP channel");
             }
@@ -885,7 +886,8 @@ void sftpfs_pump(struct sftpfs *fs)
         }
 
         if (got < 0) {
-            end(fs, SFTPFS_GONE, fs->received == 0 ? "nothing at that address took the connection"
+            end(fs, SFTPFS_GONE, fs->received == 0 ? "nothing answered at that "
+                                                     "address"
                                                    : "it closed the connection");
             break;
         }
@@ -912,7 +914,7 @@ void sftpfs_pump(struct sftpfs *fs)
     }
 
     if (fs->lost && fs->phase != SFTPFS_ENDED) {
-        end(fs, SFTPFS_GONE, "no memory for what was to be sent");
+        end(fs, SFTPFS_GONE, "no memory for the data to send");
     }
 
     fs->in_pump = 0;
@@ -950,9 +952,9 @@ void sftpfs_free(struct sftpfs *fs)
     fs->hooks.done = NULL;
 
     if (fs->phase != SFTPFS_ENDED) {
-        ssh_disconnect(&fs->c.s, SSH_DISCONNECT_BY_APPLICATION, "let go");
+        ssh_disconnect(&fs->c.s, SSH_DISCONNECT_BY_APPLICATION, "disconnected");
         wire_flush(fs);
-        end(fs, SFTPFS_LEFT, "let go");
+        end(fs, SFTPFS_LEFT, "disconnected");
     }
 
     /* `end` answered every request, which freed every operation but those

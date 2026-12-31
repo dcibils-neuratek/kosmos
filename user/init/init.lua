@@ -208,7 +208,7 @@ function IMAGES.load(ns, file, pace)
 
   local first = bytes_at(0, math.min(size, 4096))
 
-  if not first then return nil, file .. ": could not be read" end
+  if not first then return nil, "couldn't read " .. file end
 
   local plan, why = sys.elf_plan(first, size)
 
@@ -872,7 +872,7 @@ local function new_namespace()
   -- is theirs to replace.
   --
   local function forget_if_gone(path, err)
-    if err ~= "no such capability" and err ~= "the endpoint was destroyed" then
+    if err ~= "no such capability" and err ~= "the endpoint no longer exists" then
       return false
     end
 
@@ -1225,8 +1225,8 @@ local function new_namespace()
     [4] = "the drive would not read",
     [5] = "a filesystem this cannot read",
     [6] = "the volume is damaged",
-    [7] = "a region that could not be used",
-    [8] = "this drive can only be read",
+    [7] = "the drive server couldn't use that region",
+    [8] = "you can't change this drive",
     [9] = "something by that name is already there",
     [10] = "the drive is full",
     [11] = "a name this drive cannot hold",
@@ -1234,7 +1234,7 @@ local function new_namespace()
     [13] = "the folder is not empty",
     [14] = "that is a folder",
     [15] = "a write past the end of the file",
-    [16] = "a folder cannot be moved into itself",
+    [16] = "you can't move a folder into itself",
     [17] = "the drive would not write",
     [18] = "no memory",
     [19] = "a rename cannot cross a drive",
@@ -1333,7 +1333,7 @@ local function new_namespace()
 
     if op == "size" then
       if tonumber(extra.size) ~= 0 then
-        return nil, "a file on a drive can only be made empty"
+        return nil, "on a drive you can only empty a file"
       end
 
       return drives_send(capability, "write", rest, 0, 0,
@@ -2087,7 +2087,7 @@ local function new_namespace()
     local net = network_kit()
 
     if not net then return nil, "there is no network kit" end
-    if not tunnel_cap then return nil, "this program was not handed the tunnel's door" end
+    if not tunnel_cap then return nil, "this program has no access to the tunnel" end
 
     return net.tun(tunnel_cap, spec)
   end
@@ -2747,7 +2747,7 @@ local function new_namespace()
   local DISK_ERRORS = {
     [1]  = "/Home did not understand that",
     [2]  = "there is no filesystem here",
-    [3]  = "that name is reserved",
+    [3]  = "Kosmos reserves that name",
     [4]  = "that is the directory itself",
     [6]  = "attributes are a table of names and values",
     [7]  = "that is not a region the disk server can use",
@@ -2758,8 +2758,8 @@ local function new_namespace()
     [13] = "it is open read only",
     [14] = "the server is not answering",
     [15] = "the server refused it",
-    [16] = "the server's answer was changed on the way, and refused",
-    [18] = "this program holds too many doors to the disk",
+    [16] = "something changed the server's answer on the way, so Kosmos refused it",
+    [18] = "this program has too many connections to the disk",
   }
 
   -- The filesystem's own refusals, 32 on: `kfs_why` (`user/servers/kfs.c`).
@@ -2769,16 +2769,16 @@ local function new_namespace()
     "blocks of a size this does not understand",
     "the superblock's layout does not make sense",
     "the disk is too small to hold a filesystem", "no such file",
-    "not a directory", "that is a directory", "that name is taken",
+    "not a directory", "that is a directory", "something already has that name",
     "the directory is not empty", "the disk is full", "no inodes left",
     "the file is too fragmented for 12 extents",
     "a transaction is already open", "no transaction is open",
     "more blocks changed than the journal can hold",
     "a path may not contain . or ..", "the root has no parent",
     "a name longer than 255 bytes", "a name cannot be empty",
-    "a directory cannot be moved into itself", "no such inode",
+    "you can't move a directory into itself", "no such inode",
     "an inode claims more extents than fit in one",
-    "a directory entry is malformed", "more attributes than fit in a block",
+    "a directory entry is damaged", "more attributes than fit in a block",
     "this is not an attribute block", "a directory larger than this can edit",
     "a block write longer than a block",
     "a write in place past the file's end",
@@ -2804,8 +2804,8 @@ local function new_namespace()
 
   local function disk_error(err, blob, length)
     if err == 5 then
-      return ("`%s` is what this is, not something you can set; nothing was "
-              .. "written"):format(blob:sub(1, length))
+      return ("you can't set `%s`, since Kosmos works it out itself; nothing "
+              .. "changed"):format(blob:sub(1, length))
     end
 
     --
@@ -2909,11 +2909,11 @@ local function new_namespace()
   local KEY_LONG_MOST = 1536
   local KEY_OP = { list = 1, get = 2, put = 3, forget = 4, edit = 5,
                    state = 6, reveal = 7 }
-  local KEY_ERRORS = { "not an operation it has", "not this door's to ask",
-                       "nothing is kept for that", "the keyring is full",
-                       "it could not be written to the disk",
+  local KEY_ERRORS = { "not an operation it has", "this program may not ask for that",
+                       "the keyring has nothing for that", "the keyring is full",
+                       "couldn't write it to the disk",
                        "the keyring did not open", "a secret that long",
-                       "the keyring is locked until the password is typed" }
+                       "the keyring is locked until you type the password" }
   local KEY_FILES = { [0] = "new", "opened", "set aside", "no disk" }
   local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth",
                       "ssh", "sshid", "irc", "model" }
@@ -2951,12 +2951,12 @@ local function new_namespace()
                     account = 6, connection = 7, disconnect = 8 }
   local SMBD_STATES = { [0] = "stopped", "serving", "waiting" }
   local SMBD_ERRORS = {
-    "not something smbd is asked",
+    "smbd does not know that request",
     "a share needs a name nobody else has, without \\ / : * ? \" < > |, and a folder in /Home",
     "that is not a folder on this machine's disk",
-    "no account by that name is kept - give it a password first",
-    "the keyring would not keep it",
-    "no folders are shared",
+    "there is no account with that name - give it a password first",
+    "the keyring couldn't save it",
+    "there are no shared folders",
     "a password is 1 to 128 bytes",
     "already sharing - stop first",
     "no connection after that one",
@@ -2972,7 +2972,7 @@ local function new_namespace()
   local function zero_ended(text) return (text:gsub("%z.*$", "")) end
 
   local function smbd_call(op, body)
-    if not sharing_cap then return nil, "this program was not handed smbd's door" end
+    if not sharing_cap then return nil, "this program has no access to smbd" end
 
     body = body or ""
     local raw, err = sys.call_raw(sharing_cap, string.pack("<I4I4", SMBD_OP[op], 0)
@@ -3089,7 +3089,7 @@ local function new_namespace()
   local function keyring_call(op, e, secret, door)
     door = door or keyring_cap
 
-    if not door then return nil, "this program was not handed the keyring" end
+    if not door then return nil, "this program has no access to the keyring" end
 
     e = e or {}
     secret = secret or ""
@@ -3130,7 +3130,7 @@ local function new_namespace()
   local function keyring_long_call(op, e, secret, door)
     door = door or keyring_cap
 
-    if not door then return nil, "this program was not handed the keyring" end
+    if not door then return nil, "this program has no access to the keyring" end
 
     e = e or {}
     secret = secret or ""
@@ -3231,7 +3231,7 @@ local function new_namespace()
   -- for mail's kind, and `manage` - Passwords - lists them beside the shares'.
   --
   local function mail_call(op, e, secret)
-    if not mail_keys_cap then return nil, "this program was not handed mail's passwords" end
+    if not mail_keys_cap then return nil, "this program has no access to mail's passwords" end
 
     return keyring_call(op, e, secret, mail_keys_cap)
   end
@@ -3258,7 +3258,7 @@ local function new_namespace()
   -- whatever its length; `oauth.keep` and `oauth.kept` use these.
   --
   function ns.mail_token(service, account)
-    if not mail_keys_cap then return nil, "this program was not handed mail's passwords" end
+    if not mail_keys_cap then return nil, "this program has no access to mail's passwords" end
 
     local r, why = keyring_long_call("get", { service = service, account = account },
                                      nil, mail_keys_cap)
@@ -3268,7 +3268,7 @@ local function new_namespace()
   end
 
   function ns.mail_token_keep(service, account, secret, title)
-    if not mail_keys_cap then return nil, "this program was not handed mail's passwords" end
+    if not mail_keys_cap then return nil, "this program has no access to mail's passwords" end
 
     local r, why = keyring_long_call("put", { service = service, account = account,
                                               title = title }, secret, mail_keys_cap)
@@ -3312,7 +3312,7 @@ local function new_namespace()
   end
 
   function ns.irc_password(service, account)
-    if not irc_keys_cap then return nil, "this program was not handed Chat's passwords" end
+    if not irc_keys_cap then return nil, "this program has no access to Chat's passwords" end
 
     local r, why = irc_call("get", { kind = 10, service = service, account = account })
 
@@ -3321,7 +3321,7 @@ local function new_namespace()
   end
 
   function ns.irc_password_keep(service, account, secret, title)
-    if not irc_keys_cap then return nil, "this program was not handed Chat's passwords" end
+    if not irc_keys_cap then return nil, "this program has no access to Chat's passwords" end
 
     local r, why = irc_call("put", { kind = 10, service = service, account = account,
                                      title = title }, secret)
@@ -3339,7 +3339,7 @@ local function new_namespace()
   -- was handed, so a window asks `fs.wifi_password_keep` whether it may.
   --
   local function wifi_call(op, e, secret)
-    if not wifi_keys.cap then return nil, "this program was not handed Wi-Fi's passwords" end
+    if not wifi_keys.cap then return nil, "this program has no access to Wi-Fi's passwords" end
 
     return keyring_call(op, e, secret, wifi_keys.cap)
   end
@@ -3390,7 +3390,7 @@ local function new_namespace()
   function ns.has_model_keys() return wifi_keys.models ~= nil end
 
   local function model_call(op, service, secret, title)
-    if not wifi_keys.models then return nil, "this program was not handed the services' keys" end
+    if not wifi_keys.models then return nil, "this program has no access to the services' keys" end
 
     return keyring_long_call(op, { service = "model://" .. service, account = "API key",
                                     title = title }, secret, wifi_keys.models)
@@ -3424,7 +3424,7 @@ local function new_namespace()
   -- Forgotten by (service, account): the entry's number looked up through
   -- the door, which lists its own kind alone.
   function ns.irc_password_forget(service, account)
-    if not irc_keys_cap then return nil, "this program was not handed Chat's passwords" end
+    if not irc_keys_cap then return nil, "this program has no access to Chat's passwords" end
 
     local after = 0
 
@@ -3432,7 +3432,7 @@ local function new_namespace()
       local r, why, code = irc_call("list", { id = after })
 
       if not r then
-        if code == 3 then return nil, "nothing is kept for that" end
+        if code == 3 then return nil, "the keyring has nothing for that" end
         return nil, why
       end
 
@@ -4065,7 +4065,7 @@ local function new_namespace()
 
   -- `readonly` is "given" for a folder a program was given to read.
   local function part_of_kosmos(path, readonly)
-    return tostring(path) .. (readonly == "given" and " was given to this program to read only"
+    return tostring(path) .. (readonly == "given" and ": this program can read it but not change it"
                               or " is part of Kosmos, and read only")
   end
 
@@ -5155,7 +5155,7 @@ local function new_namespace()
     local running = resolve("/Running")
     local caps = { running, ram, setup }
 
-    if not running then return nil, "no /Running for its monitor to be found in" end
+    if not running then return nil, "there is no /Running, so nothing could find its monitor" end
 
     if folders then
       local home = resolve("/Home")
@@ -5828,7 +5828,7 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker)
 
     for _, file in ipairs(files) do
       if (file .. "/"):find("/%.%.?/") or not IMAGES.reaches(asker, file) then
-        return nil, "the program that asked for it was not given " .. file
+        return nil, "the program that asked for it has no access to " .. file
       end
     end
   end
@@ -6272,17 +6272,16 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   topics.overview = [=[
 Kosmos - a microkernel with a Lua userland.
 
-You are typing at a *process*. What you type is read by the console
-server, sent to the shell over IPC, evaluated in the shell's own
-lua_State, and the answer comes back the same way. Three processes,
-two address spaces, to print one number.
+You are typing at a *process*. The console server reads what you type
+and sends it to the shell over IPC. The shell runs it in its own
+lua_State, and the answer comes back the same way.
 
   2 + 2
   ("hello"):upper()
 
-What the shell can reach is exactly what it was handed - there is no
-global anything. Try `sys.write("direct")`: it returns -102, because
-the shell does not own the console and has to ask.
+The shell can reach only what Kosmos gave it. Nothing is global.
+Try `sys.write("direct")`: it returns -102, because the shell does
+not own the console and has to ask.
 
 The prompt takes commands as well as Lua. `/commands` lists them.
 
@@ -6291,11 +6290,9 @@ The prompt takes commands as well as Lua. `/commands` lists them.
   fs.list("/Devices")  the same thing, as a program
 
 **A leading slash means a command**, unless the word is a file ending in
-`.lua`, which runs: `/Home/hello.lua`. Without one, a bare word is
-only treated as a command when it does not also name something in Lua -
-so `devices` works, and if you ever alias `print` or `type` you will have
-to say `/print`. A shell where `type` sometimes means a command and
-sometimes means the function is a shell you cannot write anything in.
+`.lua`, which runs: `/Home/hello.lua`. Without a slash, a word is a
+command only when it does not also name something in Lua. So `devices`
+works, and if you alias `print` or `type` you have to type `/print`.
 
   ls /bin        the programs this image carries
   run <name>     run one, in a process of its own (a bare name works too)
@@ -6305,13 +6302,11 @@ sometimes means the function is a shell you cannot write anything in.
   help "fs"      files, through this process's namespace
   help "gfx"     surfaces, the screen, and text
   help "sys"     what a process can ask the kernel for
-  help "dev"     what hardware was found, and the status bar
+  help "dev"     the devices in this machine, and the status bar
   help "demos"   things worth typing
 
-**The quotes are not decoration.** `help` names a value in this shell, so
-a bare `help fs` is Lua and Lua has no such expression. `help "fs"` is the
-call, and `/help fs` is the command; the overview said `help fs` for months
-and it has never once worked.
+**You need the quotes.** `help "fs"` is a Lua call, and `/help fs` is the
+command. A bare `help fs` does not work, because the shell reads it as Lua.
 ]=]
 
   topics.shell = [=[
@@ -6385,11 +6380,11 @@ CHANGING
   mkdir <path>         one directory, no -p
   cp <from> <to>       a directory as the destination means "into it"
   mv <from> <to>       rename and move are the same operation
-  rm [-r] <path>...    -r is this program walking, not a flag a server has
+  rm [-r] <path>...    delete; -r deletes a folder and all in it
   save <path> <text>   write a line and read it back
   edit <path>          the editor, in a window
 
-WHAT A FILE IS, RATHER THAN WHAT IS IN IT
+ABOUT A FILE
   stat <path>          kind, size, and where the bytes are
   which <name>         where a program is, if it is anywhere
   attr <path>          its attributes
@@ -6398,10 +6393,10 @@ WHAT A FILE IS, RATHER THAN WHAT IS IN IT
 
 THE MACHINE
   ps                   what is running, with an id and a band each
-  kill <id or name>    end one; two of a name is a refusal, not a guess
+  kill <id or name>    end one; if two have that name, use the id
   df                   what each mount holds, and what the disk has left
   neofetch             the short answer
-  machine              the long one, including what it cannot be asked
+  machine              the long one, including what Kosmos can't find out
   ps / mem / cpu       processes, memory, processors
   devices              every device, and whether a driver claimed it
   diskinfo             what is on the disk
@@ -6418,27 +6413,25 @@ WHERE THINGS LIVE
   /Network             the network
   /Running             what is running now, by name
 
-`/` is not a filesystem. It is a list of mounts, each answered by a
-different server, and `ls /` shows exactly the ones this process was
-handed.
+`/` is a list of mounts. A server answers for each one, often a
+different server, and `ls /` shows the ones this process can reach.
 
 ONE RULE THAT WILL CATCH YOU
-  A line that is Lua is run as Lua: `print(1 + 1)`, `fs.list("/")`,
+  The shell runs a line of Lua as Lua: `print(1 + 1)`, `fs.list("/")`,
   `2 + 2`. Anything Lua cannot make sense of is a command line. When a
   word is both, `/grep` is the program.
 
-  A pipe here is the shell holding the bytes between two programs, one
-  after the other, rather than a stream between two running processes:
-  what this system has between processes is messages and shared memory.
+  A pipe runs two programs one after the other. The shell keeps what
+  the first one prints and gives it to the second.
   `docs/shell.md` has the whole account.
 
-WHAT IS DELIBERATELY MISSING
+WHAT KOSMOS LEAVES OUT
   chmod, chown, sudo, useradd - there are no users and no permission
-  bits. What you may reach is decided by the capabilities you were
-  handed, which is not something a command can change.
+  bits. Your capabilities decide what you may reach, and no command
+  can change them.
   man - it is `help`.
-  Control-Z, bg, trap, signals, fork - a program is not interrupted
-  from outside, and a subshell is this shell putting its state back.
+  Control-Z, bg, trap, signals, fork - nothing interrupts a program
+  from outside, and a subshell is this shell restoring its state.
 ]=]
 
   topics.fs = [=[
@@ -6448,18 +6441,16 @@ At the prompt:
 
   ls [path]      a program in /bin; pwd and cd are the shell's own
   cat <path>     a program in /bin: reads one thing and prints it
-  /commands      everything the shell answers to
+  /commands      every command the shell knows
 
-The working directory lives in the shell and nowhere else. A server is
-always told a whole path and knows nothing about where you think you
-are - which is what keeps `fs.read` the same operation for everybody.
+Only the shell knows the working directory. Every server gets a whole
+path, so `fs.read` works the same way for every program.
 
-`fs` is a mount table living in the shell. A path that matches no
-mount does not exist; that is not a permission check, there is simply
-nothing there to deny.
+`fs` is the shell's table of mounts. A path that matches no mount does
+not exist.
 
   fs.list("/Temporary")                 -> a table of names
-  fs.read("/Temporary/sensor")          -> whatever was written
+  fs.read("/Temporary/sensor")          -> what a program wrote there
   fs.write("/Temporary/x", { n = 1 })   -> true
   fs.getattr("/Temporary/x")            -> { size = ... }
   fs.read("/nowhere")                   -> nil, "no such path: /nowhere"
@@ -6470,7 +6461,7 @@ wrote, integers still integers and floats still floats.
 ]=]
 
   topics.gfx = [=[
-gfx - surfaces, and the only place a pixel offset is computed.
+gfx - surfaces, and the only code that computes a pixel offset.
 
   gfx.screen()             the framebuffer, as a surface
   gfx.surface{ w=, h= }    an offscreen one, from this process's heap
@@ -6512,32 +6503,30 @@ sys - the syscalls, all twelve of them.
   sys.yield(), sys.exit(n)
 
 A capability is an index into this process's own table. There are no
-global names: you cannot reach what you were not handed, and you
-cannot guess a number to get it.
+global names: you can reach only what is in the table, and you cannot
+guess a number to get more.
 
   sys.call(99, {})         -> nil, "no such capability"
 ]=]
 
   topics.dev = [=[
-What this machine is, and what was found on it.
+This machine and its devices.
 
   devices        every device, one line each
   cpu            the processor, decoded from its own ID registers
   mem            RAM, and how much of it the kernel has
   ps             threads, processes and endpoints, used of total
 
-All four read /Devices, which is a *server* reached through the namespace -
-the same list/read protocol the filesystem answers, sent somewhere else.
-Nothing here is a special case in the shell:
+All four read /Devices, which is a *server*. You list and read it the same
+way you do files:
 
   fs.list("/Devices")
   fs.read("/Devices/cpu").part
   fs.read("/Devices/memory").free_mb
 
-The kernel decodes none of it. `sys.info()` hands back raw ID registers
-and pool counts, and the tables that turn 0x410fd083 into "Cortex-A72"
-live up here in Lua - so a processor the kernel has never heard of gets
-described properly without the kernel changing.
+The kernel decodes none of it. `sys.info()` returns raw ID registers and
+pool counts, and tables in Lua turn 0x410fd083 into "Cortex-A72". A new
+processor needs a new table, and the kernel stays the same.
 
 The status bar:
 
@@ -6546,14 +6535,12 @@ The status bar:
   monitor &      the same, drawing on while you use the prompt
 
 It draws in the rows the kernel console reserves for its boot progress
-bar and never scrolls text through. Two writers on one framebuffer with
-no compositor, which works only because the regions cannot overlap - and
-is exactly the arrangement a compositor exists to stop needing.
+bar, so text never scrolls over it.
 
 Aliases:
 
   alias                list every alias
-  aliases              the same thing, under the name people try first
+  aliases              the same thing
   alias ll devices     make one
   alias m=monitor      either spelling works
 
@@ -6572,10 +6559,9 @@ The argument string arrives as `...`, so a program can take one:
               return n .. " under " .. ...
   /count /Devices
 
-It is compiled when you define it, so a syntax error is reported then
-rather than the first time somebody runs it, and it is compiled into the
-same environment as the prompt - so it reaches exactly what you reach.
-Definitions live in the shell's memory and go when it does.
+The shell compiles it when you define it, so you see a syntax error right
+away. It can reach what you can reach at the prompt. The shell forgets
+your definitions when it ends.
 ]=]
 
   topics.demos = [=[
@@ -6595,9 +6581,8 @@ Make the machine busy and watch it:
   monitor &          a status bar along the bottom of the screen
   benchmark 4        four processes spinning for ten seconds (or `spin 4`)
 
-`benchmark` spawns processes that deliberately do not yield, so the scheduler
-has to preempt them - which is what makes the meter read what a real
-workload would rather than what a polite one does.
+`benchmark` starts processes that never yield, so the scheduler has to
+preempt them, as it does with a real workload.
 
 Time something, in counter ticks:
 
@@ -6615,8 +6600,8 @@ Attributes, and a query that finds by them rather than by name:
   fs.setattr("/Temporary/a", { kind = "note" })
   fs.query("/Temporary", { kind = "note" })
 
-BeOS's idea: the filesystem is a database, and a folder is a saved
-query. `find` and `watch` are built on exactly these two calls.
+The idea comes from BeOS: the filesystem is a database, and a folder is
+a saved query. `find` and `watch` use these two calls.
 ]=]
 
   --
@@ -6758,7 +6743,7 @@ query. `find` and `watch` are built on exactly these two calls.
       local ok, kit = pcall(chunk or error)
 
       if not ok or type(kit) ~= "table" then
-        out("shell: /Kosmos/Libraries/files.lua could not be read\n")
+        out("shell: couldn't read /Kosmos/Libraries/files.lua\n")
         return nil
       end
 
@@ -7096,9 +7081,8 @@ query. `find` and `watch` are built on exactly these two calls.
     local names = ns.list("/Devices")
     if not names then return end
 
-    out("Devices found on this machine. Each is a node in /Devices, read the\n")
-    out("same way a file is - fs.read(\"/Devices/cpu\") is the same request the\n")
-    out("filesystem answers, sent to a different server.\n\n")
+    out("Devices found on this machine. You read each one in /Devices the\n")
+    out("same way as a file: fs.read(\"/Devices/cpu\").\n\n")
 
     -- Named here rather than listed by the device server, because it is not
     -- the device server that answers for it.
@@ -7256,10 +7240,9 @@ query. `find` and `watch` are built on exactly these two calls.
       out("           so the first `ps` only starts the clock\n")
     end
 
-    out("\nPools, because the kernel keeps its objects in no heap. They grow a\n")
-    out("slab at a time up to a ceiling set from this machine's memory, and\n")
-    out("running out is an error at a known limit rather than a failure at an\n")
-    out("unknown one.\n")
+    out("\nThe kernel keeps its objects in pools. A pool grows as needed, up to a\n")
+    out("limit that depends on this machine's memory. When a pool is full, the\n")
+    out("program that asked for more gets an error.\n")
   end
 
   commands.commands = function()
@@ -7267,9 +7250,9 @@ query. `find` and `watch` are built on exactly these two calls.
     for k in pairs(commands) do names[#names + 1] = k end
     table.sort(names)
     out("  " .. table.concat(names, "  ") .. "\n")
-    out("\nAnything that is not one of these is evaluated as Lua. A leading\n")
+    out("\nThe shell runs anything else as Lua. A leading\n")
     out("slash means a command: /ps runs the command even if `ps`\n")
-    out("has been given a meaning in Lua. A word ending in .lua is a file,\n")
+    out("has a meaning in Lua. A word ending in .lua is a file,\n")
     out("and runs: ./hello.lua, /Home/hello.lua.\n")
     out("`alias` on its own lists the aliases; `alias <name> <command>`\n")
     out("makes one.\n")
@@ -7387,9 +7370,9 @@ query. `find` and `watch` are built on exactly these two calls.
   --------------------------------------------------------------------------
   pcall(run_program, "neofetch", "", false)
 
-  out("Kosmos shell. A process, talking to servers.\n")
-  out("Type `help` for what there is, `commands` for what you can type,\n")
-  out("or `devices` for what this machine turned out to be.\n\n")
+  out("Kosmos shell.\n")
+  out("Type `help` for help, `commands` for what you can type,\n")
+  out("or `devices` for the devices in this machine.\n\n")
 
   --------------------------------------------------------------------------
   -- What the machine was told to start with.
@@ -8216,7 +8199,7 @@ if role == ROLE_INIT then
       k.name, k.left_out, k.gave_up = watchdog.WITHOUT[role], true, true
       watchdog.left_off = watchdog.left_off + 1
       for _, door in ipairs(k.doors) do sys.server_left(door, true) end
-      line("init: " .. what .. " is left out, since the last start did not finish")
+      line("init: leaving out " .. what .. ", since the last start did not finish")
       return
     end
 
@@ -8903,13 +8886,13 @@ if role == ROLE_INIT then
       local ok, set, why = pcall(mine.net_order, "/Network", order)
 
       line("init: adapters used in the order " .. saved.order
-           .. ((ok and set) and "" or (" was refused: " .. tostring(ok and why or set))))
+           .. ((ok and set) and "" or (", but the network stack refused: " .. tostring(ok and why or set))))
     end
 
     if saved.wired == "off" then
       local off, why_off = mine.net_link("/Network", "wired", false)
 
-      line(off and "init: the cable is turned off, as Network keeps it"
+      line(off and "init: the cable is off, as Network's settings say"
            or ("init: the cable would not turn off: " .. tostring(why_off)))
     end
 
@@ -9213,7 +9196,7 @@ if role == ROLE_INIT then
 
     if not new then
       watchdog.refuse(k, true)
-      line("init: " .. k.what .. " could not be started again: " .. tostring(err))
+      line("init: couldn't start " .. k.what .. " again: " .. tostring(err))
       return false
     end
 
@@ -9461,7 +9444,7 @@ if role == ROLE_INIT then
 
   local told = sys.child_pulse(SERVICES_EP, CHILD_ENDED)
 
-  if not told then line("init: no pulse for a child's end; /Services is not answered") end
+  if not told then line("init: no pulse for a child's end; /Services does not answer") end
 
   -- What ended before anything would have been told: collected now, its
   -- name read first, while the process table still lists it - the power
@@ -9710,7 +9693,7 @@ end
 if role == "worker" then
   return (function(setup, channel)
     if type(setup) ~= "table" or type(setup.source) ~= "string" then
-      error("a worker was started with nothing to run", 0)
+      error("a worker started with nothing to run", 0)
     end
 
     local ns = new_namespace()
@@ -9816,7 +9799,7 @@ if role == ROLE_RUNNER then
     local name = tostring(req.path or "it"):match("([^/]+)%.lua$") or tostring(req.path)
 
     sys.reply(who, { ok = false,
-                     error = ("%s was built for another Kosmos (protocols %s, and this "
+                     error = ("%s is for another Kosmos (protocols %s, and this "
                               .. "system's %s): build it again - make install-apps")
                              :format(name, sys.protostamp, req.protostamp) })
     return

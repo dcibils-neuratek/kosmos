@@ -153,8 +153,8 @@ static void keyboard_start(void)
     if (keymap_parse(keymap_builtin_us,
                      (size_t)(keymap_builtin_us_end - keymap_builtin_us),
                      &layout, &err) != 0) {
-        static const char said[] = "console: the US layout did not parse; "
-                                   "only the keypad types\n";
+        static const char said[] = "console: couldn't read the US layout; only "
+                                   "the keypad types\n";
 
         memset(&layout, 0, sizeof(layout));
         kosmos_write(said, sizeof(said) - 1);
@@ -1255,7 +1255,7 @@ void console_server(long endpoint)
                     at = add_text(line, sizeof line, at, "console: ");
                     at = add_dec(line, sizeof line, at, n);
                     at = add_text(line, sizeof line, at,
-                                  " key events dropped, nobody waiting for them; ");
+                                  " key events dropped, no program read them; ");
                     at = add_dec(line, sizeof line, at, dropped_events);
                     at = add_text(line, sizeof line, at, " so far\n");
                     put(line, at, 0);

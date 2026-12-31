@@ -95,7 +95,7 @@ if s.state == "empty" or (model and model ~= s.model) then
   write("loading " .. name .. "...\n", "dim")
   local got, said = llm.load(name)
   if not got then print("xavier: " .. said) return end
-  write(string.format("%s is in, %.1f MB in %s\n", name, got.model_bytes / 1048576,
+  write(string.format("%s is ready, %.1f MB in %s\n", name, got.model_bytes / 1048576,
                       ms(got.load_us)), "dim")
 end
 

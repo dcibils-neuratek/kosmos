@@ -375,7 +375,7 @@ static void boot_params_answered(struct intelfw *f, const struct hci_answer *a,
     uint8_t num, ww, yy;
 
     if (!a->complete || a->status != 0 || a->ret_length != BOOT_PARAMS_RET) {
-        fail(f, out, "Intel Read Boot Params was refused or the wrong size");
+        fail(f, out, "Intel Read Boot Params failed or has the wrong size");
         return;
     }
 
@@ -399,7 +399,7 @@ static void boot_params_answered(struct intelfw *f, const struct hci_answer *a,
         fail(f, out, "");
         t = text_on(f->why, sizeof(f->why));
         put(&t, f->name);
-        put(&t, " is not carried");
+        put(&t, " is not in this image");
         s = text_on(out->say, sizeof(out->say));
         put(&s, "Intel firmware not loaded: ");
         put(&s, f->why);
@@ -409,7 +409,7 @@ static void boot_params_answered(struct intelfw *f, const struct hci_answer *a,
     if (f->size < INTELFW_RSA_HEADER
         || !intelfw_boot_params(f->file, f->size, &f->boot_address, &num, &ww,
                                 &yy)) {
-        fail(f, out, "the firmware file is not one it can send");
+        fail(f, out, "the firmware file is not usable");
         return;
     }
 
@@ -584,8 +584,8 @@ void intelfw_tick(struct intelfw *f, unsigned long now_ms,
 
     if (f->state == INTELFW_LOADING
         && now_ms - f->wait_ms > INTELFW_LOAD_MS) {
-        fail(f, out, "the bootloader did not say it took the firmware "
-                     "within five seconds");
+        fail(f, out, "the bootloader did not accept the firmware within five "
+                     "seconds");
     } else if (f->state == INTELFW_BOOTING
                && now_ms - f->wait_ms > INTELFW_BOOT_MS) {
         fail(f, out, "it did not boot its firmware within a second");

@@ -523,7 +523,7 @@ def main():
             "-device", run_screenshot.device(image, "net") + ",netdev=net0",
         ], ["ping 10.0.2.2 2", "ping no-such-host.invalid 1"])
 
-        if "no network card" in out or "has no address" in out:
+        if "no network card" in out or re.search(r"has no (MAC )?address", out):
             raise Failure("the stack did not come up.\n" + out[-900:])
 
         checks += 1
@@ -924,7 +924,7 @@ def main():
 
         before, after = int(found.group(2)), int(found.group(3))
 
-        if after > before + 2 or "would not unmap" in out:
+        if after > before + 2 or "couldn't unmap" in out:
             raise Failure(
                 f"forty connections closed and collected left {after - before} "
                 f"regions behind ({before} before, {after} after): a ring that "

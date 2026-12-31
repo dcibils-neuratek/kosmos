@@ -1186,7 +1186,7 @@ function pageset.set(doc, measure, cache, opts)
     end
 
     for _, h in ipairs(outline.listed(doc.body, p.contents.levels)) do add(h.text, h.deep, h.para) end
-    if #lines == 0 then add("Headings are listed here.", 0) end
+    if #lines == 0 then add("Your headings appear here.", 0) end
 
     return { lines = lines, layout = layout, style = style, inner = inner }
   end
