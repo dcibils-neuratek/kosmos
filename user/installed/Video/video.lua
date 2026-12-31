@@ -83,10 +83,11 @@ end
 
 local FILM_TYPES = { mp4 = true, m4v = true, mov = true, webm = true, mkv = true }
 
-local function is_film(name)
-  local kind = tostring(name):lower():match("%.(%w+)$")
+local function film_endings()
+  local out = {}
 
-  return kind ~= nil and FILM_TYPES[kind] == true
+  for ext in pairs(FILM_TYPES) do out[#out + 1] = ext end
+  return out
 end
 
 --------------------------------------------------------------------------
@@ -123,7 +124,7 @@ local function say_instead(lines, title)
   --
   local function open_one()
     local chooser = panel.open{
-      start = FILMS_FOLDER, title = "Open a film", filter = is_film,
+      start = FILMS_FOLDER, title = "Open a film", endings = film_endings(),
       on_choose = function(chosen)
         fs.send("/Running/wm", { type = "launch", program = "video",
                              args = files.quote(chosen) })
@@ -319,7 +320,7 @@ end
 
 local function open_another()
   local chooser = panel.open{
-    start = FILMS_FOLDER, title = "Open a film", filter = is_film,
+    start = FILMS_FOLDER, title = "Open a film", endings = film_endings(),
     on_choose = function(chosen)
       local reply = fs.send("/Running/wm", { type = "launch", program = "video",
                                          args = files.quote(chosen) })

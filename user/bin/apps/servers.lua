@@ -705,7 +705,7 @@ local function add_sheet()
 
                          local chooser = panel.open{ start = "/Home", title = "Add a key",
                            button = "Add",
-                           filter = function(name) return name:match("%.pub$") ~= nil end,
+                           endings = { "pub" },
                            on_choose = function(path)
                              local text = fs.read(path)
 

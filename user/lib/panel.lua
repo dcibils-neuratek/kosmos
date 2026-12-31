@@ -23,21 +23,16 @@
 --                      { "html", "The page's HTML only", "html" } },
 --               on_choose = function(path, as) ... end }
 --
--- With `apart`, the window is another program's (`filepanel.lua`): it reads
--- `/Home`, and this one gets the file the person chose and nothing else
--- (`docs/confine.md` C6). Without it, this program draws the window and
--- lists what it reaches itself. `filter` and `opens_folder` are functions,
--- which only work without it.
+-- The window is another program's (`filepanel.lua`): it reads `/Home`, and
+-- this one gets the file the person chose and nothing else (`docs/confine.md`
+-- C6).
 
 local ui = use("/Kosmos/Libraries/ui.lua")
-local view = use("/Kosmos/Libraries/panelview.lua")
 
 local WM = "/Running/wm"
 local panel = {}
 
 local function ask(spec, mode)
-  if not spec.apart then return view.show(spec, mode) end
-
   local r, why = fs.send(WM, { type = "panel", mode = mode, start = spec.start, title = spec.title,
                                name = spec.name, button = spec.button, endings = spec.endings,
                                folders = spec.folders, as = spec.as, as_value = spec.as_value,

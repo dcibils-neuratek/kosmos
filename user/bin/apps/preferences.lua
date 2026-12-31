@@ -1060,12 +1060,6 @@ local function wallpaper_cards(current)
   return cards
 end
 
-local function is_picture(name)
-  local suffix = tostring(name):lower():match("%.([%a]+)$")
-
-  return suffix == "png" or suffix == "jpg" or suffix == "jpeg" or suffix == "svg"
-end
-
 --
 -- **Choose Picture…**: the Open window, pictures only, starting in
 -- Photos. What it chooses is set, and copied into `/Home/Wallpapers` - so it
@@ -1076,7 +1070,7 @@ end
 local function choose_wallpaper(it, row)
   local chooser = panel.open{
     start = "/Home/Photos", title = "Choose a picture",
-    button = "Use as wallpaper", filter = is_picture,
+    button = "Use as wallpaper", endings = { "png", "jpg", "jpeg", "svg" },
     on_choose = function(path)
       local dest = path
 
@@ -1113,11 +1107,7 @@ local function choose_wallpaper(it, row)
     end,
   }
 
-  if chooser then
-    print(("preferences: choose a picture at %d,%d"):format(chooser.origin_x or 0,
-          (chooser.origin_y or 0) + (chooser.head_h or 0)))
-    chooser:run()
-  end
+  if chooser then chooser:run() end
 end
 
 local function wallpaper_row(it)

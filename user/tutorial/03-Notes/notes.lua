@@ -82,7 +82,7 @@ end
 
 open_button.on_click = function()
   local chooser = panel.open{ start = fs.getattr(NOTES) and NOTES or "/Home",
-                              filter = function(file) return file:match("%.note$") end,
+                              endings = { "note" },
                               on_choose = open }
 
   if chooser then chooser:run() end

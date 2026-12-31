@@ -1399,11 +1399,7 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
               .. notes.bytes .. " bytes") or tostring(notes)))
       end }
 
-    if chooser_ then
-      print(("mail: save panel at %d,%d"):format(chooser_.origin_x or 0,
-            (chooser_.origin_y or 0) + (chooser_.head_h or 0)))
-      chooser_:run()
-    end
+    if chooser_ then chooser_:run() end
   end
 
   --------------------------------------------------------------------------
@@ -1470,10 +1466,7 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
         said = ok and ("Saved " .. a.name) or ("Not saved: " .. tostring(why))
       end }
 
-    if chooser then
-      print(("mail: save panel at %d,%d"):format(chooser.origin_x or 0, (chooser.origin_y or 0) + (chooser.head_h or 0)))
-      chooser:run()
-    end
+    if chooser then chooser:run() end
   end
 
   -- Opened: written to /Temporary, then handed to what opens its kind.

@@ -375,7 +375,7 @@ end
 local function open_rom()
   local chooser = panel.open{
     start = ROMS, title = "Open ROM",
-    filter = is_rom,
+    endings = { "sfc", "smc" },
     on_choose = function(chosen) relaunch(scale, chosen) end,
   }
 

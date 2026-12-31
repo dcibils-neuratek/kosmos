@@ -2136,11 +2136,7 @@ end
 local function open_other()
   local chooser = use("/Kosmos/Libraries/panel.lua").open{
     start = path and path:match("^(.*)/") or "/Home",
-    filter = function(n)
-      local low = n:lower()
-      return low:match("%.write$") ~= nil or low:match("%.docx$") ~= nil
-             or use("/Kosmos/Libraries/textdoc.lua").reader(low) ~= nil
-    end,
+    endings = { "write", "docx", "txt", "md", "markdown" },
     on_choose = function(chosen) open_recent(chosen) end,
   }
 
@@ -3359,7 +3355,7 @@ function choose_picture()
   local start = fs.getattr("/Home/Photos") and "/Home/Photos" or "/Home"
   local picked = use("/Kosmos/Libraries/panel.lua").open{
     start = start, title = "Choose a picture",
-    filter = function(n) return use("/Kosmos/Libraries/pictures.lua").decoder(n) ~= nil end,
+    endings = use("/Kosmos/Libraries/pictures.lua").endings(),
     on_choose = function(chosen) insert_picture(chosen) end,
   }
 

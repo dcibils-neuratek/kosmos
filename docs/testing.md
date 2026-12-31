@@ -56276,3 +56276,14 @@ Open for the held one, which shows the check can fail.
 
 `tools/test_panels.lua` checks the requests on the Mac, `test_consent.lua` who
 may press the panel, and `test_narrowing.c` the list in pages.
+
+## 18.1465 Every application's Open and Save in the panel's process (0.12.553)
+
+The suites that open a file by the panel now drive `filepanel.lua`: Cafesa3D,
+Mail, Kosmos Write, Preferences' wallpaper, Servers' shared folder and JetSki.
+The panel prints where it is (`panel: open at x,y for <program>, in
+<folder>`), so no application says it for its own.
+
+`x86-panel` also presses the Text Editor's close button while its Save panel
+is up, waits longer than the window manager gives a window to answer, and
+checks that the editor is still there.

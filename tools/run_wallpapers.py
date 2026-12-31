@@ -157,7 +157,7 @@ def main():
         time.sleep(1)
         mark = len(guest.seen)
         press(wx + cx, top + cy)
-        opened = line(r"preferences: choose a picture at (\d+),(\d+)", mark, 10)
+        opened = line(r"panel: open at (\d+),(\d+)", mark, 10)
         check(opened is not None, "Choose a picture... did not open the Open window")
 
         if opened:

@@ -9597,7 +9597,7 @@ def check_panel(guest):
         "local panel = use('/Kosmos/Libraries/panel.lua') "
         "local w = panel.open{ title = 'Pick', start = '/Home/picktest', "
         "x = 300, y = 200, "
-        "filter = function(n) return n:match('%.sfc$') ~= nil end, "
+        "endings = { 'sfc' }, "
         "on_choose = function(p) print('pick' .. 'ed ' .. p) end } "
         "if w then w:run() end"
     )
@@ -9699,7 +9699,7 @@ def check_panel(guest):
         "local panel = use('/Kosmos/Libraries/panel.lua') "
         "local w = panel.open{ title = 'Keys', start = '/Home/picktest', "
         "x = 300, y = 200, "
-        "filter = function(n) return n:match('%.sfc$') ~= nil end, "
+        "endings = { 'sfc' }, "
         "on_choose = function(p) print('key' .. 'ed ' .. p) end } "
         "if w then w:run() end"
     )

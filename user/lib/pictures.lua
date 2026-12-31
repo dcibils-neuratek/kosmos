@@ -120,6 +120,15 @@ function pictures.decoder(name)
   return suffix and DECODERS[suffix], suffix
 end
 
+-- The endings of every picture `decoder` reads, for the Open panel.
+function pictures.endings()
+  local out = {}
+
+  for ext in pairs(DECODERS) do out[#out + 1] = ext end
+  table.sort(out)
+  return out
+end
+
 -- Whether a file is a drawing, sharp at any size.
 function pictures.is_drawing(name)
   return tostring(name):lower():match("%.svg$") ~= nil

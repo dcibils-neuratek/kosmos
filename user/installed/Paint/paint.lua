@@ -87,7 +87,12 @@ local ROW_H, THUMB_W, THUMB_H = 44, 40, 28
 local PICTURES = { png = true, jpg = true, jpeg = true, webp = true, avif = true,
                    tif = true, tiff = true, gif = true, bmp = true, svg = true }
 
-local function is_picture(n) return PICTURES[(n:lower():match("%.(%w+)$")) or ""] == true end
+local function picture_endings(more)
+  local out = { more }
+
+  for ext in pairs(PICTURES) do out[#out + 1] = ext end
+  return out
+end
 
 local function base(p) return tostring(p):match("([^/]+)$") or tostring(p) end
 local function dir_of(p)
@@ -1289,10 +1294,7 @@ local function open_one()
   local chooser = panel.open{
     start = path and dir_of(path) or "/Home/Photos",
     title = "Open",
-    filter = function(n)
-      return n:lower():match("%.paint$") ~= nil or is_picture(n)
-    end,
-    opens_folder = function(n) return n:lower():match("%.paint$") ~= nil end,
+    endings = picture_endings("paint"), folders = { "paint" },
     on_choose = function(p) win:before_replacing(function() open_path(p) end) end,
   }
 
@@ -1313,7 +1315,7 @@ local function place_one()
 
   local chooser = panel.open{
     start = "/Home/Photos", title = "Place Picture",
-    filter = is_picture,
+    endings = picture_endings(),
     on_choose = function(p)
       local l, why = place_picture(p, selected)
 

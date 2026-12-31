@@ -139,15 +139,9 @@ return function(ctx)
       maximise(win)
     else
       --
-      -- The close box. Asked first, taken by force second.
+      -- The close box. Asked first, ended by force second.
       --
-      -- The window is told, and a window that is listening tidies up
-      -- and goes. One that is not listening - the whole point of this
-      -- desktop being able to survive one - never answers, so the
-      -- request is remembered and collected on a later pass.
-      --
-      win.closing = sys.ticks() + OUT.close_grace
-      post(win, { type = "close" })
+      OUT.ask_to_close(win)
     end
   end
 

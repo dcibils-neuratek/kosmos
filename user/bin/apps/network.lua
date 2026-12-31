@@ -843,7 +843,7 @@ end
 local function choose_file()
   local chooser = use("/Kosmos/Libraries/panel.lua").open{
     start = "/Home/Downloads", title = "Add a VPN from its file",
-    filter = function(n) return n:lower():match("%.conf$") end,
+    endings = { "conf" },
     on_choose = function(path) add_from(path) end,
   }
 

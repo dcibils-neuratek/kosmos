@@ -948,11 +948,7 @@ function C:choose_file(title, take)
       take(path)
     end }
 
-  if chooser then
-    print(("mail: composer %s attach panel at %d,%d"):format(self.id, chooser.origin_x or 0,
-          (chooser.origin_y or 0) + (chooser.head_h or 0)))
-    chooser:run()
-  end
+  if chooser then chooser:run() end
 
   self.dirty = true
 end

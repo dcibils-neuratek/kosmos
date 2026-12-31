@@ -265,7 +265,7 @@ end
 local function choose_apk()
   local chooser = panel.open{
     start = "/Home/Downloads", title = "Install APK",
-    filter = function(name) return name:lower():match("%.apk$") ~= nil end,
+    endings = { "apk" },
     on_choose = function(path) offer(path) end,
   }
 

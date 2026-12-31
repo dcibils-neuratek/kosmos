@@ -40,6 +40,13 @@ local photos = {}
 -- WebP. AVIF, HEIF, TIFF and BMP join when the Picture Kit reads them.
 photos.KINDS = { png = true, jpg = true, jpeg = true, gif = true, webp = true }
 
+function photos.endings()
+  local out = {}
+
+  for ext in pairs(photos.KINDS) do out[#out + 1] = ext end
+  return out
+end
+
 function photos.is_picture(name)
   local ext = tostring(name or ""):match("^.+%.(%w+)$")
 

@@ -956,7 +956,7 @@ local function open_one()
   local chooser = panel.open{
     start = is_file(current) and dir_of(current) or "/Home",
     title = "Open",
-    filter = function(n) return photos.is_picture(n) end,
+    endings = photos.endings(),
     on_choose = function(chosen) open_path(chosen) end,
   }
 

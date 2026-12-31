@@ -1,3 +1,9 @@
+0.12.553  31 December 2026
+Open and Save: every application uses the new panel
+    An application that opens or saves a file no longer reads your folders to
+    show them to you. Closing its window while the panel is open brings the
+    panel to the front, so you keep your work.
+
 0.12.552  31 December 2026
 Open and Save: the panel is a program of its own
     A program held to its folders can open a file anywhere: you choose it, and

@@ -299,10 +299,7 @@ end
 local function choose_program()
   local chooser = panel.open{
     start = "/Home/Downloads", title = "Run Program",
-    filter = function(name)
-      local lower = name:lower()
-      return lower:match("%.exe$") ~= nil or lower:match("%.msi$") ~= nil
-    end,
+    endings = { "exe", "msi" },
     on_choose = function(path) offer(path) end,
   }
 

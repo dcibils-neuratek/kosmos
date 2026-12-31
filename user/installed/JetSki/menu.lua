@@ -96,10 +96,7 @@ return function(J)
       -- Where the page shown is, when it is a file; /Home otherwise.
       start = (J.page.address or ""):match("^file://(/.*)/[^/]*$") or "/Home",
       title = "Open File",
-      filter = function(name)
-        local n = name:lower()
-        return n:match("%.html?$") ~= nil or n:match("%.mhtm?l?$") ~= nil
-      end,
+      endings = { "html", "htm", "mhtml", "mht" },
       on_choose = function(path) J.win:focus_on(J.view) J.web.focus(true) J.visit(path) end,
     }
     if chooser then chooser:run() end

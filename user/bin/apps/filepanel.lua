@@ -82,7 +82,9 @@ function win:on_frame()
   if not fs.send(WM, { type = "panel_asked" }) then self:close() end
 end
 
-print(("filepanel: %s for %s, in %s"):format(q.mode, tostring(q.program), start or "/Home"))
+-- Where the panel's own part begins, for whoever drives it from outside.
+print(("panel: %s at %d,%d for %s, in %s"):format(q.mode, win.origin_x or 0,
+      (win.origin_y or 0) + (win.head_h or 0), tostring(q.program), start or "/Home"))
 win:run()
 
 -- Closed with nothing chosen.

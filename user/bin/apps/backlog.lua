@@ -1435,7 +1435,7 @@ end
 local function choose_picture()
   local chooser = use("/Kosmos/Libraries/panel.lua").open{
     start = form and form.captures and "/Home/Captures" or "/Home", title = "Add a picture",
-    filter = is_picture,
+    endings = { "png", "jpg", "jpeg" },
     on_choose = function(path) attach(path, "chosen") end,
   }
 

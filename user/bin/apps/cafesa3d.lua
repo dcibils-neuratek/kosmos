@@ -2323,7 +2323,7 @@ function SCRIPT.open_file()
 
   return FILE.panel("open", {
     title = "Open a script", start = start,
-    filter = function(name) return FILE.ext(name) == "lua" end,
+    endings = { "lua" },
     on_choose = function(path)
       local text, why = fs.read(path)
 
@@ -3986,18 +3986,12 @@ function FILE.save()
 end
 
 -- The panel runs until it is closed, as a dialog does; this window keeps
--- its last picture meanwhile. Where it opened is said, for whoever drives
--- Cafesa3D from outside (`tools/run_cafesa3d.py`).
+-- its last picture meanwhile.
 function FILE.panel(kind, spec)
   local chooser = use("/Kosmos/Libraries/panel.lua")[kind](spec)
 
   if not chooser then return false end
 
-  -- Where what the panel draws begins, under the header the kit gives it
-  -- (one window chrome, 7 October), for the harness that clicks in it.
-  print(("cafesa3d: %s panel at %d,%d"):format(kind, chooser.origin_x or 0,
-                                               (chooser.origin_y or 0)
-                                               + (chooser.head_h or 0)))
   chooser:run()
   return true
 end
@@ -4023,7 +4017,7 @@ function FILE.open()
 
   return FILE.panel("open", {
     title = "Open a scene", start = start,
-    filter = function(name) return FILE.ext(name) == "gltf" or FILE.ext(name) == "glb" end,
+    endings = { "gltf", "glb" },
     on_choose = function(path)
       local bytes, why = fs.read(path)
 
@@ -4056,14 +4050,13 @@ FILE.KIT = { read_stl = k3.read_stl, read_obj = k3.read_obj, read_fbx = k3.read_
 -- reader, anything else by the translator that reads it.
 function FILE.import()
   local start = FILE.path and FILE.dir(FILE.path) or "/Home"
+  local endings = FILE.formats.endings()
+
+  endings[#endings + 1], endings[#endings + 2] = "gltf", "glb"
 
   return FILE.panel("open", {
     title = "Import", start = start,
-    filter = function(name)
-      local ext = FILE.ext(name)
-
-      return ext == "gltf" or ext == "glb" or FILE.formats.reader_for(ext) ~= nil
-    end,
+    endings = endings,
     on_choose = function(path)
       local bytes, why = fs.read(path)
       local ext, loaded = FILE.ext(path), nil

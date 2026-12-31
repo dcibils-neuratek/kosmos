@@ -164,7 +164,7 @@ def main():
 
         def panel_button(kind, since):
             """The Open or Save panel's button, at its bottom right."""
-            at = said("cafesa3d: %s panel at " % kind, since, 30)
+            at = said("panel: %s at " % kind, since, 30)
             m = re.match(r"(\d+),(\d+)", at or "")
 
             if not m:

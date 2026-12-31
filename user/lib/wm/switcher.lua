@@ -305,8 +305,7 @@ return function(ctx)
     if not a then return end
 
     for _, win in ipairs(a.wins) do
-      win.closing = sys.ticks() + OUT.close_grace
-      post(win, { type = "close" })
+      OUT.ask_to_close(win)
     end
 
     print("wm: switcher quit " .. a.name)

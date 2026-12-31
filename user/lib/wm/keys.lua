@@ -177,8 +177,7 @@ return function(ctx)
     -- (`docs/release1.md` R1-8).
     --
     if win and not win.backdrop and not win.strip then
-      win.closing = sys.ticks() + OUT.close_grace
-      post(win, { type = "close" })
+      OUT.ask_to_close(win)
     end
   end
 

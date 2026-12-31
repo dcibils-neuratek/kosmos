@@ -152,6 +152,13 @@ return function(env)
     end
   end
 
+  -- The process showing the panel that process `pid` waits for, or nil.
+  function M.open_for(pid)
+    local p = pid and panels[pid]
+
+    return p and p.who and not p.answer and p.pid or nil
+  end
+
   -- When `step` has something to look at next, or nil.
   function M.deadline()
     local soonest

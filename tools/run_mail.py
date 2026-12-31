@@ -1797,7 +1797,7 @@ def part5(image):
         time.sleep(1)
         click(*at("at", chip))
         menu_item(2, mark)                       # Save...
-        guest.wait_for_line("mail: save panel at ", "the Save window", mark)
+        guest.wait_for_line("panel: save at ", "the Save window", mark)
         time.sleep(1.5)
         key("ret")                               # its own name, in Downloads
         said["saved"] = guest.wait_for_line("mail: saved photos.bin to ", "the file saved", mark)
@@ -1828,7 +1828,7 @@ def part5(image):
         typed("Here.")
         mark = len(guest.seen)
         click(*at("attach", where), ox=cx, oy=cy)
-        guest.wait_for_line("mail: composer %s attach panel at " % cid, "the Open window", mark)
+        guest.wait_for_line("panel: open at ", "the Open window", mark)
         time.sleep(1.5)
         key("ret")                               # the one file there
         said["attached"] = guest.wait_for_line("mail: composer %s attached " % cid, "the file attached", mark)
@@ -1880,7 +1880,7 @@ use("/Kosmos/Libraries/wmproto.lua").copy_kinds{ picture = s }''', "/Temporary/c
         # The press is answered once the Save window closes, so it is sent
         # and its answer read after Return.
         session.sock.sendall("/Temporary/press.lua press|menu/message/Save as PDF\u2026\r\n".encode())
-        guest.wait_for_line("mail: save panel at ", "the Save window for the PDF", mark)
+        guest.wait_for_line("panel: save at ", "the Save window for the PDF", mark)
         time.sleep(1.5)
         key("ret")
         said["pdf"] = guest.wait_for_line("mail: saved as PDF to ", "the PDF written", mark)
@@ -5312,8 +5312,11 @@ def part18(image):
             if re.search(r"mail: (folder sheet|choose a mailbox|add account)", guest.seen[mark:]):
                 if " ok " not in script("press", "button/Cancel"):
                     fails.append("no Cancel after %s" % address)
-            # The Save window has a loop of its own, and Mail waits for it.
-            if "mail: save panel at " in guest.seen[mark:]:
+            # The Save window is another process, and Mail waits for it.
+            time.sleep(0.3)
+            guest._read_available()
+            if "launching /Kosmos/Apps/filepanel.lua" in guest.seen[mark:]:
+                guest.wait_for_line("panel: save at ", "the Save window", mark)
                 session.run('automate press "Save as PDF" Cancel')
             if " ok " not in script("read", "list/Messages"):
                 fails.append("Mail did not answer after %s" % address)

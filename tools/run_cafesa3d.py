@@ -877,7 +877,7 @@ def main():
             # their buttons, which sit where `panel.lua` puts them in a window
             # whose place Cafesa3D says.
             def panel_button(kind, since):
-                at = said("cafesa3d: %s panel at " % kind, since, 30)
+                at = said("panel: %s at " % kind, since, 30)
                 m = re.match(r"(\d+),(\d+)", at or "")
 
                 if not m:
@@ -1283,7 +1283,7 @@ def main():
             # triangle skipped and named, and Cafesa3D still there to say so.
             mark = len(guest.seen)
             dots_row("Open…")
-            at = said("cafesa3d: open panel at ", mark, 30)
+            at = said("panel: open at ", mark, 30)
             m = re.match(r"(\d+),(\d+)", at or "")
             check(m is not None, "the dots' Open... did not open the panel for the broken scene")
 
@@ -1308,7 +1308,7 @@ def main():
             # parts; then the lot exported as STL - a binary STL is 84 bytes and
             # 50 a triangle - and that file imported back.
             def import_row(row, since):
-                at_ = said("cafesa3d: open panel at ", since, 30)
+                at_ = said("panel: open at ", since, 30)
                 m_ = re.match(r"(\d+),(\d+)", at_ or "")
 
                 if m_:

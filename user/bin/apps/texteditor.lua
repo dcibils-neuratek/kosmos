@@ -261,7 +261,6 @@ function save_as(after)
   if not fs.getattr(start) then start = "/Home" end
 
   local chooser = panel.save{
-    apart = true,
     start = start,
     name = name_to_save(),
     on_choose = function(chosen)
@@ -330,7 +329,6 @@ end
 
 local function open_file()
   local chooser = panel.open{
-    apart = true,
     start = path and files.parent(path) or (fs.getattr(DOCUMENTS) and DOCUMENTS or "/Home"),
     on_choose = open_document,
   }

@@ -110,6 +110,17 @@ function formats.reader_for(ext)
   return reader_in(formats.translators(), ext)
 end
 
+-- The endings of every file a translator reads, for the Open panel.
+function formats.endings()
+  local out = {}
+
+  for _, t in ipairs(formats.translators()) do
+    for _, e in ipairs(type(t.read) == "function" and t.reads or {}) do out[#out + 1] = e end
+  end
+
+  return out
+end
+
 -- What a file shows as, or nil when nothing here reads it. `attrs`, its
 -- attributes, saves asking for them. A person's own translators are not run.
 function formats.kind(path, attrs)

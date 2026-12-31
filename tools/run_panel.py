@@ -43,7 +43,6 @@ sys.sleep(1000)
 local function ask(what, mode, spec)
   local got
 
-  spec.apart = true
   spec.on_choose = function(path) got = path end
   spec.on_cancel = function() got = "cancelled" end
 
@@ -92,7 +91,7 @@ ask("pressed", "open", { start = "/Home/Private", title = "Press One" })
 print("PROBE " .. "done")
 
 fs.send("/Running/wm", { type = "launch", program = "texteditor" })
-local c = panel.open{ apart = true, start = "/Home/Private", title = "Orphan" }
+local c = panel.open{ start = "/Home/Private", title = "Orphan" }
 print("ORPHAN " .. "asked")
 sys.sleep(700)
 '''
@@ -193,9 +192,24 @@ def main():
         guest.sendkey("ctrl-shift-s")
         panel("Save", ["ret"], since, "replace")
         guest.wait_for("panel: replace letter.txt?", "Replace asked", since)
+
+        # Its own close button, with the panel open: nothing of it is lost.
+        since = len(guest.seen)
+        at = [m for m in re.finditer(r"wm: window ([^\r\n]*Text Editor) at (\d+),(\d+) (\d+)x(\d+)", guest.seen)][-1]
+        left, top, wide = int(at.group(2)), int(at.group(3)), int(at.group(4))
+        guest.mouse_to(*R._to_tablet(left + wide - 23, top + 23, 1920, 1080))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.1)
+        guest.mouse_button(False)
+        guest.wait_for("waits for its panel", "the editor to stay for its panel", since)
+        time.sleep(2.5)
+        guest._read_available()
+        check("not responding" not in guest.seen[since:] and "closed letter.txt" not in guest.seen[since:],
+              "closing the editor with its panel open ended it")
         with open(SHOT % "replace", "wb") as f:
             f.write(guest.screendump())
-        check("filepanel: save for /Kosmos/Apps/texteditor.lua, in /Home/Documents" in guest.seen,
+        check(re.search(r"panel: save at \d+,\d+ for /Kosmos/Apps/texteditor.lua, in /Home/Documents", guest.seen),
               "Save As did not start in the letter's folder")
     except R.Failure as e:
         failed.append(str(e)[:600])
@@ -210,7 +224,7 @@ def main():
                        ("another's answer", "nobody asked for a panel")):
         check(said(what) == want, "%s: %s, where %s was due" % (what, said(what), want))
 
-    check(said("nowhere") == "cancelled" and "filepanel: open for /Home/held.lua, in /Home\r" in guest.seen,
+    check(said("nowhere") == "cancelled" and re.search(r"panel: open at \d+,\d+ for /Home/held.lua, in /Home\r", guest.seen),
           "a folder that is not there: " + said("nowhere"))
     check(re.search(r"^PRESSER .*only a person answers this", guest.seen, re.M), "pressing it was not refused")
     check("stack traceback" not in guest.seen, "a program failed")

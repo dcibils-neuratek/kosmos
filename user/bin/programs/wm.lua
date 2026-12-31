@@ -9427,6 +9427,25 @@ OUT.panels = use("/Kosmos/Libraries/wm/panels.lua"){
   end,
 }
 
+-- Asks a window to close, as its close button does: one that is listening
+-- tidies up and goes, and one that is not is ended after `close_grace`. A
+-- program with the Open and Save window up is waiting for a person, so that
+-- window comes to the front instead.
+function OUT.ask_to_close(win)
+  local shown = OUT.panels.open_for(win.pid)
+
+  for _, other in ipairs(windows) do
+    if shown and other.pid == shown then
+      raise(other)
+      print("wm: " .. tostring(win.title) .. " waits for its panel")
+      return
+    end
+  end
+
+  win.closing = sys.ticks() + OUT.close_grace
+  post(win, { type = "close" })
+end
+
 handlers.panel = function(req) return OUT.panels.ask(sys.sender(), req) end
 handlers.panel_wait = function(_, who) return OUT.panels.wait(sys.sender(), who, DEFER) end
 handlers.panel_asked = function() return OUT.panels.asked(sys.sender()) end
