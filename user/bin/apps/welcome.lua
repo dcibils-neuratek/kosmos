@@ -5,6 +5,7 @@
 -- kosmos: name Welcome
 -- kosmos: section System
 -- kosmos: about Kosmos introduced, and what changed in each version.
+-- kosmos: folders Preferences/welcome, Preferences/clock, Preferences/keyboard, Preferences/timesync, Apps read, Deskbar read, System/offered.txt read
 --
 -- Welcome: Kosmos introduced to the person using it, and what changed in
 -- each update (`docs/welcome.md`, drawn as `docs/welcome.html`).

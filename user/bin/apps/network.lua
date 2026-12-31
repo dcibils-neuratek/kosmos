@@ -14,6 +14,7 @@
 -- kosmos: place ethernet | Ethernet | cable wired address router dns
 -- kosmos: place wifi | Wi-Fi | wireless internet
 -- kosmos: place vpn | VPN | wireguard private
+-- kosmos: folders Preferences/network, Preferences/VPN, Preferences/vpn-on
 -- What this machine is on the network, and how to change it.
 --
 --   wm network

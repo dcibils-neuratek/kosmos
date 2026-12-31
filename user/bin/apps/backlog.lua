@@ -6,6 +6,7 @@
 -- kosmos: name Kosmos Backlog
 -- kosmos: section Development
 -- kosmos: about Bugs, fixes and ideas for Kosmos, written down while using it
+-- kosmos: folders Backlog, Captures read
 --
 -- Kosmos Backlog's window (`docs/backlog.md` B3 and B4, drawn in
 -- `docs/backlog.html`). The sidebar chooses what the list shows, the list

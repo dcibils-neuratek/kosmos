@@ -56346,3 +56346,8 @@ Kit's table full: "there is no room to write it".
 
 Xavier's four suites, `x86-llmmon` and `x86-confine` pass with Xavier and
 `models` held. `x86-xavierasks` covers Export, through the Save panel.
+
+## 18.1472 Eight more applications held (0.12.560)
+
+Passwords, Network, Backlog, Quick Settings, Automations, Welcome, Servers and
+Sandboxes have their `folders` line. Each one's own suites pass with it.

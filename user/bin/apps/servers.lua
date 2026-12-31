@@ -13,6 +13,7 @@
 -- kosmos: place vnc | Screen sharing | vnc remote
 -- kosmos: place chat | Chat server | irc people rooms
 -- kosmos: place sharing | File sharing | smb folders network
+-- kosmos: folders www read, Keys, Preferences/servers
 -- Every network server this machine can run, in one window.
 --
 --   wm servers

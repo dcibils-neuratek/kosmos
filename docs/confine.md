@@ -416,6 +416,13 @@ in its own library.
 Trash and the three settings files of its services. `models`, which it starts
 to search and download, is held to the models folder.
 
+**Eight more are held since 0.12.560**: Passwords (no folder of its own),
+Network, Backlog, Quick Settings, Automations, Welcome, Servers and Sandboxes.
+Three of them hand names of folders to a program that reaches all of `/Home`:
+Servers to `smbd`, Sandboxes to `sandbox`, Automations to `autod`. A fault in
+one of those three could still name any folder, so D7's record of what a
+person allowed has to cover the folders they share too.
+
 A window's worker copies the program's mounts when it starts. `window:ask`
 now tells it of the files given since, with the next job.
 

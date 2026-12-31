@@ -7,6 +7,7 @@
 -- kosmos: section Work
 -- kosmos: about Tasks strung together and run on a trigger
 -- kosmos: opens automation
+-- kosmos: folders Automations
 --
 -- Automations: tasks strung together and run on a trigger, as drawn in
 -- `docs/automations.html` (`docs/automations.md` A4).
