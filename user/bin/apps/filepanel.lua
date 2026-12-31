@@ -34,8 +34,9 @@ end
 local answered = false
 
 -- Hands `path` to the program that asked. One held to its folders gets a
--- capability to it, unless it reaches it already.
-local function hand(path, as)
+-- capability to it, to change unless `how` is "r", or none when it reaches it
+-- already.
+local function hand(path, as, how)
   local answer, cap = { type = "panel_answer", chosen = path, as = as }, nil
   local held, why = fs.held(q.asker)
 
@@ -43,7 +44,7 @@ local function hand(path, as)
     print("filepanel: " .. tostring(why))
     answer.chosen = nil
   elseif held and path:sub(1, 6) == "/Home/" and fs.reaches(held, path) ~= "w" then
-    cap, answer.given = fs.narrow({ "w" .. path })
+    cap, answer.given = fs.narrow({ (how or "w") .. path })
 
     if not cap or not fs.narrow_for(cap, q.asker) then
       print("filepanel: couldn't hand over the file: " .. tostring(answer.given))
@@ -56,6 +57,79 @@ local function hand(path, as)
   local ok, no = fs.send(WM, answer, cap)
 
   if not ok then print("filepanel: " .. tostring(no)) end
+end
+
+--------------------------------------------------------------------------
+-- What each program was given, for Open Recent another day: a line a file,
+-- "r" or "w" and its path, newest first. No program held to its folders
+-- reaches these lists.
+--------------------------------------------------------------------------
+
+local LISTS, MOST = "/Home/System/Handed", 64
+
+local function list_of(program)
+  return ("%s/%s.txt"):format(LISTS, tostring(program):sub(2):gsub("/", "-"))
+end
+
+local function handed()
+  local text = fs.read(list_of(q.program))
+  local list = {}
+
+  for how, path in (type(text) == "string" and text or ""):gmatch("([rw])(/Home/[^\n]+)") do
+    list[#list + 1] = { how = how, path = path }
+  end
+
+  return list
+end
+
+-- Remembers a file the program reaches now, unless its own folders reach it.
+local function keep(path)
+  local held, own = fs.held(q.asker), fs.folders_of(q.program)
+  local how = held and fs.reaches(held, path)
+
+  if not how or own and fs.reaches(own, path) == how then return end
+
+  local lines = { how .. path }
+
+  for _, e in ipairs(handed()) do
+    if e.path ~= path and #lines < MOST then lines[#lines + 1] = e.how .. e.path end
+  end
+
+  for _, folder in ipairs({ "/Home/System", LISTS }) do
+    if not fs.getattr(folder) then fs.send(folder, { type = "mkdir" }) end
+  end
+
+  local ok, why = fs.write(list_of(q.program), table.concat(lines, "\n") .. "\n")
+
+  print(("filepanel: %s for %s: %s"):format(ok and "remembered" or "couldn't remember", q.program,
+        ok and path or tostring(why)))
+end
+
+-- Gives back a file the program had before.
+local function again(path)
+  for _, e in ipairs(handed()) do
+    if e.path == path and fs.getattr(path) then
+      print(("filepanel: gave %s back to %s"):format(path, q.program))
+      return hand(path, nil, e.how)
+    end
+  end
+
+  fs.send(WM, { type = "panel_answer" })
+end
+
+if q.mode == "keep" or q.mode == "again" then
+  local path = tostring(q.start)
+
+  if path:match("^/Home/.") and not (path .. "/"):find("/%.%.?/") then
+    if q.mode == "keep" then keep(path) else again(path) end
+  end
+
+  return
+end
+
+-- A place a person's documents go is made the first time one is saved.
+if q.mode == "save" and q.start == "/Home/Documents" and not fs.getattr(q.start) then
+  fs.send(q.start, { type = "mkdir" })
 end
 
 local start = type(q.start) == "string" and q.start:sub(1, 1) == "/" and fs.getattr(q.start) and q.start

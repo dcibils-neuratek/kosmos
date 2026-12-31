@@ -337,7 +337,7 @@ Order: the request and the program with one caller (the Text Editor), its
 suite, then the rest, then `folders` lines for the applications this lets be
 held. Recents last.
 
-**Built, but for Recents (0.12.552, 0.12.553).** `panel.lua` asks, `filepanel.lua`
+**Built (0.12.552 to 0.12.554).** `panel.lua` asks, `filepanel.lua`
 draws with `panelview.lua`, and `wm/panels.lua` stands between them: it starts
 the panel, takes the answer from that process alone and passes on the
 capability that came with it. Every application asks this way, and lists the
@@ -356,8 +356,24 @@ capability that came with it. Every application asks this way, and lists the
 
 Still to do: a program the held one starts from its own prompt does not reach
 the files the panel gave, since `ns.narrow` takes paths from one capability.
-The Text Editor has no `folders` line yet: Open Recent needs its files back
-the next day.
+
+**Open Recent asks again.** `panel.keep(path)` remembers a file the program
+reaches at that moment, whether it came from the panel or from Tracker, and
+`panel.again(path)` gives it back another day. `filepanel.lua` does both
+without a window. It keeps a list for each program in `/Home/System/Handed`,
+64 files at most, which no held program reaches, and it checks with the disk
+server what the program holds before it remembers anything. Nothing is handed
+over when a program starts, so an old file is out of its reach until it asks.
+
+- The list goes by the program's path. A changed file at that path inherits
+  it, until D7 ties what a person allowed to the file's contents.
+- A file deleted and made again under the same name is given back too.
+- App Access should show the list and let a person clear it.
+
+The Text Editor and the PDF Viewer have their lines now. What the Text Editor
+gives up: a link to a file beside the document opens the panel in that folder
+instead of the file. Show in Tracker still works, because a held program may
+have Tracker show the folder of a file it reaches (`IMAGES.shows`).
 
 ### C7. The rest of what every program is handed
 
@@ -431,7 +447,7 @@ reach the file, and that Tracker and a Terminal still see everything.
 | C3 | Mounting a narrowed door, made-up parents, `fs.narrow` | the namespace kit, `files.lua` |
 | C4 | init hands out folders; every header audited | `user/init/init.lua`, every app |
 | C5 | Drops carry a door | `tracker.lua`, `fileview.lua`, `wm.lua` |
-| C6 | The Open and Save panel in its own process (built), and remembered Recents | `user/lib/panel.lua`, `user/bin/apps/filepanel.lua`, `user/lib/wm/panels.lua` |
+| C6 | The Open and Save panel in its own process and remembered Recents (built) | `user/lib/panel.lua`, `user/bin/apps/filepanel.lua`, `user/lib/wm/panels.lua` |
 | C7 | Raw blocks, `/Sandboxes`, `/Models`, USB and the GPU only by declaration | `user/init/init.lua` |
 | C8 | `x86-confine` | `tools/run_confine.py` |
 

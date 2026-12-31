@@ -6,6 +6,7 @@
 -- kosmos: section Work
 -- kosmos: about A PDF as it was typeset, page after page
 -- kosmos: opens pdf
+-- kosmos: folders none
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --
 -- A PDF, as it was typeset: the whole document as one column of pages.
@@ -1152,6 +1153,8 @@ local function keep_place(force)
 end
 
 local function open(file)
+  panel.again(file)
+
   local attrs, why = fs.getattr(file)
 
   if not attrs then
@@ -1242,6 +1245,8 @@ local function open(file)
   current, top, left = 1, 0, 0
   print(("pdfview: %s, %d pages, %d in its contents, read in %d ms"):format(file, #sizes,
         #contents, (sys.ticks() - started) // PER_MS))
+
+  panel.keep(file)
 
   -- **Opened where it was left**: its zoom, a page at a time or not, its
   -- page and how far down it.

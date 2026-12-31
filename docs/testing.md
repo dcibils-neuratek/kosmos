@@ -56287,3 +56287,14 @@ The panel prints where it is (`panel: open at x,y for <program>, in
 `x86-panel` also presses the Text Editor's close button while its Save panel
 is up, waits longer than the window manager gives a window to answer, and
 checks that the editor is still there.
+
+## 18.1466 Open Recent for a program held to its folders (0.12.554)
+
+`x86-panel` starts its held program a second time. The file it was given the
+first time comes back when it asks, with the change it made. The file beside
+it does not, though the program had asked to remember that one too, and it
+can't read the lists. The same program may have Tracker show the folder of a
+file it was given, and no other folder.
+
+The Text Editor in that suite now has a `folders` line, so its letter is
+opened, saved and remembered through the panel alone.

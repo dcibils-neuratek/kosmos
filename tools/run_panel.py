@@ -33,6 +33,19 @@ local auto = use("/Kosmos/Libraries/automate.lua")
 
 local function say(what, got) print(NAME .. " " .. what .. ": " .. tostring(got)) end
 
+-- The same program another day: what it was given comes back, and only that.
+if args == "later" then
+  NAME = "LATER"
+  say("before", fs.read("/Home/Private/a.txt"))
+  say("asks for it", panel.again("/Home/Private/a.txt"))
+  say("reads it", fs.read("/Home/Private/a.txt"))
+  say("asks for the neighbour", panel.again("/Home/Private/b.txt"))
+  say("reads the neighbour", fs.read("/Home/Private/b.txt"))
+  say("reads the lists", fs.list("/Home/System/Handed"))
+  print("LATER " .. "done")
+  return
+end
+
 for _ = 1, 400 do
   if fs.getattr("/Running/wm") then break end
   sys.sleep(25)
@@ -61,6 +74,16 @@ say("writes it", fs.write("/Home/Private/a.txt", "changed") and fs.read("/Home/P
 say("its neighbour", fs.read("/Home/Private/b.txt"))
 say("its folder", #(fs.list("/Home/Private") or {}))
 say("deletes the neighbour", fs.send("/Home/Private/b.txt", { type = "delete" }))
+panel.keep("/Home/Private/a.txt")
+panel.keep("/Home/Private/b.txt")
+
+local function show(what, folder)
+  local r, why = fs.send("/Running/wm", { type = "launch", program = "tracker", args = folder })
+  say(what, r and "shown" or why)
+end
+
+show("shows its folder", "/Home/Private")
+show("shows another", "/Home/Other/x")
 ask("save", "save", { start = "/Home/Private", title = "Keep One", name = "new.txt" })
 say("saves", fs.write("/Home/Private/new.txt", "new") and fs.read("/Home/Private/new.txt"))
 ask("cancel", "open", { start = "/Home/Private", title = "Leave One" })
@@ -90,6 +113,7 @@ run("/Home/Papers/presser.lua", "", true)
 ask("pressed", "open", { start = "/Home/Private", title = "Press One" })
 print("PROBE " .. "done")
 
+fs.send("/Running/wm", { type = "launch", program = "/Home/held.lua", args = "later", wait = false })
 fs.send("/Running/wm", { type = "launch", program = "texteditor" })
 local c = panel.open{ start = "/Home/Private", title = "Orphan" }
 print("ORPHAN " .. "asked")
@@ -114,6 +138,7 @@ def main():
     put("/Home/Private/a.txt", "first")
     put("/Home/Private/b.txt", "second")
     put("/Home/Private/c.doc", "third")
+    put("/Home/Other/x/d.txt", "fourth")
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
                     "create", disk, "32"] + held, check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
@@ -152,8 +177,8 @@ def main():
         time.sleep(0.1)
         guest.mouse_button(False)
 
-    def said(what):
-        m = re.search(r"^HELD %s: (.*?)\r?$" % re.escape(what), guest.seen, re.M)
+    def said(what, name="HELD"):
+        m = re.search(r"^%s %s: (.*?)\r?$" % (name, re.escape(what)), guest.seen, re.M)
         return m.group(1) if m else "nothing"
 
     try:
@@ -176,6 +201,7 @@ def main():
         guest.sendkey("ret")
         guest.wait_for("PROBE done", "the probe's end", since)
         guest.wait_for("wm: window Orphan at ", "the last panel", since)
+        guest.wait_for("LATER done", "what it has another day", since)
         guest.wait_for("wm: closed Orphan", "it to close when its program ended", since)
 
         # The Text Editor: Ctrl O, the letter chosen, a word typed and saved.
@@ -189,6 +215,8 @@ def main():
             guest.sendkey(k)
             time.sleep(0.15)
         guest.wait_for("texteditor: saved 1 lines to /Home/Documents/letter.txt", "it to save there", since)
+        guest.wait_for("filepanel: remembered for /Kosmos/Apps/texteditor.lua: /Home/Documents/letter.txt",
+                       "the letter kept for Open Recent", since)
         guest.sendkey("ctrl-shift-s")
         panel("Save", ["ret"], since, "replace")
         guest.wait_for("panel: replace letter.txt?", "Replace asked", since)
@@ -219,10 +247,15 @@ def main():
 
     for what, want in (("before", "nil"), ("open", "/Home/Private/a.txt"), ("reads it", "first"),
                        ("writes it", "changed"), ("its neighbour", "nil"), ("save", "/Home/Private/new.txt"),
-                       ("saves", "new"), ("cancel", "cancelled"), ("deletes the neighbour", "nil"),
+                       ("saves", "new"), ("cancel", "cancelled"), ("shows its folder", "shown"),
+                       ("shows another", "/Kosmos/Apps/tracker.lua: the program that asked for it has no access to /Home/Other/x"), ("deletes the neighbour", "nil"),
                        ("another's question", "nobody asked for a panel"),
                        ("another's answer", "nobody asked for a panel")):
         check(said(what) == want, "%s: %s, where %s was due" % (what, said(what), want))
+
+    for what, want in (("before", "nil"), ("asks for it", "true"), ("reads it", "changed"),
+                       ("asks for the neighbour", "nil"), ("reads the neighbour", "nil"), ("reads the lists", "nil")):
+        check(said(what, "LATER") == want, "later, %s: %s, where %s was due" % (what, said(what, "LATER"), want))
 
     check(said("nowhere") == "cancelled" and re.search(r"panel: open at \d+,\d+ for /Home/held.lua, in /Home\r", guest.seen),
           "a folder that is not there: " + said("nowhere"))
@@ -233,12 +266,12 @@ def main():
         for f in failed:
             print("panel: FAIL: " + f)
         print("\n".join(l for l in guest.seen.splitlines()
-                        if re.search(r"HELD|PRESSER|panel|ASKS|rror|traceback|ORPHAN", l))[-5000:])
+                        if re.search(r"HELD|LATER|PRESSER|panel|ASKS|rror|traceback|ORPHAN", l))[-5000:])
         print("FAIL: the Open and Save window in its own process")
         return 1
 
     print("PASS: %d checks: a held program gets the file a person chose and nothing beside it, only a person "
-          "presses the panel, and the Text Editor opens and saves through it" % checks)
+          "presses the panel, what it was given comes back another day, and the Text Editor opens and saves through it" % checks)
     return 0
 
 

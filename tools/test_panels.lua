@@ -78,4 +78,17 @@ panels.wait(app, "w4", "held")
 check(not replies[4].reply.ok, "one that did not start")
 check(panels.deadline() == nil, "nothing left to look at")
 
+-- One that remembers a file stands beside the panel, and nobody waits.
+running = { { id = 5 }, { id = 6 }, { id = 7 } }
+panels.ask(app, { mode = "open", title = "Beside" })
+tell(true, 6)
+panels.ask(app, { mode = "keep", start = "/Home/x" })
+tell(true, 7)
+check(panels.asked(shown).title == "Beside" and panels.asked(other).mode == "keep", "a file kept beside a panel")
+running = { { id = 5 }, { id = 6 } }
+now = now + 20
+panels.step()
+running[3] = { id = 7 }
+check(panels.asked(shown).ok and not panels.asked(other).ok, "the one that remembered is over")
+
 print(("PASS: %d checks of the Open and Save window's requests"):format(checks))

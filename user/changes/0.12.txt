@@ -1,3 +1,8 @@
+0.12.554  31 December 2026
+Security: the Text Editor and the PDF Viewer reach only the files you open
+    They read their own settings and the documents you choose, and nothing
+    else in your folders. Open Recent still opens what you had before.
+
 0.12.553  31 December 2026
 Open and Save: every application uses the new panel
     An application that opens or saves a file no longer reads your folders to

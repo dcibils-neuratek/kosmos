@@ -5776,6 +5776,18 @@ function IMAGES.reaches(list, path)
   return best
 end
 
+-- Whether the program at `path` only shows `folder` to a person, who drives
+-- it: Tracker, for a folder with something in it that `list` reaches.
+function IMAGES.shows(path, list, folder)
+  if path ~= "/Kosmos/Apps/tracker.lua" then return false end
+
+  for _, p in ipairs(list) do
+    if p:sub(2):lower():match("^(.*)/") == folder:lower() then return true end
+  end
+
+  return false
+end
+
 -- The files of `/Home` an argument string names, the whole of it or a word
 -- of it, quoted or not (`files.quote`): those that are there, or `any`.
 function IMAGES.files_in(ns, args, cwd, any)
@@ -5841,7 +5853,8 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker)
     if said > #files then return nil, "the program that asked for it names a file unclearly" end
 
     for _, file in ipairs(files) do
-      if (file .. "/"):find("/%.%.?/") or not IMAGES.reaches(asker, file) then
+      if (file .. "/"):find("/%.%.?/")
+         or not (IMAGES.reaches(asker, file) or IMAGES.shows(path, asker, file)) then
         return nil, "the program that asked for it has no access to " .. file
       end
     end

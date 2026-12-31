@@ -8,6 +8,7 @@
 -- kosmos: about Documents in plain text or Markdown
 -- kosmos: opens txt md conf log
 -- kosmos: words notes write
+-- kosmos: folders Preferences/spelling
 --
 -- **Text Editor**: documents, in plain text or Markdown (`roadmap.md` 6zs,
 -- drawn first as `docs/texteditor.html`).
@@ -88,6 +89,7 @@ end
 -- documents library's (`recentdocs.lua`), which the PDF Viewer keeps too.
 local function remember(p)
   settings.recent = recentdocs.add(settings.recent, p, nil, RECENT)
+  panel.keep(p)
   keep_settings()
 end
 
@@ -248,17 +250,9 @@ end
 
 function save_as(after)
   --
-  -- **`/Home/Documents` first**, made if it is missing, as Tracker makes the
-  -- places it keeps: a folder that only exists once somebody thinks to make
-  -- it is a folder nobody makes.
+  -- `/Home/Documents` first; the panel makes it when it is missing.
   --
   local start = path and files.parent(path) or DOCUMENTS
-
-  if not path and not fs.getattr(DOCUMENTS) then
-    fs.send(DOCUMENTS, { type = "mkdir" })
-  end
-
-  if not fs.getattr(start) then start = "/Home" end
 
   local chooser = panel.save{
     start = start,
@@ -305,6 +299,12 @@ end
 -- A document into this window when this one holds nothing yet; into a
 -- window of its own otherwise.
 local function open_document(p)
+  if not panel.again(p) then
+    note = ("could not open %s: Open it once more to choose it"):format(base(p))
+    header.sub = note
+    return
+  end
+
   if path or page.dirty or page:content() ~= "\n" then return launch(p) end
 
   local got, why = fs.read(p)
@@ -329,7 +329,7 @@ end
 
 local function open_file()
   local chooser = panel.open{
-    start = path and files.parent(path) or (fs.getattr(DOCUMENTS) and DOCUMENTS or "/Home"),
+    start = path and files.parent(path) or DOCUMENTS,
     on_choose = open_document,
   }
 
@@ -358,6 +358,14 @@ function open_link(address)
   local to = files.abs((address:gsub("#.*$", "")), path and files.parent(path) or DOCUMENTS)
   local attrs = fs.getattr(to)
   local program = attrs and (attrs.kind == "directory" and "tracker" or filetypes.opener(to, attrs))
+
+  -- One it does not reach, or that is not there: the panel, in its folder.
+  if not attrs and fs.confined then
+    local chooser = panel.open{ start = files.parent(to), title = "Open " .. base(to), on_choose = launch }
+
+    if chooser then chooser:run() end
+    return
+  end
 
   if not attrs then return failed("there is no such file") end
   if not program then return failed("nothing opens that kind of file") end

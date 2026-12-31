@@ -61,6 +61,28 @@ local function ask(spec, mode)
   return chooser
 end
 
+-- For a program held to its folders. `keep` remembers a file it reaches, so
+-- that `again` can give it back another day, from Open Recent. `again` is
+-- true when the program reaches `path`, asking for it first if it has to.
+local kept = {}
+
+function panel.keep(path)
+  if not fs.confined or kept[path] then return end
+
+  kept[path] = true
+  fs.send(WM, { type = "panel", mode = "keep", start = path })
+end
+
+function panel.again(path)
+  if not fs.confined or fs.getattr(path) then return true end
+
+  local got
+  local asked = ask({ start = path, on_choose = function() got = true end }, "again")
+
+  if asked then asked:run() end
+  return got
+end
+
 function panel.save(spec)  return ask(spec, "save") end
 function panel.open(spec)  return ask(spec, "open") end
 function panel.folder(spec) return ask(spec, "folder") end

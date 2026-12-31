@@ -8,8 +8,10 @@ return function(env)
   local PROGRAM = "/Kosmos/Apps/filepanel.lua"
   local LOOK_S = 1            -- how often a panel that is waited for is looked at
   local M = {}
-  local panels = {}           -- the asker's process -> its panel
+  local panels = {}           -- the asker's process -> its panel, and the files it keeps
 
+  -- `keep` and `again` are for Open Recent and show nothing.
+  local MODES = { open = true, save = true, folder = true, keep = true, again = true }
   local TEXT = { start = 512, title = 80, name = 255, button = 40, as_value = 40 }
 
   local function text(v, most)
@@ -28,7 +30,7 @@ return function(env)
   local function forget(p)
     if p.cap then sys.release(p.cap) end
     p.cap = nil
-    if panels[p.asker] == p then panels[p.asker] = nil end
+    if panels[p.key] == p then panels[p.key] = nil end
   end
 
   -- Gives the answer to the asker once there is one and it waits for it.
@@ -45,11 +47,12 @@ return function(env)
 
     local mode = req.mode
 
-    if mode ~= "open" and mode ~= "save" and mode ~= "folder" then
-      return { ok = false, error = "a panel opens, saves or chooses a folder" }
-    end
+    if not MODES[mode] then return { ok = false, error = "a panel has no such use" } end
 
-    local p = { asker = from.id, program = from.from, mode = mode,
+    -- One that only remembers a file is waited for by nobody, and stands
+    -- beside the panel the program may have open.
+    local key = mode == "keep" and from.id .. " keep " .. tostring(req.start) or from.id
+    local p = { asker = from.id, key = key, program = from.from, mode = mode,
                 x = math.tointeger(req.x), y = math.tointeger(req.y) }
 
     for k, most in pairs(TEXT) do p[k] = text(req[k], most) end
@@ -76,8 +79,10 @@ return function(env)
     end
 
     -- A second one takes the place of the first, whose window closes.
-    if panels[p.asker] then forget(panels[p.asker]) end
-    panels[p.asker] = p
+    if panels[key] then forget(panels[key]) end
+    panels[key] = p
+
+    if mode == "keep" then p.look = sys.ticks() + LOOK_S * env.counter_hz end
 
     env.launch(PROGRAM, function(ok, id)
       p.pid = ok and id or nil
@@ -139,10 +144,10 @@ return function(env)
     local now = sys.ticks()
 
     for _, p in pairs(panels) do
-      if p.who and now >= p.look then
+      if p.look and now >= p.look then
         p.look = now + LOOK_S * env.counter_hz
 
-        if not lives(p.asker) then
+        if not lives(p.asker) or p.mode == "keep" and p.pid and not lives(p.pid) then
           forget(p)
         elseif p.pid and not p.answer and not lives(p.pid) then
           p.answer = { ok = true }
@@ -164,7 +169,7 @@ return function(env)
     local soonest
 
     for _, p in pairs(panels) do
-      if p.who and (not soonest or p.look < soonest) then soonest = p.look end
+      if p.look and (not soonest or p.look < soonest) then soonest = p.look end
     end
 
     return soonest
