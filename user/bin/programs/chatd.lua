@@ -652,11 +652,7 @@ function S:step(only_send)
 
   local got = {}
 
-  for _ = 1, 64 do
-    local bytes = self.stream:read()
-
-    if not bytes or bytes == "" then break end
-
+  local over, why = netstream.drain(self, 64, function(bytes)
     self.heard = sys.ticks()
 
     local msgs, refused, why = self.reader:feed(bytes)
@@ -664,9 +660,7 @@ function S:step(only_send)
     if refused > 0 then print(("chatd: %d line(s) from the server refused: %s"):format(refused, why)) end
 
     for _, m in ipairs(msgs) do got[#got + 1] = m end
-  end
-
-  local over, why = self.stream:done()
+  end)
 
   if over then self:fail(why or "the server closed the connection") end
 

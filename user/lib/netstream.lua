@@ -117,6 +117,28 @@ end
 -- more will come, and why when that is an error - so the conversation does
 -- not care which.
 --
+-- `drain` reads `owner.stream`: `heard(bytes)` for each piece, `most` pieces
+-- at a time, and returns whether the far end has closed, and why. It asks that
+-- before it reads, so what arrived with the closing is read too, and stops
+-- where `heard` put another stream in its place, as `STARTTLS` does.
+--
+function netstream.drain(owner, most, heard)
+  local stream = owner.stream
+  local over, why = stream:done()
+
+  for _ = 1, most do
+    local got = stream:read()
+
+    if not got or got == "" then return over, why end
+
+    heard(got)
+
+    if owner.stream ~= stream then break end
+  end
+
+  return false
+end
+
 function netstream.plain(conn)
   return {
     conn = conn,

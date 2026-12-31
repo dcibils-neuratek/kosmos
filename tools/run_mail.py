@@ -1219,6 +1219,7 @@ def mail_window(image, deliver, kept, said, prepare=None, megabytes=32, times=No
     work = scratch.directory("mail")
     run_tls.pki(work, "10.0.2.2")
     peer = mailpeer.Peer(work, "good.pem", "server.key")
+    peer.goodbye = False                    # what it took is sent all the same
     peer.idle_delivers = False
 
     for data in deliver:

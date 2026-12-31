@@ -391,20 +391,13 @@ function S:step()
 
   self.stream:flush()
 
-  for _ = 1, 256 do
-    local got = self.stream:read()
-
-    if not got or got == "" then break end
-
+  local over, why = netstream.drain(self, 256, function(got)
     self.heard = sys.ticks()
     self.inbuf = self.inbuf .. got
     self:digest()
-  end
-
-  local over, why = self.stream:done()
+  end)
 
   if over and not self.broken then
-    self:digest()
     self:fail(self.said_goodbye and "signed out" or why or "the server closed the connection")
     return
   end

@@ -188,4 +188,28 @@ void crypto_kdf_ctr_hmac_sha256(const void *key, size_t key_bytes,
                                 const void *context, size_t context_bytes,
                                 uint8_t *out, size_t out_bytes);
 
+/*
+ * AES-256-XTS (IEEE 1619), for a disk's blocks (`docs/encryption.md`): the
+ * same size out as in, and nothing to notice a changed block with. The key is
+ * two AES-256 keys, refused when they are the same one. `unit` is the block's
+ * number on its disk and `bytes` a multiple of 16; `from` and `to` may be the
+ * same place. `instructions` 0 leaves the processor's own AES unused, which is
+ * for the tests.
+ */
+#define CRYPTO_XTS_KEY 64
+
+struct crypto_xts {
+    uint64_t round[3][120];
+    int instructions;           /* the processor's own AES is used */
+};
+
+int  crypto_xts_init(struct crypto_xts *x, const uint8_t key[CRYPTO_XTS_KEY], int instructions);
+void crypto_xts_seal(const struct crypto_xts *x, uint64_t unit,
+                     const void *from, void *to, size_t bytes);
+void crypto_xts_open(const struct crypto_xts *x, uint64_t unit,
+                     const void *from, void *to, size_t bytes);
+
+/* Zeroes a key, in a way the compiler does not leave out. */
+void crypto_xts_wipe(void *at, size_t bytes);
+
 #endif /* KOSMOS_CRYPTO_H */

@@ -36,6 +36,41 @@
 #include "secret.h"
 
 /*
+ * `crypto.xts_run(pages, open, instructions)`: that many 4 KB pages through
+ * AES-256-XTS under a random key, for `cryptobench` to time. Returns the
+ * counter ticks they took, and whether the processor's own AES did it.
+ */
+static int l_xts_run(lua_State *L)
+{
+    static uint8_t page[2][4096];
+    lua_Integer pages = luaL_checkinteger(L, 1), i;
+    int open = lua_toboolean(L, 2);
+    uint8_t key[CRYPTO_XTS_KEY];
+    struct crypto_xts x;
+    uint64_t began;
+
+    luaL_argcheck(L, pages > 0 && pages <= 1 << 20, 1, "1 to 1048576 pages");
+
+    if (kosmos_entropy(key, sizeof key) != (long)sizeof key
+        || crypto_xts_init(&x, key, lua_toboolean(L, 3)) != 0) {
+        return luaL_error(L, "crypto.xts_run: no random bytes for a key");
+    }
+
+    began = kosmos_ticks();
+
+    for (i = 0; i < pages; i++) {
+        (open ? crypto_xts_open : crypto_xts_seal)(&x, (uint64_t)i, page[i & 1],
+                                                   page[~i & 1], sizeof page[0]);
+    }
+
+    lua_pushinteger(L, (lua_Integer)(kosmos_ticks() - began));
+    lua_pushboolean(L, x.instructions);
+    crypto_xts_wipe(&x, sizeof x);
+    crypto_xts_wipe(key, sizeof key);
+    return 2;
+}
+
+/*
  * `crypto.des(key, data)` - `data` under DES, eight bytes at a time, each
  * block alone (ECB), which is what VNC Authentication asks of it: sixteen
  * bytes of challenge under an eight-byte key. The key is exactly eight
@@ -687,6 +722,7 @@ void kosmos_crypto_kit(lua_State *L)
         { "sha256", l_sha256 },
         { "sha256_begin", l_sha256_begin },
         { "signed", l_signed },
+        { "xts_run", l_xts_run },
         { "stretch", l_stretch },
         { "secret", l_secret },
         { NULL, NULL }

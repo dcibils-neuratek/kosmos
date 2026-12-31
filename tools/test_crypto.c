@@ -1614,8 +1614,66 @@ static void check_ed25519(void)
     }
 }
 
+/* AES-256-XTS: IEEE 1619's vectors 10 and 14 and a page, the whole of each by
+ * its SHA-256 as OpenSSL sealed it, with the processor's AES and without. */
+static void check_xts(void)
+{
+    static const struct { uint64_t unit; size_t bytes; const char *first, *sum; } v[] = {
+        { 0xff, 512, "1c3b3a102f770386e4836c99e370cf9b",
+          "e97e974fa393af794f7a4684395814cf820de60a01eaec677d87b452e316b364" },
+        { 0xffffffffffull, 512, "64497e5a831e4a932c09be3e5393376d",
+          "afba71abc4e95b186d89a63a5437c1bafcfd1a18ca273970c534aba4f8d05282" },
+        { 0x123456789aull, 4096, "318001681603f8f2309ccf997ad762ed",
+          "1097c00059353aadee6417f27c8a10ce5ecc7073ef0b29d2c4b0e536376ef1de" },
+    };
+    uint8_t key[64], plain[4096], out[4096], back[4096], first[16], sum[32], got[32];
+    struct crypto_xts x;
+    int how;
+    size_t i, n;
+
+    unhex("2718281828459045235360287471352662497757247093699959574966967627"
+          "3141592653589793238462643383279502884197169399375105820974944592", key);
+
+    for (how = 0; how < 2; how++) {
+        same("xts takes a key", (uint8_t[]){ crypto_xts_init(&x, key, how) == 0 }, (uint8_t[]){ 1 }, 1);
+
+        for (i = 0; i < sizeof v / sizeof *v; i++) {
+            for (n = 0; n < v[i].bytes; n++)
+                plain[n] = (uint8_t)(v[i].bytes == 512 ? n : n * 7 + (n >> 8) * 13);
+
+            unhex(v[i].first, first);
+            unhex(v[i].sum, sum);
+            crypto_xts_seal(&x, v[i].unit, plain, out, v[i].bytes);
+            sha256(out, v[i].bytes, got);
+            same("xts sealed, its first block", out, first, 16);
+            same("xts sealed, all of it", got, sum, 32);
+            crypto_xts_open(&x, v[i].unit, out, back, v[i].bytes);
+            same("xts opened", back, plain, v[i].bytes);
+            crypto_xts_open(&x, v[i].unit, out, out, v[i].bytes);
+            same("xts opened in place", out, plain, v[i].bytes);
+        }
+
+        /* Lengths that leave the last run short of eight blocks. */
+        for (n = 16; n <= 256; n += 16) {
+            crypto_xts_seal(&x, 5, plain, out, 256);
+            crypto_xts_seal(&x, 5, plain, back, n);
+            same("xts of a shorter unit", back, out, n);
+            crypto_xts_open(&x, 5, back, back, n);
+            same("xts of a shorter unit opened", back, plain, n);
+        }
+
+        crypto_xts_seal(&x, 5, plain, out, 4096);
+        crypto_xts_seal(&x, 6, plain, back, 4096);
+        same("xts differs by the unit", (uint8_t[]){ memcmp(out, back, 4096) != 0 }, (uint8_t[]){ 1 }, 1);
+    }
+
+    memcpy(key + 32, key, 32);
+    same("xts refuses one key twice", (uint8_t[]){ crypto_xts_init(&x, key, 1) != 0 }, (uint8_t[]){ 1 }, 1);
+}
+
 int main(void)
 {
+    check_xts();
     check_sha256();
     check_hmac();
     check_chacha_poly();

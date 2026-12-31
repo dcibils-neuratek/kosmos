@@ -56064,5 +56064,34 @@ stops at a sign-in by key, so the program hears of it before the next request.
 Ten wrong passwords are answered by the firewall, which shuts the address out of every server for a
 quarter of an hour. The first run took that for a fault: each line of noise to Telnet was a password.
 
+**On the M700**, attacked from the Mac the same evening: Telnet and screen sharing, the two it had on. 34 checks, its
+memory back to what it was (7,508 MB free before, 7,500 after), no connection left behind. After ten wrong passwords
+it answered this Mac on neither server, nor a ping.
+
 Not tried: broken packets sent from outside (18.1452 gives them to the stack on the Mac), and a hostile page,
 file and program in the running system, which X1 to X3 cover apart.
+
+## 18.1454 AES-256-XTS in the Crypto Kit (0.12.543, 30 December 2026)
+
+A disk's cipher (`docs/encryption.md` E1), `user/kits/crypto/xts.c`. `test_crypto` holds it to IEEE 1619's vectors 10
+and 14 and to a 4 KB page as OpenSSL seals it, whole by their SHA-256, opened again and in place, and to every length
+from one block to sixteen. It runs with plain C on this Mac and with the AES instructions through Rosetta.
+
+`cryptobench` times it: 2.2 GB/s on the M700 with its processor's AES, 99 and 77 MB/s without. The first version
+kept a block as two halves of 8 bytes and read it back as 16, which holds a processor up, and GCC left its loops
+rolled where clang did not. Fixed, this Mac's figure through Rosetta went from 1.2 to 3.0 GB/s.
+
+## 18.1455 A message that was sent, and Mail said it was not (0.12.543, 31 December 2026)
+
+`x86-mail-4` failed twice in full runs, on 0.12.534 and here: "Not sent: the server closed the connection", for a
+message the server had taken. `smtp.lua` read what was waiting and then asked whether the connection was closed. A
+server that closes as it says goodbye can do both between the two, and an accepted message went to the Outbox, to be
+sent again.
+
+Now the closing is asked about first and the reading comes after, in one place, `netstream.drain`, which Mail's SMTP,
+IMAP and POP3 and Chat's client use; the chat server asks in the same order. And a message is sent once the server has
+taken it, whether the goodbye comes or not.
+
+`tools/test_lastwords.lua`, nine checks on the Mac, has the last words and the closing arrive together: six of its
+first seven failed on the old code. The suites' own mail server now closes without a goodbye, on which the old image
+fails `x86-mail-4` every time and the new one passes its 23 checks.

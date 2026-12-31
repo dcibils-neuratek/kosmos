@@ -969,6 +969,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/crypto/md4.c \
              user/kits/crypto/cmac.c \
              user/kits/crypto/ccm.c \
+             user/kits/crypto/xts.c \
              user/kits/crypto/wpa.c \
              user/kits/crypto/kdf.c \
              user/kits/crypto/blake2s.c \
@@ -1464,10 +1465,11 @@ $(UBUILD)/runtime/upstream/bearssl/%.c.o: runtime/upstream/bearssl/%.c $(UFLAGS_
 	$(CC) $(BEARSSL_IFLAGS) $(UCFLAGS) $(BEARSSL_CFLAGS) -MMD -MP -c $< -o $@
 
 # The Crypto Kit's AES-CMAC, AES-CCM and SP 800-108 KDF, on BearSSL's AES,
-# CCM and HMAC; Ed25519, on its SHA-512; and WPA2's keys (`wpa.c`,
-# `docs/wifi.md`), on its SHA-1 and AES.
+# CCM and HMAC; Ed25519, on its SHA-512; WPA2's keys (`wpa.c`,
+# `docs/wifi.md`), on its SHA-1 and AES; and a disk's AES-XTS.
 $(UBUILD)/user/kits/crypto/cmac.c.o $(UBUILD)/user/kits/crypto/ccm.c.o \
 $(UBUILD)/user/kits/crypto/wpa.c.o \
+$(UBUILD)/user/kits/crypto/xts.c.o \
 $(UBUILD)/user/kits/crypto/kdf.c.o \
 $(UBUILD)/user/drivers/bluetooth/smp_crypto.c.o \
 $(UBUILD)/user/kits/crypto/ed25519.c.o: $(UBUILD)/%.c.o: %.c $(UFLAGS_FILE)
@@ -1983,11 +1985,12 @@ TEST_CRYPTO_SRCS := tools/test_crypto.c user/kits/crypto/crypto.c \
                     user/kits/crypto/md4.c user/kits/crypto/cmac.c user/kits/crypto/ccm.c \
                     user/kits/crypto/kdf.c user/kits/crypto/blake2s.c \
                     user/kits/crypto/blake2b.c user/kits/crypto/argon2.c \
-                    user/kits/crypto/secret.c user/kits/crypto/ed25519.c
+                    user/kits/crypto/secret.c user/kits/crypto/ed25519.c \
+                    user/kits/crypto/xts.c
 TEST_CRYPTO_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
                     aead/ccm.c mac/hmac.c hash/md5.c hash/sha2small.c hash/sha2big.c \
                     symcipher/aes_common.c symcipher/aes_ct64.c \
-                    symcipher/aes_ct64_enc.c symcipher/aes_ct64_ctrcbc.c \
+                    symcipher/aes_ct64_enc.c symcipher/aes_ct64_dec.c symcipher/aes_ct64_ctrcbc.c \
                     symcipher/aes_x86ni.c symcipher/aes_x86ni_ctrcbc.c) \
                     $(wildcard runtime/upstream/bearssl/src/codec/*.c)
 
@@ -7493,6 +7496,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# And Mail's conversations, OAuth 2 and signatures (`docs/mailrework.md`,
 	@# R4, R6 and D4c).
 	$(HOSTDIR)/lua tools/test_mailthreads.lua
+	$(HOSTDIR)/lua tools/test_lastwords.lua
 	$(HOSTDIR)/lua tools/test_conversations.lua
 	$(HOSTDIR)/lua tools/test_invitation.lua
 	$(HOSTDIR)/lua tools/test_answertext.lua

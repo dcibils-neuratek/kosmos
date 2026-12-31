@@ -2,7 +2,7 @@
 # The disk encrypted
 
 R1-30, for Diego to agree (30 December 2026: "we need the encrypted file
-system soon"). Nothing here is built. The windows are drawn in
+system soon"). Only the cipher, E1, is built. The windows are drawn in
 `docs/encryption.html` and the parts in `docs/encryption-architecture.png`.
 
 The cipher was agreed on 27 December: AES-256-XTS, the password through
@@ -176,16 +176,27 @@ is Lua.
 
 The processor's AES instructions can work on several pieces at once. BearSSL's plain C
 is constant-time and much slower, and it is what an ARM machine gets until its
-own instructions are used. Both are measured in step E1, against the disk
-alone: the aim is that Disk Benchmark on the M700 changes by less than a tenth,
-and the number goes here before the switch is offered. A machine without the
+own instructions are used.
+
+**Measured on the M700** (`cryptobench`, 0.12.543), one processor:
+
+| | Writing | Reading |
+|---|---|---|
+| The processor's own AES | 2,270 MB/s | 2,220 MB/s |
+| Plain C | 99 MB/s | 77 MB/s |
+
+A single 4 KB block costs 2 microseconds. A long read is the case to watch: on a
+disk giving 500 MB/s, deciphering after each piece has arrived would take it to
+about 410. Deciphering one piece while the next is on its way would hide that,
+and E2 measures whether it is needed. The aim is that Disk Benchmark changes by
+less than a tenth. A machine without the
 instructions says it will be slower before it begins.
 
 ## Steps
 
 | | What | Held to |
 |---|---|---|
-| E1 | `xts.c` and its speed | IEEE 1619's vectors, the vector code against the plain, the M700 |
+| E1, built | `xts.c` and its speed | IEEE 1619's vectors, the vector code against the plain, the M700 |
 | E2 | `diskseal.c`, the header and the layer under `kfs` | `test_kfs.lua`'s questions asked again through the layer; every block of an image searched for a file's words |
 | E3 | The change-over | the power cut at every write, on the Mac, as `kfs`'s journal is |
 | E4 | The start: held services, the password screen, one password for both | a guest, and `/Home` on a stick |

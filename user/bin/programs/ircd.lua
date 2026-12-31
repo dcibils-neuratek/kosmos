@@ -1176,10 +1176,11 @@ while true do
 
   for _, p in ipairs(people) do
     if not p.leaving then
+      -- Asked first, so what they said just before closing is heard.
+      local over, why = p.stream:done()
+
       busy = listen_to(p) or busy
       timed_out(p)
-
-      local over, why = p.stream:done()
 
       if over and #p.queue == 0 then leaves(p, why or "Connection closed") end
     end

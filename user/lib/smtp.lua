@@ -194,6 +194,51 @@ function J:rcpt_to()
   end
 end
 
+-- What has arrived, acted on a whole reply at a time.
+function J:digest(got)
+  self.heard = sys.ticks()
+  self.inbuf = self.inbuf .. got
+
+  -- Replies: `250-first`, `250-more`, `250 last`.
+  while not self.done do
+    local e = self.inbuf:find("\r\n", 1, true)
+
+    if not e then break end
+
+    local line = self.inbuf:sub(1, e - 1)
+
+    self.inbuf = self.inbuf:sub(e + 2)
+
+    local code, sep, rest = line:match("^(%d%d%d)([ -]?)(.*)$")
+
+    if not code then
+      return finish(self, false, "the server's reply was not SMTP: " .. line)
+    end
+
+    self.lines[#self.lines + 1] = rest
+
+    if sep ~= "-" then
+      local lines = self.lines
+
+      self.lines = {}
+      self:reply(tonumber(code), lines)
+
+      -- A switch to TLS reads nothing more through the plain stream.
+      if self.switched then
+        self.switched = nil
+
+        if self.inbuf ~= "" then
+          return finish(self, false, "the server spoke before TLS began")
+        end
+      end
+    end
+  end
+end
+
+function J:quiet()
+  return sys.ticks() - self.heard >= smtp.QUIET_SECONDS * netstream.counter()
+end
+
 function J:step()
   if self.done then return end
 
@@ -209,59 +254,22 @@ function J:step()
 
   self.stream:flush()
 
-  for _ = 1, 64 do
-    local got = self.stream:read()
-
-    if not got or got == "" then break end
-
-    self.heard = sys.ticks()
-    self.inbuf = self.inbuf .. got
-
-    -- Replies: `250-first`, `250-more`, `250 last`.
-    while not self.done do
-      local e = self.inbuf:find("\r\n", 1, true)
-
-      if not e then break end
-
-      local line = self.inbuf:sub(1, e - 1)
-
-      self.inbuf = self.inbuf:sub(e + 2)
-
-      local code, sep, rest = line:match("^(%d%d%d)([ -]?)(.*)$")
-
-      if not code then
-        return finish(self, false, "the server's reply was not SMTP: " .. line)
-      end
-
-      self.lines[#self.lines + 1] = rest
-
-      if sep ~= "-" then
-        local lines = self.lines
-
-        self.lines = {}
-        self:reply(tonumber(code), lines)
-
-        -- A switch to TLS reads nothing more through the plain stream.
-        if self.switched then
-          self.switched = nil
-
-          if self.inbuf ~= "" then
-            return finish(self, false, "the server spoke before TLS began")
-          end
-        end
-      end
-    end
-  end
+  local over, why = netstream.drain(self, 64, function(got)
+    if not self.done then self:digest(got) end
+  end)
 
   if self.done then return end
 
-  local over, why = self.stream:done()
+  -- Once it took the message, it is sent, goodbye or none.
+  if over or self:quiet() then
+    if self.accepted then return finish(self, true) end
+  end
 
   if over then
     return finish(self, false, why or "the server closed the connection")
   end
 
-  if sys.ticks() - self.heard >= smtp.QUIET_SECONDS * netstream.counter() then
+  if self:quiet() then
     finish(self, false, ("nothing from the server for %d seconds"):format(smtp.QUIET_SECONDS))
   end
 end

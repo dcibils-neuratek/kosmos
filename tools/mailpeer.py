@@ -147,6 +147,7 @@ class Peer:
         self.modseq = 1
         self.boxes = {}
         self.sent = []              # [{from, to, data}] what SMTP was given
+        self.goodbye = True         # SMTP answers QUIT before it closes
         self.logins = []            # [(user, ok)]
         self.pop_logins = []        # [(user, ok, secure)]
         self.idle_delivers = True
@@ -402,7 +403,8 @@ class Peer:
                                           "data": "\r\n".join(body) + "\r\n"})
                     say("250 2.0.0 queued as %d" % len(self.sent))
                 elif word == "QUIT":
-                    say("221 2.0.0 goodbye")
+                    if self.goodbye:
+                        say("221 2.0.0 goodbye")
                     return
                 else:
                     say("502 5.5.2 not understood")

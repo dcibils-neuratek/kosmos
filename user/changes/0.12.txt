@@ -1,3 +1,11 @@
+0.12.543  30 December 2026
+Mail: a sent message is never called unsent
+    Mail could say a message was not sent, and keep it to send again, when the
+    server had taken it and hung up quickly. It now goes by the server's yes.
+cryptobench: how fast this computer encrypts
+    A new program. It times the cipher that will protect the disk, with the
+    processor's own encryption instructions and without them.
+
 0.12.542  30 December 2026
 Network: connections Kosmos ends are let go
     A connection that Kosmos closed first was never given back. After a couple
