@@ -151,8 +151,18 @@ def main():
 
     fails, said = [], {}
 
+    def heard(text, what):
+        """Waits for the guest to say `text`, answering its ARP meanwhile."""
+        end = time.monotonic() + 120
+
+        while text not in guest.seen:
+            if time.monotonic() > end:
+                raise R.Failure("the guest never said %s" % what)
+            seg.pump(0.1)
+            guest._read_available()
+
     try:
-        guest.wait_for("udp: on port %d, in 239.255.0.1" % PORT, "the port bound")
+        heard("udp: on port %d, in 239.255.0.1" % PORT, "the port bound")
 
         # The group joined, said to the network.
         report = seg.wait(lambda dst, p: p[9] == 2 and len(p) >= 28
@@ -176,7 +186,7 @@ def main():
         guest_mac = seg.guest_mac
 
         # The firewall lets nobody in until its rules have been read.
-        guest.wait_for("net: a Home network", "the firewall's rules read")
+        heard("net: a Home network", "the firewall's rules read")
 
         # To the group: taken, and echoed to the sender.
         seg.udp(group_mac(GROUP), GROUP, PORT, PORT, b"peer to group")

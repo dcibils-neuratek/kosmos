@@ -90,7 +90,7 @@ def main():
             return session.run("/Temporary/drive.lua").decode("utf-8", "replace")
 
         session.run("open assistant")
-        guest.wait_for("wm: Xavier drawn", "Xavier's window")
+        guest.wait_for("xavier: places ", "Xavier's window")
         picture("laid-out")
         check("button/Copy Code" in drive("wait|0"), "the code has no Copy")
         drive("menu|more|Services\u2026")

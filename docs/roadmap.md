@@ -16478,3 +16478,16 @@ that cannot scroll gives the wheel back to the page.
 **The phone mockup, grown - ASKED 24 December 2026** (`docs/mobile-phone.html`, a page only; no code in Kosmos). In this order: Settings and the applications a phone is expected to have; the open applications as cards, on a swipe up and hold; what Diego liked in his BlackBerry Bold 9000 (above all the single Inbox - mail, texts, Chat, missed calls, WhatsApp, Telegram, Signal, Teams, Slack, Discord, Google Chat, LinkedIn and Instagram in one list, answered in it; the Inbox always present, beside Home and one swipe away from any application, never among the cards and never closed - and a light coloured by person and application, typing helps and AutoText, a menu with the likeliest action first, D and R, speed dial, a bedside mode, on and off by the clock, single-letter shortcuts, a look called Bold); before those last ones, applications that add to shared places (the Inbox, People, The day, the actions on a thing, search), with a page for each person and one made-up application that shows it; then a landscape layout for a tablet. It is public at https://dcibils-neuratek.github.io/kosmos/phone/, which `tools/site_publish.sh` keeps.
 
 **Frames lost while the packages come in - FOUND 28 December 2026** (`testing.md` 18.1400): on the M700 about 1,100 of 360,000 frames find no room in the ring between the Intel card's driver and the network stack, which falls more than 3 ms behind. TCP sends them again. Two things to try, each measured there: the stack waking the driver when it has made room, and what holds the stack for 3 ms (`profile` during the update).
+
+**Seen on the M700 at the first start of 0.12.546, 31 December 2026:**
+
+- **The LLM server of the build before is started after an update.** Its
+  package is replaced about 95 s after the start, so where a protocol changed
+  the old one ends at once and the desktop says "Models on this computer
+  stopped working" until the next restart. **Fixed in 0.12.547**: init reads
+  which protocols it was built for, and runs models on the processor until the
+  next restart.
+- **System Monitor, opened at login, never drew its window**: "loading sysmon
+  slow 20000 ms", and not a line from the program itself. The six restarts
+  after it, and a start with the LLM server stopped or ended, all drew it. Cause
+  not known. When it happens again: `profile 5` and `service` before anything.

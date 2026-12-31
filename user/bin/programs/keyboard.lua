@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- keyboard: which layout the keyboard types.
 --
 --   keyboard           the layout chosen, and the ones there are

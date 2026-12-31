@@ -12,6 +12,7 @@
 -- kosmos: words security protect block port network
 -- kosmos: place incoming | Who May Connect | incoming services ports allow
 -- kosmos: place activity | Blocked Connections | activity refused stopped log
+-- kosmos: folders Apps read
 --
 --   firewall [incoming [PROGRAM] | activity]
 --

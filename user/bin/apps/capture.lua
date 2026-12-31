@@ -6,6 +6,7 @@
 -- kosmos: section System
 -- kosmos: about A picture of a region, a window or the screen, or a film of it
 -- kosmos: words capture picture
+-- kosmos: folders Captures read, Preferences/screenshot
 -- capture: the capture bar under the strip (`docs/screenshot.md` part 3,
 -- drawn in `docs/screenshot.html`). Super+Shift+5 or Super+Shift+S opens
 -- it; while the screen is being recorded the same keys stop it instead.

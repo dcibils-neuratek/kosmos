@@ -5653,13 +5653,22 @@ local SPAWN_GRANTED = {
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
 }
 
+-- Whether a system package on the disk was built for other protocols, which
+-- its image would speak: `systemapps` brings this build's, for the next start.
+function IMAGES.stale(ns, folder)
+  local said = ns.read(folder .. "/package.txt")
+  local built = type(said) == "string" and ("\n" .. said):match("\nprotocols%s+(%x+)")
+
+  return built and built ~= sys.protostamp
+end
+
 --
 -- **What of `/Home` a program is given** (`docs/confine.md` C4), by its line
 -- `kosmos: folders Chat, Maps read, Preferences/servers read`: those, the
--- program itself to read, its own folder `/Home/Library/<name>`, its settings, the settings everything reads,
--- and the file or folder it was started with. Returns a capability to them
--- and the list; nothing for a program with no such line, which is given what
--- its starter has; or nil and why.
+-- program itself to read, its own folder `/Home/Library/<name>`, its settings,
+-- the settings everything reads, and the file or folder it was started with.
+-- Returns a capability to them and the list; nothing for a program with no
+-- such line, which is given what its starter has; or nil and why.
 --
 IMAGES.SHARED = { "appearance", "clock", "keyboard", "filetypes", "Themes", "Authorities" }
 
@@ -8866,7 +8875,10 @@ if role == ROLE_INIT then
       local file = "/Home/System/LLM/" .. name
       local attrs = mine.getattr(file)
 
-      if attrs then
+      if attrs and IMAGES.stale(mine, "/Home/System/LLM") then
+        line("init: the LLM server is the processor's: " .. file .. " is another build's")
+        break
+      elseif attrs then
         local region, length = IMAGES.load(mine, file)
         local why = length
 
@@ -8911,7 +8923,9 @@ if role == ROLE_INIT then
 
     local file = "/Home/System/NTFS/ntfs.elf"
 
-    if mine.getattr(file) then
+    if mine.getattr(file) and IMAGES.stale(mine, "/Home/System/NTFS") then
+      line("init: no NTFS server: " .. file .. " is another build's")
+    elseif mine.getattr(file) then
       local region, length = IMAGES.load(mine, file)
       local id, why = nil, length
 

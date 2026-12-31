@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs desktop
+-- kosmos: folders Captures
 -- record-screen: the whole screen, as a film in /Home/Captures.
 --
 --   record-screen               start, after a count of three

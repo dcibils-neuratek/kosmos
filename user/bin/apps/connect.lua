@@ -5,6 +5,7 @@
 -- kosmos: icon connect
 -- kosmos: name Connect to Server
 -- kosmos: section none
+-- kosmos: folders Preferences/sharing, Settings/Hosts, Settings/SSH
 -- Connect to Server: a share on another machine, signed into from a window
 -- (`docs/sharing.md` step N6, `docs/sharing.html`'s second state).
 --

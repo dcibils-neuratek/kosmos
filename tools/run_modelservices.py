@@ -129,7 +129,7 @@ def main():
             return session.run("/Temporary/drive.lua").decode("utf-8", "replace")
 
         session.run("open assistant")
-        guest.wait_for("wm: Xavier drawn", "Xavier's window")
+        guest.wait_for("xavier: places ", "Xavier's window")
 
         out = drive("menu|more|Services\u2026")
         if not shown(1):

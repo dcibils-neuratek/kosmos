@@ -56178,3 +56178,21 @@ line is started with a capability to those folders alone. 35 programs have one.
 **Not covered**: a program without the line, which still has all of `/Home`;
 and a held program asking the window manager to start another with a file it
 cannot reach itself (`docs/confine.md` C4, *Still open*).
+
+## 18.1459 Eight more held, and another build's server left off (0.12.547, 31 December 2026)
+
+- **Eight more `folders` lines**, 43 in all. Each was read for what no suite
+  does: Connect writes the sharing settings, Capture keeps its options in
+  `screenshot`'s file, and Shortcuts saves a PDF in Documents.
+- **The LLM server of another build is not started.** The M700's first start of
+  0.12.546 ran the one on its disk from 0.12.543, which ended with code 1, and
+  the desktop said models had stopped working. init reads the package's
+  `protocols` now, and starts the image's own server. The NTFS server the same.
+  `x86-llm` puts a package of another build on its disk and looks for the line.
+- **The full run: 299 of 302.** `x86-udp` was a race in the test, about one
+  run in three: the other computer it plays did not answer ARP while it waited
+  for the console, so the word that the machine was up never left. It answers
+  now, 12 of 12. `x86-modelservices` waited for "Xavier drawn", which a window
+  slower than half a second does not say. `arm-sandboxwin` read a prompt where
+  the first line of the new start was due, and passed alone: it is one of the
+  suites that fail under load, and its cause is not known.

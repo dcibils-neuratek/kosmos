@@ -1,3 +1,12 @@
+0.12.547  31 December 2026
+Security: eight more programs held to their own folders
+    Mail's settings, Firewall, Shortcuts, the screen recorder, ssh and three
+    others.
+Models: no more "stopped working" after an update
+    The part that runs language models on the graphics card is updated a
+    minute or two after Kosmos is. Until the next restart, models run on the
+    processor instead.
+
 0.12.546  31 December 2026
 Security: the first programs held to their own folders
     Chat, Mail's service, the web server, the chat server, screen sharing,

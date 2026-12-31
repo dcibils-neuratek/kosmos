@@ -10,6 +10,7 @@
 -- kosmos: place composing | Composing | email
 -- kosmos: place reading | Reading | email
 -- kosmos: place rules | Rules | email
+-- kosmos: folders Mail, Preferences/mail, Preferences/mailrules
 -- Mail's settings, a window of Mail's own (`docs/mailrework.md` D5).
 --
 --   wm mailsettings                   open on Accounts

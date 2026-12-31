@@ -7,6 +7,7 @@
 -- kosmos: name Shortcuts
 -- kosmos: about Every key that works everywhere in Kosmos
 -- kosmos: needs screen
+-- kosmos: folders Documents, Deskbar read
 --
 -- Shortcuts: every key that works everywhere in Kosmos, and the ones a
 -- person makes (`docs/shortcuts.md`, drawn in `docs/shortcuts.html`).

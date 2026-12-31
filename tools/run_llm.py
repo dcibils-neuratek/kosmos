@@ -216,7 +216,17 @@ def main():
         f.write('local r, why = use("/Kosmos/Libraries/llm.lua").load("tiny-phi2.Q4_0.gguf")\n'
                 'print("LLM-SHUT", r == nil, why)\n')
 
-    kfs("create", disk, "48", script + ":/Home/llmtest.lua", shut_script + ":/Home/llmshut.lua",
+    # A package of another build on the disk: its image is left off.
+    old = [os.path.join(work, n) for n in ("package.txt", "llm-vk.elf")]
+
+    with open(old[0], "w") as f:
+        f.write("name        llm\nprotocols   0123456789abcdef\n")
+
+    with open(old[1], "w") as f:
+        f.write("an image of another build")
+
+    kfs("create", disk, "48", *[p + ":/Home/System/LLM/" + os.path.basename(p) for p in old],
+        script + ":/Home/llmtest.lua", shut_script + ":/Home/llmshut.lua",
         *[m + ":/Home/Models/" + os.path.basename(m) for m in models])
 
     os.environ["KOSMOS_DISK"] = disk
@@ -407,6 +417,8 @@ def main():
 
     m = re.search(r"^LLM-SHUT\t(.*?)\r?$", said_shut, re.M)
     sh = m.group(1).split("\t") if m else None
+    check("the LLM server is the processor's: /Home/System/LLM/llm-vk.elf is another build's" in said_shut,
+          "another build's image was not left off")
     check(sh and sh[0] == "false", "with no entropy, a model did not load: %s" % sh)
 
     for f in fails:

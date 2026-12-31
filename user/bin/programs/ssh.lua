@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs sshclient
+-- kosmos: folders Settings/SSH, Keys read
 -- ssh: another machine's command line, over SSH (`docs/ssh.md`, S8).
 --
 --   ssh diego@m700                  a terminal there

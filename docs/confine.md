@@ -215,7 +215,9 @@ program used outside its line.
 **Still open.** A held program can ask the window manager to start a program
 with a file it cannot reach itself, and the one started is given that file. If
 it asks for its own name, it gets the file. The window manager has to refuse a
-file its asker does not hold. That goes with C6, which moves the choosing of
+file its asker does not hold. A console program with no line is the same way
+out, since `cp` asked for through the window manager copies anything, and so is
+pressing another application's buttons through `automate.lua`. That goes with C6, which moves the choosing of
 files out of the program.
 
 The rest of this section is the design as drawn.
