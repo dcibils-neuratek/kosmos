@@ -234,9 +234,11 @@ Only x86-64 runs the tests for now (`CLAUDE.md`).
    open since 0.12.565: 14 packages for x86-64 and 12 for AArch64 on GitHub,
    made with each release (Diego, 31 December). Android, Windows and Alpine
    are not among them.
-   - **To do**: a released disk carries its apps without the `package.txt`
-     that says a package is installed, so Packages lists them as not
-     installed and cannot update them until they are installed once.
+   - **A released disk** is laid from these packages by
+     `tools/release_files.py`, each with its manifest in `/Home/Packages`, so
+     Packages finds every one installed. 0.12.565's disk was laid without
+     them: there an application shows as not installed until it is installed
+     once.
    - **The address**: a GitHub release named after the processor and the
      protocols, `packages-x86_64-<stamp>`, so a machine sees only what it can
      run. The boot's own server comes first when it names one.
