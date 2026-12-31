@@ -1,3 +1,10 @@
+0.12.546  31 December 2026
+Security: the first programs held to their own folders
+    Chat, Mail's service, the web server, the chat server, screen sharing,
+    Maps, Weather and 28 more reach only the folders they use. Mail's
+    service cannot open your documents, and the web server cannot open your
+    mail. The rest follow, and still reach all of /Home until then.
+
 0.12.545  31 December 2026
 Security: the disk can open part of itself to a program
     The second step towards each program reaching only its own folders. The

@@ -4,6 +4,7 @@
 -- kosmos: icon loading
 -- kosmos: name Loading
 -- kosmos: section none
+-- kosmos: folders none
 --
 -- loading: the desktop starting, over the whole screen - how the machine
 -- boots (`docs/pewter.md` P1, *At every boot*).

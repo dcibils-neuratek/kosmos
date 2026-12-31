@@ -9,6 +9,7 @@
 -- kosmos: section Internet
 -- kosmos: about The weather in the places you keep: now, 48 hours and ten days
 -- kosmos: needs tiles
+-- kosmos: folders Cache/Weather, Cache/Maps read
 --
 --   weather                    the places kept, the first one shown
 --   weather --source URL       Open-Meteo somewhere else - a suite's own

@@ -610,6 +610,10 @@ SUITES = [
     Suite("arm-diskwire", ["python3", "tools/run_diskwire.py", ARM]),
     Suite("x86-diskwire", ["python3", "tools/run_diskwire.py", X86], x86=True),
 
+    # A program held to the folders it declares (`docs/confine.md` C4) tries
+    # every way out of them, and one that declares none reaches them all.
+    Suite("x86-confine", ["python3", "tools/run_confine.py", X86], x86=True),
+
     # The keyring (`docs/keyring.md`, K4): three boots - a disk given its
     # /Keyring, the same disk opened again, a keyring that does not open kept
     # aside - and its doors.

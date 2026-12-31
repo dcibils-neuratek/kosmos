@@ -183,10 +183,13 @@ def main():
             check(got.group(2) == "1", "the drop onto Tracker: %s" % got.group(1))
             check(name not in s.run("ls /Home/Captures").decode(errors="replace"),
                   "Tracker took the dropped file and it is still in Captures")
-            for folder in ("/Home", "/Home/Desktop", "/Home/Documents", "/Home/Photos"):
+            # The folder whose row was under the pointer, or /Home itself.
+            home = s.run("ls /Home").decode(errors="replace")
+            for folder in ["/Home"] + ["/Home/" + f for f in re.findall(r"^  (\S+) .* folder", home, re.M)]:
                 if name in s.run("ls " + folder).decode(errors="replace"):
                     said["dropped_into"] = folder
-            check("dropped_into" in said, "the dropped file is in none of the folders Tracker opens on")
+            check("dropped_into" in said, "the dropped file is in no folder of /Home")
+            check(not re.search(r"^  \.device .* folder", home, re.M), "/Home/.device is said to be a folder")
         else:
             fails.append("no Tracker window at boot to drop onto")
 

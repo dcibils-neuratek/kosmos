@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network keyring-irc
+-- kosmos: folders Chat
 -- chatd: Chat's half that runs without the window (`docs/irc.md`, C2).
 --
 --   chatd                 every network in /Home/Chat, kept connected

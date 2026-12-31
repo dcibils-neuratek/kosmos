@@ -4,6 +4,7 @@
 -- kosmos: icon automations
 -- kosmos: name Automations
 -- kosmos: section none
+-- kosmos: folders none
 -- The question a person is asked the first time an automation, or a program
 -- from outside /Kosmos, uses an application (`docs/automations.md` A5). The
 -- window manager opens it (`wm/consent.lua`), says what is asked and takes

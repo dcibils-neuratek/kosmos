@@ -743,14 +743,15 @@ static void fill_attrs(const struct source_entry *e, struct bin_reply *rep)
 }
 
 /*
- * Copies an application's `kosmos: place`, `command` and `words` lines into
- * `data`, a line each without the `kosmos:`, for the launcher pad
- * (`user/lib/launchplaces.lua`). A line that does not fit is left out, and
+ * Copies a program's `kosmos: folders` line, for its launcher (`init.lua`,
+ * `IMAGES.home`), and its `place`, `command` and `words` lines, for the
+ * launcher pad (`user/lib/launchplaces.lua`), into `data`, a line each
+ * without the `kosmos:`. A line that does not fit is left out, and
  * `tools/test_launchplaces.lua` fails for a program with too many.
  */
 static void fill_places(const struct source_entry *e, struct bin_reply *rep)
 {
-    static const char *const kinds[] = { "place ", "command ", "words " };
+    static const char *const kinds[] = { "folders ", "place ", "command ", "words " };
     unsigned long stop = header_end(e->text, e->length);
     unsigned long at = 0;
 
@@ -1071,10 +1072,7 @@ static void answer(const struct message *in, uint64_t sender, uint8_t *region,
         }
 
         fill_attrs(e, rep);
-
-        if (rep->windowed) {
-            fill_places(e, rep);
-        }
+        fill_places(e, rep);
         break;
 
     default:

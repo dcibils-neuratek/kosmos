@@ -2,7 +2,7 @@
 
 Designed 14 December 2026. **Parked the same day** (Diego: "this is good
 but lets park this feature for now. i want to focus on release 1
-roadmap"): the decisions are still his, and nothing here is built.
+roadmap"). C1 to C3 are built since, and C4 in part: each step below says.
 
 Diego, the same day, on the sandboxes: "Meaning we can make our os very
 safe for running sandboxed apps", "Today cybersecurity is a big problem so
@@ -182,7 +182,7 @@ The check is a prefix comparison on a path already split into
 components, a few hundred nanoseconds against a round trip of tens of
 microseconds. It is in C, in the server that already walks the path.
 
-### C3. The namespace kit
+### C3. The namespace kit - built, 0.12.546
 
 - A narrowed door is mounted at its own paths: `ns.mount_narrowed(cap,
   paths)` puts each path where it belongs under `/Home`.
@@ -191,7 +191,34 @@ microseconds. It is in C, in the server that already walks the path.
 - `fs.narrow(paths)` lets a program hand on part of what it has: to a
   child it starts, or to another program in a message.
 
-### C4. What init hands out
+### C4. What init hands out - the first programs, 0.12.546
+
+A program says what it uses in its opening comment, and is given that:
+
+    -- kosmos: folders Chat, Cache/Maps read, Preferences/servers read
+
+Paths are below `/Home`, separated by commas, and `read` after one gives it to
+read only. `none` declares nothing more than every program gets: its own
+`/Home/Library/<name>` and `/Home/Preferences/<name>`, six shared settings to
+read (the appearance, the clock, the keyboard, the file types, the themes and
+the certificate authorities), its own file, and the file it was started with.
+
+**A program without the line still gets all of `/Home`.** The ones that have
+it are listed by `x86-confine`, which asks the running system for each. When
+every program has one, the default is turned round.
+
+What each needs was recorded: with the boot word `opt/kosmos/touched=1` the
+disk server says every program's folders, once each, and `tools/touched.py`
+gathers them over a run of the suites. `tools/touched.py --check` names what a
+program used outside its line.
+
+**Still open.** A held program can ask the window manager to start a program
+with a file it cannot reach itself, and the one started is given that file. If
+it asks for its own name, it gets the file. The window manager has to refuse a
+file its asker does not hold. That goes with C6, which moves the choosing of
+files out of the program.
+
+The rest of this section is the design as drawn.
 
 `spawn_grants` decides the disk the way it decides the camera:
 

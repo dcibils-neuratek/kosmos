@@ -4,6 +4,7 @@
 -- kosmos: icon app
 -- kosmos: name Window Latency
 -- kosmos: section none
+-- kosmos: folders none
 -- How long the window manager takes to answer when it has nothing to do.
 --
 --   wm wmlatency

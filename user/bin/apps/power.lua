@@ -4,6 +4,7 @@
 -- kosmos: icon power
 -- kosmos: name Shut Down
 -- kosmos: section none
+-- kosmos: folders none
 -- Restart or Shut Down, asked before it is done (`docs/launcher.html`,
 -- agreed by Diego on 8 October).
 --

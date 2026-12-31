@@ -7,6 +7,7 @@
 -- kosmos: section System
 -- kosmos: needs bluetooth
 -- kosmos: about Every device in this machine, as a card
+-- kosmos: folders none
 -- What this machine turned out to be.
 --
 -- **Every device, driven or not, as a card** (`docs/machine.md` M3, drawn

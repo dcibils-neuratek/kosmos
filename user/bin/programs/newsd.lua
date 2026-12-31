@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network
+-- kosmos: folders News
 -- newsd: News's half that runs without the window (`docs/news.md`, N2).
 --
 --   newsd                 every channel followed, looked at on its clock

@@ -373,6 +373,8 @@ suite("arm-queries x86-queries", "core",
       "/Kosmos/Apps, Kits and Deskbar listed, launchers")
 suite("arm-diskwire x86-diskwire", "core", [DISK, "program:keyring", "program:checkhome"],
       "run_diskwire.py: diskfs refuses every malformed diskproto.h request by number and stays whole")
+suite("x86-confine", "core", [DISK, "server:binfs", "program:forecast", "lib:prefs.lua"],
+      "run_confine.py: a program that declares its folders reaches those and nothing else of /Home")
 suite("arm-slowdisk x86-slowdisk", "core", [DISK, "files:hal/virtio/wait.c", "files:hal/virtio/blk.c"],
       "run_slowdisk.py: a disk throttled to 16 KB/s is waited for, and the driver stays in step")
 suite("x86-ahci", "core", ["driver:storage/ahci", "server:drives", "lib:blocks.lua", "lib:drivelist.lua",

@@ -4,6 +4,7 @@
 -- kosmos: icon bug
 -- kosmos: name Stuck Window
 -- kosmos: section none
+-- kosmos: folders none
 -- An application that hangs, on purpose.
 --
 -- It opens a window, draws it once, and then stops answering for ever.

@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs clock
+-- kosmos: folders Preferences/clock, Preferences/timesync
 -- timed: the time from a time server, over SNTP (`docs/timesync.md` T3).
 --
 --   timed                 asks at boot and every four hours, until stopped

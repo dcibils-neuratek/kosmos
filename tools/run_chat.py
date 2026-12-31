@@ -5,7 +5,7 @@
 
 A small IRC server runs here (`tools/ircpeer.py`), reached from the guest
 at 10.0.2.2 over TLS, its certificate signed by an authority made for the
-test (`run_tls.pki`) and handed to the guest as `/Home/ca.der`. The machine
+test (`run_tls.pki`) and handed to the guest as `/Home/Library/chatd/ca.der`. The machine
 boots to its prompt with the network, a network is written in
 `/Home/Chat/Peer/network`, `chatd &` is started as Chat starts it, and a
 script at the prompt (`/Home/chatcheck.lua`) asks `/Running/chatd` what a
@@ -113,7 +113,7 @@ local files = use("/Kosmos/Libraries/files.lua")
 files.make_folder("/Home/Chat/Peer")
 local ok, why = fs.write("/Home/Chat/Peer/network", {
   name = "Peer", host = "10.0.2.2", port = PORT, tls = true,
-  certificate = "/Home/ca.der", tls_name = "kosmos-test.local",
+  certificate = "/Home/Library/chatd/ca.der", tls_name = "kosmos-test.local",
   nick = "ana", nicks = { "dan" }, user = "dan", realname = "Dan Tester",
   account = "dan", channels = { "#kosmos" } })
 print("SETUP " .. tostring(ok) .. " " .. tostring(why) .. " DONE")
@@ -247,7 +247,7 @@ def boot(image, work, scripts, chat="off"):
     """A disk holding the authority and `scripts`, and the machine on the
     network with it, as `run_mail.py` boots one."""
     disk = os.path.join(work, "disk.img")
-    put = [os.path.join(work, "ca.der") + ":/Home/ca.der"]
+    put = [os.path.join(work, "ca.der") + ":/Home/Library/chatd/ca.der"]
 
     for name, text in scripts.items():
         with open(os.path.join(work, name), "w") as f:
@@ -531,7 +531,7 @@ files.make_folder("/Home/Chat/Peer")
 files.make_folder("/Home/Chat/Peer2")
 local a = fs.write("/Home/Chat/Peer/network", {
   name = "Peer", host = "10.0.2.2", port = TLSPORT, tls = true,
-  certificate = "/Home/ca.der", tls_name = "kosmos-test.local",
+  certificate = "/Home/Library/chatd/ca.der", tls_name = "kosmos-test.local",
   nick = "ana", nicks = { "dan" }, user = "dan", realname = "Dan Tester",
   account = "dan", channels = { "#kosmos" } })
 local b = fs.write("/Home/Chat/Peer2/network", {
@@ -588,7 +588,7 @@ def window_main(image):
 
     disk = os.path.join(work, "disk.img")
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
-                    "create", disk, "32", os.path.join(work, "ca.der") + ":/Home/ca.der"],
+                    "create", disk, "32", os.path.join(work, "ca.der") + ":/Home/Library/chatd/ca.der"],
                    check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
 

@@ -349,6 +349,10 @@ X86_ARGS = [
     "-device", "virtio-blk-pci,drive=disk",
 ] if _DISK else [])
 
+# Every program's folders said by the disk server (`tools/touched.py`).
+if os.environ.get("KOSMOS_TOUCHED"):
+    X86_ARGS += ["-fw_cfg", "name=opt/kosmos/touched,string=1"]
+
 QEMU_ARGS = [
     "-M", "virt,gic-version=3",
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour", "-fw_cfg", "name=opt/kosmos/shadow,string=off",   # as X86_ARGS says

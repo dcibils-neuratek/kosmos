@@ -8,6 +8,7 @@
 -- kosmos: section System
 -- kosmos: about Keyboards and mice over Bluetooth, found and added
 -- kosmos: needs bluetooth
+-- kosmos: folders none
 --
 -- `bluetooth.md` B7, drawn first in `docs/bluetooth.html` and agreed on 20
 -- October (Diego: "Mockup is perfect"). One window:

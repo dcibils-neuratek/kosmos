@@ -6,6 +6,7 @@
 -- kosmos: name Calculator
 -- kosmos: section Work
 -- kosmos: about A calculator, with the keys or the keyboard
+-- kosmos: folders none
 -- A calculator.
 --
 --   wm calc

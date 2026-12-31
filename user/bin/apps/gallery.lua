@@ -6,6 +6,7 @@
 -- kosmos: name Widget Gallery
 -- kosmos: section Development
 -- kosmos: about Every control the kit has, in one window
+-- kosmos: folders none
 -- The widget gallery. Every control the kit has, in one window.
 --
 --   wm gallery

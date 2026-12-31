@@ -56151,3 +56151,30 @@ are the first three, without the three threads they had.
 
 **Not covered**: `DISK_OP_NARROW_FOR` in a running system, which nothing sends
 until C4; and no program holds less than `/Home` until then.
+
+## 18.1458 The first programs held to their folders (0.12.546, 31 December 2026)
+
+`docs/confine.md` C3 and the start of C4: a program with a `kosmos: folders`
+line is started with a capability to those folders alone. 35 programs have one.
+
+- **`x86-confine`**: a program that declares two folders tries every way out: a
+  path by name, a rename out, a write where it may read, a wider capability, a
+  program it starts. The same program without the line does them all, so the
+  checks can fail. A machine with no disk starts a held program too.
+- **The first version held none of the background programs.** `binfs` said the
+  line for windows only, so `maild`, `chatd` and six others had all of `/Home`
+  while their suites passed. A test certificate `maild` should not have been
+  able to read gave it away. `x86-confine` now asks the running system for
+  every program that has the line, and named those eight on the old build.
+- **Two other faults of the same work**: a held program did not start where
+  `/Home` is in memory (`x86-ircd` found it), and a file name with a space,
+  which arrives quoted, was not given to the program started with it.
+- **Tracker showed `.device`, `.format` and `.super` as folders** on a machine
+  with no disk. They are files now, below the folders, so the drop in
+  `x86-screenshot-after` lands on another row. It looks in every folder now.
+- What each program uses was recorded over every suite with the boot word
+  `opt/kosmos/touched=1`.
+
+**Not covered**: a program without the line, which still has all of `/Home`;
+and a held program asking the window manager to start another with a file it
+cannot reach itself (`docs/confine.md` C4, *Still open*).

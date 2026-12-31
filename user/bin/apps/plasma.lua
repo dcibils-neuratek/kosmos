@@ -4,6 +4,7 @@
 -- kosmos: icon app
 -- kosmos: name Plasma
 -- kosmos: section none
+-- kosmos: folders none
 -- Pixels, drawn by the application itself, thirty times a second.
 --
 --   wm plasma

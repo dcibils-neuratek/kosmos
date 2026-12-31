@@ -5,6 +5,7 @@
 -- kosmos: name About Kosmos
 -- kosmos: section System
 -- kosmos: about What this machine is, which Kosmos it runs, and who made it
+-- kosmos: folders none
 -- About Kosmos.
 --
 -- BeOS's About box: the machine down the left, and text down the right. In

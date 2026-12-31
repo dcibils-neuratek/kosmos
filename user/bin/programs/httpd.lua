@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network
+-- kosmos: folders www read
 -- Serves files over HTTP.
 --
 --   httpd                  /Home/www on port 80

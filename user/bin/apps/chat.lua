@@ -8,6 +8,7 @@
 -- kosmos: about IRC: channels, people and what was said
 -- kosmos: opens chat
 -- kosmos: place private | Join a private server | invitation irc
+-- kosmos: folders Chat
 --
 -- Chat: IRC, in a window (`docs/irc.md`, C3 and C4; the drawing is
 -- `docs/irc.html`).

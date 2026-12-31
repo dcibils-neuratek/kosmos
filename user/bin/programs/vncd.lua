@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network desktop clipboard
+-- kosmos: folders Preferences/servers read
 -- vncd: this machine's screen, to a VNC viewer on another.
 --
 --   vncd            on port 5900

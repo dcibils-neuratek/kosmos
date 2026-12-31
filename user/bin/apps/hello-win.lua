@@ -4,6 +4,7 @@
 -- kosmos: icon app
 -- kosmos: name Hello Window
 -- kosmos: section none
+-- kosmos: folders none
 -- An application with a window.
 --
 -- Started by `wm`, which hands it the window manager under /Running/wm and

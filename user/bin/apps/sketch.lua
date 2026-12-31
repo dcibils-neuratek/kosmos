@@ -5,6 +5,7 @@
 -- kosmos: name Sketch
 -- kosmos: section Media & Graphics
 -- kosmos: about Draw with a brush, shapes and colours
+-- kosmos: folders none
 -- Sketch: drawing with a brush, shapes and colours. Kosmos Paint is the
 -- photo editor (`docs/photoedit.md`, decision 12 changed).
 --

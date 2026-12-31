@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs keyring-mail
+-- kosmos: folders Mail, Preferences/mail read, Preferences/mailrules read
 -- maild: Mail's half that runs without the window (`docs/mail.md` M3).
 --
 --   maild                 every account in /Home/Mail, kept, until stopped

@@ -5,6 +5,7 @@
 -- kosmos: name System Benchmark
 -- kosmos: section none
 -- kosmos: about What this machine can do, as one number and its parts
+-- kosmos: folders none
 -- System Benchmark. What this machine can do, as one number and its parts.
 --
 --   wm sysbench

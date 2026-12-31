@@ -42,6 +42,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -2280,6 +2281,87 @@ static uint32_t refused(const struct disk_request *rq, uint64_t badge)
     }
 }
 
+/*
+ * With the boot word `opt/kosmos/touched=1`, each program is said the first
+ * time it reads or changes something in a folder: `touched: <file> w
+ * /Home/Music`, two names deep. What a program's `folders` line is written
+ * from (`tools/touched.py`, `docs/confine.md` C4).
+ */
+#define TOUCHED_MOST 4096u
+
+static uint64_t *touched;           /* a hash of each line said */
+
+static void touched_begin(void)
+{
+    char word[4] = { 0 };
+
+    if (kosmos_boot_option("opt/kosmos/touched", word, sizeof word - 1) > 0 && word[0] == '1') {
+        touched = calloc(TOUCHED_MOST, sizeof *touched);
+    }
+}
+
+/* The file process `id` runs, or its name when it runs none. */
+static void program_of(uint32_t id, char *out, size_t room)
+{
+    struct proc_info *table = malloc(256 * sizeof *table);
+    long n = table != NULL ? kosmos_proctable(table, 256) : 0;
+
+    snprintf(out, room, "%u", id);
+
+    for (long i = 0; i < n; i++) {
+        if (table[i].id == id) {
+            snprintf(out, room, "%s", table[i].from[0] != '\0' ? table[i].from : table[i].name);
+        }
+    }
+
+    free(table);
+}
+
+static void touched_note(const struct disk_request *rq)
+{
+    static uint32_t last;
+    static char program[96];
+    char line[256];
+    uint64_t hash = 14695981039346656037u;
+    bool write = rq->op == DISK_OP_WRITE || rq->op == DISK_OP_WRITE_AT || rq->op == DISK_OP_DELETE
+              || rq->op == DISK_OP_RENAME || rq->op == DISK_OP_MKDIR || rq->op == DISK_OP_SETATTR;
+    uint32_t id = asker();
+    unsigned names = 0, len = 0;
+
+    if (rq->op > DISK_OP_QUERY && !write && rq->op != DISK_OP_ROWS) {
+        return;
+    }
+
+    if (id != last || program[0] != '/') {
+        program_of(id, program, sizeof program);
+        last = id;
+    }
+
+    while (rq->path[len] != '\0' && len < 120 && (rq->path[len] != '/' || ++names <= 3)) {
+        len++;
+    }
+
+    snprintf(line, sizeof line, "touched: %s %s %.*s\n", program, write ? "w" : "r", (int)len, rq->path);
+
+    for (const char *c = line; *c != '\0'; c++) {
+        hash = (hash ^ (uint8_t)*c) * 1099511628211u;
+    }
+
+    for (unsigned i = 0; i < TOUCHED_MOST; i++) {
+        uint64_t *slot = &touched[(hash + i) % TOUCHED_MOST];
+
+        if (*slot == hash) {
+            return;
+        }
+
+        if (*slot == 0) {
+            *slot = hash;
+            say(console, line);
+            return;
+        }
+    }
+}
+
 static void answer(const struct message *msg, uint64_t sender)
 {
     static struct message out;
@@ -2374,6 +2456,10 @@ static void answer(const struct message *msg, uint64_t sender)
                        : ((rq->flags & DISK_REGION) ? rp->bytes : rp->length);
 
         progcount_note(&programs, asker(), wrote, bytes, rq->path);
+    }
+
+    if (touched != NULL && rp->error != DISK_ERR_BAD_OP) {
+        touched_note(rq);
     }
 
     /* Anything that may have changed the disk makes a kept answer stale. */
@@ -2480,6 +2566,7 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
     }
 
     main_door = endpoint;
+    touched_begin();
 
     for (size_t d = 0; fixed && d < sizeof DOORS / sizeof DOORS[0]; d++) {
         if (!narrowing_fixed(&narrowings, d, DOORS[d])) {

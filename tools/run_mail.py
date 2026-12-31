@@ -5,7 +5,7 @@
 `docs/mail.md` M2. A mail server runs on this Mac (`tools/mailpeer.py`),
 reached from the guest at 10.0.2.2 over TLS, its certificate signed by an
 authority made for the test (`run_tls.pki`) and handed to the guest as
-`/Home/ca.der`. Every message and address in it is made up. A script on
+`/Home/Library/maild/ca.der`. Every message and address in it is made up. A script on
 the guest's disk speaks to it and says what it found, and this holds both
 what it said and what the server now holds:
 
@@ -47,7 +47,7 @@ local smtp = use("/Kosmos/Libraries/smtp.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local mail = use("/Kosmos/Kits/mail")
 
-local der = fs.read("/Home/ca.der")
+local der = fs.read("/Home/Library/maild/ca.der")
 local where = { host = "10.0.2.2", port = IMAP, name = "kosmos-test.local",
                 anchors = { der }, user = "USER", password = "PASSWORD" }
 
@@ -208,7 +208,7 @@ def boot(image, work, scripts, megabytes=32):
     """A disk holding the authority and `scripts`, and the machine on the
     network with it."""
     disk = os.path.join(work, "disk.img")
-    put = [os.path.join(work, "ca.der") + ":/Home/ca.der", undo_off(work)]
+    put = [os.path.join(work, "ca.der") + ":/Home/Library/maild/ca.der", undo_off(work)]
 
     for name, text in scripts.items():
         with open(os.path.join(work, name), "w") as f:
@@ -371,7 +371,7 @@ local ok, why = fs.write("/Home/Mail/USER/account", {
   address = "USER", name = "Lena Moreau",
   imap = { host = "10.0.2.2", port = IMAP },
   smtp = { host = "10.0.2.2", port = SMTP },
-  certificate = "/Home/ca.der", tls_name = "kosmos-test.local" })
+  certificate = "/Home/Library/maild/ca.der", tls_name = "kosmos-test.local" })
 print("SETUP " .. tostring(ok) .. " " .. tostring(why) .. " DONE")
 """
 
@@ -2271,7 +2271,7 @@ local pop3 = use("/Kosmos/Libraries/pop3.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local mail = use("/Kosmos/Kits/mail")
 
-local der = fs.read("/Home/ca.der")
+local der = fs.read("/Home/Library/maild/ca.der")
 local function where(port, tls, password)
   return { host = "10.0.2.2", port = port, tls = tls, name = "kosmos-test.local",
            anchors = { der }, user = "USER", password = password or "PASSWORD" }
@@ -2358,7 +2358,7 @@ local ok, why = fs.write("/Home/Mail/USER/account", {
   address = "USER", name = "Lena Moreau", kind = "pop3",
   pop3 = { host = "10.0.2.2", port = PORTTLS },
   smtp = { host = "10.0.2.2", port = SMTP },
-  certificate = "/Home/ca.der", tls_name = "kosmos-test.local" })
+  certificate = "/Home/Library/maild/ca.der", tls_name = "kosmos-test.local" })
 print("SETUP " .. tostring(ok) .. " " .. tostring(why) .. " DONE")
 """
 
@@ -3088,7 +3088,7 @@ local oauth = use("/Kosmos/Libraries/oauth.lua")
 local http = use("/Kosmos/Libraries/http.lua")
 local smtp = use("/Kosmos/Libraries/smtp.lua")
 local imap = use("/Kosmos/Libraries/imap.lua")
-local der = fs.read("/Home/ca.der")
+local der = fs.read("/Home/Library/maild/ca.der")
 local function say(...) print("O " .. table.concat({ ... }, " ")) end
 local function run()
   local p = assert(oauth.provider(SPEC))
@@ -3178,7 +3178,7 @@ local ok, why = fs.write("/Home/Mail/USER/account", {
   address = "USER", name = "Lena Moreau", auth = "oauth", oauth = SPEC,
   imap = { host = "10.0.2.2", port = IMAP },
   smtp = { host = "10.0.2.2", port = SMTP },
-  certificate = "/Home/ca.der", tls_name = "kosmos-test.local" })
+  certificate = "/Home/Library/maild/ca.der", tls_name = "kosmos-test.local" })
 print("SETUP " .. tostring(ok) .. " " .. tostring(why) .. " DONE")
 """
 

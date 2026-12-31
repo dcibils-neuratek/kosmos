@@ -7,6 +7,7 @@
 -- kosmos: section Internet
 -- kosmos: about OpenStreetMap's world, searched and drawn by Kosmos
 -- kosmos: needs tiles
+-- kosmos: folders Cache/Maps
 --
 -- Maps: OpenStreetMap's world as shapes, drawn by Kosmos (`docs/maps.md`,
 -- the window `docs/maps.html`, agreed by Diego on 8 October 2026: "mockup

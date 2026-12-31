@@ -5,6 +5,7 @@
 -- kosmos: name Falling Blocks
 -- kosmos: section Games
 -- kosmos: about Stack the falling blocks and clear the rows
+-- kosmos: folders none
 -- Falling Blocks.
 --
 --   wm blocks

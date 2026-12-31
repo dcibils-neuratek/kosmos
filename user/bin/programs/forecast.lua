@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders Cache/Weather, Preferences/weather read
 -- The weather at the prompt (`docs/weather.md` W2).
 --
 --   forecast                       every place Weather keeps

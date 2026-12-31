@@ -1721,7 +1721,12 @@ local function new_namespace()
         starts, page = starts:match("^([^\0]*)\0(.*)$")
       end
 
+      -- A line each: the places inside it the launcher pad finds, and the
+      -- folders it uses (`kosmos: folders`, `IMAGES.home`).
+      local places = (not launcher and length > 0) and reply:sub(BIN_DATA, BIN_DATA + length - 1) or nil
+
       return { ok = true, attrs = {
+        folders = places and ("\n" .. places):match("\nfolders ([^\n]*)") or nil,
         size = size,
         kind = trim(kind),
         -- Applications only; a program is not in the menu at all.
@@ -1738,9 +1743,7 @@ local function new_namespace()
         -- line's words, nil when none (`docs/clipboard.md` C2).
         copies = (trim(copies) ~= "") and trim(copies) or nil,
         pastes = (trim(pastes) ~= "") and trim(pastes) or nil,
-        -- The places inside it the launcher pad finds, a line each
-        -- (`launchplaces.lua`), nil when it declares none.
-        places = (not launcher and length > 0) and reply:sub(BIN_DATA, BIN_DATA + length - 1) or nil,
+        places = places,
         type = launcher and "launcher" or nil,
         program = launcher and ("/Kosmos/Apps/" .. starts) or nil,
         args = launcher and (page or "") or nil,
@@ -4058,10 +4061,12 @@ local function new_namespace()
   -- any server is asked.
   --
   local CHANGES = { write = true, delete = true, rename = true, mkdir = true,
-                    setattr = true }
+                    setattr = true, write_at = true, size = true }
 
-  local function part_of_kosmos(path)
-    return tostring(path) .. " is part of Kosmos, and read only"
+  -- `readonly` is "given" for a folder a program was given to read.
+  local function part_of_kosmos(path, readonly)
+    return tostring(path) .. (readonly == "given" and " was given to this program to read only"
+                              or " is part of Kosmos, and read only")
   end
 
   local SHARE_FILE_OPS = { list = true, getattr = true, read = true, write = true,
@@ -4077,7 +4082,7 @@ local function new_namespace()
       return nil, "no such path: " .. path
     end
 
-    if readonly and CHANGES[op] then return nil, part_of_kosmos(path) end
+    if readonly and CHANGES[op] then return nil, part_of_kosmos(path, readonly) end
 
     if proto == "net" and also and SHARE_FILE_OPS[op] then
       return disk_request(also, op, rest, extra, pass)
@@ -4295,6 +4300,80 @@ local function new_namespace()
     end
 
     return out
+  end
+
+  --
+  -- **A capability to part of the disk** (`docs/confine.md` C3), to hand to
+  -- another program. `paths` are folders or files this one reaches, each its
+  -- path after "r", to read, or "w", to change as well. Returns the
+  -- capability and the list for `ns.mount_narrowed` there, or nil and why.
+  -- With `starting`, for a program about to run: what this one does not hold
+  -- is left out, what it may only read is given to read, and the system's
+  -- applications on the disk are reached.
+  --
+  function ns.narrow(paths, starting)
+    local held, list, given = nil, {}, {}
+
+    for _, p in ipairs(paths) do
+      local how, path = p:match("^([rw])(/.+)$")
+      local cap, rest, _, proto, _, _, readonly = resolve(path or "")
+
+      if cap and proto == "disk" and (held == nil or cap == held) then
+        if readonly and starting then how = "r" end
+
+        held = cap
+        list[#list + 1] = how .. rest .. "\0"
+        given[#given + 1] = how .. path
+      elseif not starting then
+        return nil, tostring(path) .. " is not on the disk this program holds"
+      end
+    end
+
+    if not held then return nil, "no paths" end
+
+    if starting then
+      for _, folder in ipairs({ "Apps", "WebKit", "Media" }) do
+        list[#list + 1] = "r/Home/System/" .. folder .. "\0"
+      end
+    end
+
+    list = table.concat(list)
+
+    if #list > DISK_DATA_MAX then return nil, "more paths than one capability takes" end
+
+    local raw, cap = sys.call_raw(held, string.pack("<I4I4I8I8I4I4c512c1024", 21, 0, 0, 0,
+                                                    #list, 0, "", list))
+
+    if not raw then return nil, tostring(cap) end
+
+    local err = string.unpack("<I4", raw)
+
+    if err ~= 0 then return nil, disk_error(err, "", 0) end
+
+    return cap, table.concat(given, "\0")
+  end
+
+  -- Whether `path` is on the disk, rather than in memory.
+  function ns.on_disk(path)
+    local cap, _, _, proto = resolve(path)
+
+    return cap ~= nil and proto == "disk"
+  end
+
+  -- What `ns.narrow` made, mounted path by path. A folder above one of them
+  -- is made up by this table, and lists only what is mounted below it.
+  function ns.mount_narrowed(cap, given)
+    ns.confined = true
+
+    for how, path in given:gmatch("([rw])([^%z]+)") do
+      ns.mount(path, cap, path, "disk", nil, how == "r" and "given" or nil)
+    end
+  end
+
+  -- `cap`, which `ns.narrow` made, is process `id`'s from now on and ends
+  -- with it.
+  function ns.narrow_for(cap, id)
+    return disk_call(cap, 22, "", id) ~= nil
   end
 
   function ns.list(path)
@@ -4649,8 +4728,13 @@ local function new_namespace()
         return { kind = "service" }
       end
 
-      local r = request("getattr", path)
+      local r, e = request("getattr", path)
       local attrs = r and r.attrs or {}
+
+      -- One of `ns.mount_narrowed`'s: it may be a file, or not made yet.
+      if m.proto == "disk" and m.root == m.prefix and path:find("/", 2, true) then
+        return r and r.attrs, e
+      end
 
       attrs.kind = "directory"
       return attrs
@@ -4832,7 +4916,7 @@ local function new_namespace()
     end
 
     if readonly and CHANGES[tostring(message.type or "")] then
-      return nil, part_of_kosmos(path)
+      return nil, part_of_kosmos(path, readonly)
     end
 
     --
@@ -5568,6 +5652,112 @@ local SPAWN_GRANTED = {
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
 }
+
+--
+-- **What of `/Home` a program is given** (`docs/confine.md` C4), by its line
+-- `kosmos: folders Chat, Maps read, Preferences/servers read`: those, the
+-- program itself to read, its own folder `/Home/Library/<name>`, its settings, the settings everything reads,
+-- and the file or folder it was started with. Returns a capability to them
+-- and the list; nothing for a program with no such line, which is given what
+-- its starter has; or nil and why.
+--
+IMAGES.SHARED = { "appearance", "clock", "keyboard", "filetypes", "Themes", "Authorities" }
+
+function IMAGES.home(ns, path, attrs, args, cwd)
+  local declared = attrs and attrs.folders
+  local name = tostring(path):match("([^/]+)%.lua$")
+  local paths, at = {}, {}
+
+  -- One on the disk says it in its own header, which is read here.
+  if attrs and attrs.kind ~= "program" and name then
+    local source = ns.read(path)
+
+    for line in (type(source) == "string" and source .. "\n" or ""):gmatch("(.-)\n") do
+      if line ~= "" and not line:match("^%-%-") then break end
+
+      declared = declared or line:match("^%-%- kosmos: folders (.+)$")
+    end
+  end
+
+  if not declared or not name then return nil end
+
+  -- `/Home` in memory is `/Temporary`'s server, which every program has.
+  if not ns.confined and not ns.on_disk("/Home") then return nil end
+
+  -- A path once, to change where any of its lines says so.
+  local function give(how, whole)
+    if not at[whole] then at[whole] = #paths + 1 end
+    if how == "w" or not paths[at[whole]] then paths[at[whole]] = how .. whole end
+  end
+
+  local function add(how, under)
+    give(how, "/Home/" .. under)
+
+    -- The folders above one it may make, which it could not make itself.
+    local above = how == "w" and under:match("^(.*)/[^/]+$")
+
+    if above and not ns.getattr("/Home/" .. above) then
+      local at = "/Home"
+
+      for part in above:gmatch("[^/]+") do
+        at = at .. "/" .. part
+        if not ns.getattr(at) then ns.send(at, { type = "mkdir" }) end
+      end
+    end
+  end
+
+  -- The program itself, and the rest of an installed one's folder.
+  if path:match("^/Home/.") then
+    give("r", path:match("^/Home/Apps/[^/]+") or path)
+  end
+
+  add("w", "Library/" .. name)
+  if not ns.getattr("/Home/Library/" .. name) then
+    ns.send("/Home/Library/" .. name, { type = "mkdir" })
+  end
+  add("w", "Preferences/" .. name)
+
+  for _, shared in ipairs(IMAGES.SHARED) do add("r", "Preferences/" .. shared) end
+
+  for folder in declared:gmatch("[^,]+") do
+    folder = folder:match("^%s*(.-)%s*$")
+
+    local read = folder:match("^(.-)%s+read$")
+
+    if folder ~= "none" and folder ~= "" then add(read and "r" or "w", read or folder) end
+  end
+
+  -- What it was started with: the whole line, or a word of it.
+  local function named(word)
+    word = tostring(word)
+
+    if word:sub(1, 1) ~= "/" then word = tostring(cwd or "/") .. "/" .. word end
+
+    word = word:gsub("//+", "/")
+
+    if word:match("^/Home/.") and ns.getattr(word) then
+      give("w", word)
+      return true
+    end
+  end
+
+  args = tostring(args or "")
+
+  if args ~= "" and #args < 512 and not named(args) then
+    -- A quoted word as `files.quote` writes it.
+    local from = args:find("%S")
+
+    while from do
+      local quoted = args:match('^"(.-[^\\])"', from)
+      local last = quoted and from + #quoted + 1 or args:find("%s", from) or #args + 1
+
+      named(quoted and quoted:gsub('\\([\\"])', "%1") or args:sub(from, last - 1))
+      from = args:find("%S", last + 1)
+    end
+  end
+
+  return ns.narrow(paths, true)
+end
 
 local function spawn_grants(ns, path, caps, held)
   local attrs = ns.getattr(path)
@@ -6675,12 +6865,21 @@ query. `find` and `watch` are built on exactly these two calls.
 
     if served then detach = true end
 
+    -- The folders it declared, or all of `/Home` (`IMAGES.home`).
+    local home, folders = IMAGES.home(ns, path, attrs, argument, how and how.cwd or cwd)
+
+    if not home and folders then
+      sys.destroy(ep)
+      if cons then sys.destroy(cons) end
+      return false, path .. ": " .. folders
+    end
+
     -- What the program declared, and what this shell may hand on
     -- (`spawn_grants`). The camera, MIDI and the rest go on the end, so
     -- everything before them keeps its number; their places are said in
     -- the request.
     local caps = { sys.serve(ep), cons or console_cap, ramfs_cap, bin_cap, devices_cap,
-                   lib_cap, app_cap, disk_cap, audio_cap, net_cap,
+                   lib_cap, app_cap, home or disk_cap, audio_cap, net_cap,
                    blocks_cap, drives_cap, backlight_cap, notify_cap,
                    share_cap }
     local flags, at = spawn_grants(ns, path, caps, {
@@ -6700,6 +6899,11 @@ query. `find` and `watch` are built on exactly these two calls.
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
     local id, why = IMAGES.spawn(ns, path, RUNNER_ROLE, caps, flags)
+
+    if home then
+      if id then ns.narrow_for(home, id) end
+      sys.release(home)
+    end
 
     if not id then
       sys.destroy(ep)
@@ -6726,7 +6930,7 @@ query. `find` and `watch` are built on exactly these two calls.
       sshkeys = at.sshkeys, sshclient = at.sshclient, irckeys = at.irckeys,
       wifikeys = at.wifikeys, firewall = at.firewall, modelkeys = at.modelkeys,
       update = at.update,
-      home_in_memory = home_in_memory or nil,
+      home_in_memory = home_in_memory or nil, home = folders,
       protostamp = sys.protostamp,
     })
 
@@ -9524,7 +9728,12 @@ if role == ROLE_RUNNER then
   ns.mount("/Kosmos/Kits", true, nil, "kits")
   if req.app     then ns.mount_registry("/Running", req.app, "app") end
   if req.disk    then
-    ns.mount("/Home", req.disk, "/Home", "disk")
+    if req.home then
+      ns.mount_narrowed(req.disk, req.home)
+    else
+      ns.mount("/Home", req.disk, "/Home", "disk")
+    end
+
     ns.mount_system_apps(req.disk)
   end
   if req.sandboxes then ns.mount("/Sandboxes", req.sandboxes, "/Sandboxes", "disk") end
@@ -9693,8 +9902,17 @@ if role == ROLE_RUNNER then
     -- and the order init hands them to the shell. Every entry here is named by
     -- number on the other side, so a new one goes on the end or every index
     -- after it means something different.
+    -- The folders it declared, or this program's own `/Home` (`IMAGES.home`).
+    local home, folders = IMAGES.home(ns, path, ns.getattr(path), argument,
+                                      where or req.cwd or "/")
+
+    if not home and folders then
+      sys.destroy(ep)
+      return false, path .. ": " .. folders
+    end
+
     local caps = { sys.serve(ep), req.console, req.data, req.bin, req.devices,
-                   req.lib, req.app, req.disk, req.audio, req.net,
+                   req.lib, req.app, home or req.disk, req.audio, req.net,
                    req.blocks, req.drives, req.backlight, req.notify,
                    req.share }
     local mounts = {}
@@ -9749,6 +9967,11 @@ if role == ROLE_RUNNER then
     -- In the program's own image when it names one (`IMAGES.spawn`).
     local id, why = IMAGES.spawn(ns, path, RUNNER_ROLE, caps, flags, pace)
 
+    if home then
+      if id then ns.narrow_for(home, id) end
+      sys.release(home)
+    end
+
     if not id then
       sys.destroy(ep)
       return false, why or "no process"
@@ -9790,6 +10013,7 @@ if role == ROLE_RUNNER then
       -- could disagree with its parent, which would mean `ls /Home`
       -- answering differently depending on who asked.
       home_in_memory = req.home_in_memory or nil,
+      home = folders or req.home,
     })
 
     -- Destroyed either way. It was a private channel for one message and

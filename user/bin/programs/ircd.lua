@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network
+-- kosmos: folders Preferences/machine read, Preferences/servers read
 -- ircd: a chat server on this machine (`docs/irc.md`, *A server on a
 -- Kosmos machine*).
 --
