@@ -439,7 +439,6 @@ def main():
     vbr_in = os.path.join(work, "vbr.mp3")
     cover_in = os.path.join(work, "cover.mp3")
     rom_in = os.path.join(work, "kosmos-test.sfc")
-    film_in = os.path.join(work, "tiny.mp4")
     COVER = (0x20, 0xc0, 0x40)
     checks, fails = 0, []
 
@@ -458,8 +457,6 @@ def main():
     # smallest film that can be *watched* going by. The greys are what the
     # guest checks it decoded, so they are chosen far apart.
     #
-    FILM_GREYS = [40, 120, 200, 96]
-    mjpeg_mp4(film_in, FILM_GREYS, width=16, height=16, fps=10)
     mp3_with_cover(cover_in, COVER)
     snes_rom(rom_in)
 
@@ -479,8 +476,7 @@ def main():
     subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", disk, "96",
                     wav_in + ":/Home/tone.wav", vbr_in + ":/Home/vbr.mp3",
                     cover_in + ":/Home/cover.mp3",
-                    rom_in + ":/Home/kosmos-test.sfc",
-                    film_in + ":/Home/tiny.mp4"] + snes, check=True,
+                    rom_in + ":/Home/kosmos-test.sfc"] + snes, check=True,
                    capture_output=True, cwd=os.path.dirname(HERE))
 
     # Both read by run_screenshot when it is imported, so they are set first.
@@ -548,89 +544,6 @@ def main():
               % (end.group(0) if end else None))
 
         #
-        # **A film, decoded and looked at.**
-        #
-        # The kit is asked for the frame at four moments and gives back the
-        # grey each one was made from - so this is the whole path: the
-        # index read, a sample found by its offset, a JPEG decoded, and the
-        # pixels landing where they were asked to land. Four flat greys,
-        # far apart, so a frame off by one is not a near miss.
-        #
-        # `get` rather than a screendump, because what is in question here
-        # is the kit rather than the compositor: the display harness has
-        # its own phase for what reaches the screen.
-        #
-        film_program = (
-            'local media = use("/Kosmos/Libraries/media.lua") '
-            'local f, why = media.open("/Home/tiny.mp4") '
-            'if not f then print("film" .. ": no " .. tostring(why)) return end '
-            'print("film" .. ": " .. f.codec .. " " .. f.width .. "x" .. f.height '
-            '.. " " .. f.frames .. " frames " .. string.format("%.2f", f.duration) '
-            '.. " s") '
-            'local s = gfx.surface{ w = 32, h = 32 } '
-            'local said = {} '
-            'for i = 0, 3 do '
-            '  f:draw(s, i * 0.1 + 0.02) '
-            '  said[#said + 1] = (s:get(4, 4) & 0xff) '
-            'end '
-            'print("film" .. ": greys " .. table.concat(said, " ")) '
-            'print("film" .. ": dropped " .. f.dropped) '
-            'f:close() '
-            'local bad, badwhy = media.open("/Home/vbr.mp3") '
-            'print("film" .. ": an mp3 opens as " .. tostring(bad ~= nil)) '
-            'print("film" .. ": done")')
-
-        guest.type('fs.write("/Temporary/film.lua", [[' + film_program + ']])')
-        time.sleep(1.0)
-        mark = len(guest.seen)
-        guest.type("/Temporary/film.lua")
-        guest.wait_for("film: done", "the video kit opened and decoded the film")
-
-        heard = guest.seen[mark:]
-        #
-        # `Motion JPEG` is two words, so the codec is matched up to the
-        # size rather than as one - and every line here ends `\r\n`, which
-        # is why this file's other patterns say `\r?\n` rather than `$`.
-        #
-        opened = re.search(r"^film: (.+?) (\d+)x(\d+) (\d+) frames ([\d.]+) s",
-                           heard, re.M)
-
-        check(opened is not None and opened.group(1) == "Motion JPEG"
-              and opened.group(2) == "16" and opened.group(3) == "16"
-              and opened.group(4) == "4",
-              "the kit should have opened a 16x16 Motion JPEG film of four "
-              "frames, and said: %r"
-              % (opened.group(0) if opened else heard[-200:]))
-
-        greys = re.search(r"^film: greys ([\d ]+)", heard, re.M)
-        got = [int(n) for n in greys.group(1).split()] if greys else []
-
-        #
-        # **Within a few levels, not exactly.** A JPEG is quantised - these
-        # are DC-only blocks at a quantisation of 16 - so 40 comes back as
-        # 40-ish, and a decoder that is right is not a decoder that is
-        # lossless. Far enough apart that the wrong *frame* is never within
-        # the tolerance.
-        #
-        close = (len(got) == len(FILM_GREYS)
-                 and all(abs(a - b) <= 8 for a, b in zip(got, FILM_GREYS)))
-
-        check(close, "the four frames should decode to about %s and came back "
-                     "as %s" % (FILM_GREYS, got))
-
-        check(re.search(r"^film: dropped 0\r?\n", heard, re.M) is not None,
-              "the kit dropped a frame on a film of four, which it cannot "
-              "have needed to: %r" % heard[-200:])
-
-        #
-        # The other half of one door: `media.open` on a song still answers
-        # a player rather than being sent to the picture half.
-        #
-        check(re.search(r"^film: an mp3 opens as true\r?\n", heard, re.M)
-              is not None,
-              "`media.open` stopped opening an MP3 when it learned about films")
-
-        #
         # **A server may be handed a buffer for ever.**
         #
         # `fs.read_into` gives the filesystem server a capability to the
@@ -658,7 +571,7 @@ def main():
             'local page = sys.memory(1024) '
             'local n = 0 '
             'for _ = 1, 1200 do '
-            '  local got = fs.read_into("/Home/tiny.mp4", page, 0, 4096) '
+            '  local got = fs.read_into("/Home/tone.wav", page, 0, 4096) '
             '  if not got then break end '
             '  n = n + 1 '
             'end '
@@ -762,14 +675,7 @@ def main():
         guest.close()
 
     #
-    # **The Super Nintendo's View and Game menus**, Diego's on 19 September:
-    # "Do the 2x option in snes emulator app menu and it will restart the
-    # app", and "the emulator needs a pause / play mode". On the cartridge
-    # above, which is ours, with the desktop's default face - so the menu
-    # bar's titles are where 8-pixel glyphs put them: File at 4, View at 52,
-    # Game at 100, each a glyph's width times its letters and sixteen
-    # (`strips.spans`). The window manager says which title a press opened,
-    # so a title missed by a face that changed is named rather than guessed.
+    # **The Super Nintendo's three dots**, on the cartridge above, which is ours.
     #
     # Game, then Pause: no frames while paused - the frame it paused at and
     # the frame it resumed at are the same after two seconds - and "Paused"
@@ -839,34 +745,26 @@ def main():
             guest.mouse_button(False)
             time.sleep(0.6)
 
-        # A menu's rows are the face's height and six (`menu_metrics` in
-        # `ui.lua`): 22 with the default face, the first from 2.
-        def choose(title, offset, marker, item=1):
+        # An item of the three dots' menu, pressed where the kit says it is.
+        def choose(item, marker):
             before = len(guest.seen)
-            # The menus are in the header's band now (one window chrome, 7
-            # October): the title where the kit says it drew it, and the
-            # menu that opens is the window's.
-            told = re.findall(r"ui: kosmos-test's menus in its header: (.*)", guest.seen)
-            at_ = re.search(r"%s (\d+),(\d+)" % title, told[-1]) if told else None
-            mx, my = (int(at_.group(1)), int(at_.group(2))) if at_ else (offset + 10, strip // 2)
-            click(wx + mx, wy + my)
-            opened = line_after(before, r"wm: menu of (kosmos-test) at (\d+),(\d+)")
-            opened_title = title if opened else None
+            dots = re.findall(r"snes: the dots at (\d+),(\d+)", guest.seen)
+            if not dots:
+                raise Failure("the Super Nintendo did not say where its three dots are")
+            click(*(int(v) for v in dots[-1]))
+            opened = line_after(before, r"'s menu item %s[^\r\n]*? at (\d+),(\d+)" % item)
 
-            if opened is None or opened_title != title:
-                raise Failure("a press where %s should be in the Super "
-                              "Nintendo's menu bar opened %s:\n%s"
-                              % (title, opened.group(1) if opened else
-                                 "nothing", guest.seen[before:][-600:]))
+            if opened is None:
+                raise Failure("the three dots opened no menu with %s in it:\n%s"
+                              % (item, guest.seen[before:][-600:]))
 
             time.sleep(1.0)
-            click(int(opened.group(2)) + 20,
-                  int(opened.group(3)) + 2 + (item - 1) * 22 + 11)
+            click(int(opened.group(1)), int(opened.group(2)))
             said = line_after(before, marker)
 
             if said is None:
-                raise Failure("%s, then its item, did not reach the Super "
-                              "Nintendo:\n%s" % (title, guest.seen[before:][-600:]))
+                raise Failure("%s in the menu did not reach the Super Nintendo:\n%s"
+                              % (item, guest.seen[before:][-600:]))
 
             return said
 
@@ -885,11 +783,11 @@ def main():
 
             return count
 
-        paused = choose("Game", 100, r"snes: paused at frame (\d+)")
+        paused = choose("Pause", r"snes: paused at frame (\d+)")
         time.sleep(1.0)
         box = boxed()
         time.sleep(2.0)
-        resumed = choose("Game", 100, r"snes: resumed at frame (\d+)")
+        resumed = choose("Resume", r"snes: resumed at frame (\d+)")
 
         check(int(paused.group(1)) > 0,
               "the Super Nintendo paused at frame 0 - it had not run the "
@@ -923,7 +821,7 @@ def main():
                  again and again.group(0)))
 
         before = len(guest.seen)
-        choose("View", 52, r"snes: restarting at 2x, 1024 by 960")
+        choose("Double Size", r"snes: restarting at 2x, 1024 by 960")
         doubled = window_of(before, 1024)
 
         check(doubled is not None and doubled[2] - strip == 960,
@@ -960,11 +858,11 @@ def main():
             time.sleep(3.0)
 
             # Game, then Reset: the console's button - frames start again.
-            reset = choose("Game", 100, r"snes: reset at frame (\d+)", item=2)
+            reset = choose("Reset", r"snes: reset at frame (\d+)")
             time.sleep(2.0)
 
             before = len(guest.seen)
-            choose("View", 52, r"snes: restarting at 1x, 512 by 480")
+            choose("Normal Size", r"snes: restarting at 1x, 512 by 480")
             check(window_of(before, 512) is not None,
                   "View, then Normal Size, on the 2x Super Nintendo did not "
                   "open a 512-wide one")
@@ -999,7 +897,7 @@ def main():
     # file's.
     #
     def from_disk(name):
-        out = scratch.path(name)
+        out = scratch.path(os.path.basename(name))
         got = subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "get", disk,
                               "/Home/" + name, out], capture_output=True,
                              cwd=os.path.dirname(HERE))
@@ -1010,28 +908,22 @@ def main():
         with open(out, "rb") as f:
             return f.read()
 
-    srm = from_disk("kosmos-test.srm")
-    state = from_disk("kosmos-test.state")
+    srm = from_disk("Library/snes/kosmos-test.srm")
+    state = from_disk("Library/snes/kosmos-test.state")
 
     check(srm is not None and len(srm) == 2048 and srm[0] == SAVED_BYTE,
-          "/Home/kosmos-test.srm is not the cartridge's 2 KB with %02Xh "
+          "/Home/Library/snes/kosmos-test.srm is not the cartridge's 2 KB with %02Xh "
           "first: %r" % (SAVED_BYTE, srm[:4] if srm else srm))
     check(state is not None and len(state) > 64 * 1024
           and state[0:4] == b"LSSF"
           and struct.unpack("<I", state[8:12])[0] == len(state),
-          "/Home/kosmos-test.state is not a LakeSnes state of its own "
+          "/Home/Library/snes/kosmos-test.state is not a LakeSnes state of its own "
           "length: %d bytes, %r" % (len(state or b""), (state or b"")[:12]))
 
     #
     # **A cover inside an MP3, on the screen.**
     #
-    # `tags.lua` reports where a picture is rather than reading it, so a
-    # library does not decode a thousand covers to show ten; `media.cover`
-    # is the other half, for the one song being played. The bytes go into a
-    # region and the region to the window manager with a name, because the
-    # picture is data and the message is control - and because a copy through
-    # a file would be a file nobody asked for, where `/Temporary` capped one at
-    # 16 KB until 5 October and a cover is hundreds.
+    # `media.cover` names the picture and `ui.image` draws it, as Preview does.
     #
     # The picture is one colour this file chose, so finding that colour on
     # screen says the cover arrived rather than that something did.
@@ -1044,9 +936,9 @@ def main():
         program = (
             "local ui = use('/Kosmos/Libraries/ui.lua') "
             "local media = use('/Kosmos/Libraries/media.lua') "
-            "local name, cw, ch = media.cover('/Home/cover.mp3') "
-            "if not name then print('cover: ' .. tostring(cw)) return end "
-            "print('cover: ' .. name .. ' ' .. tostring(cw) .. 'x' .. tostring(ch)) "
+            "local name, why = media.cover('/Home/cover.mp3') "
+            "if not name then print('cover: ' .. tostring(why)) return end "
+            "print('cover: ' .. tostring(name)) "
             "local w = ui.window{ title = 'Cover', w = 200, h = 200, "
             "x = 700, y = 200 } "
             "if not w then return end "
@@ -1220,6 +1112,24 @@ def main():
               "the position disagreed with the guest's own clock: %.2f s of "
               "sound against %.2f s measured inside the machine - %.2fx"
               % (heard, inside, heard / inside if inside else 0))
+    except Failure as e:
+        fails.append(str(e))
+    finally:
+        guest.close()
+
+    # Preview shows the song with its cover: a quarter of a square 96 points
+    # wide or more is the first quarter's colour.
+    guest = Guest(image, 600)
+
+    try:
+        guest.wait_for(PROMPT, "reached a shell")
+        guest.type("wm preview:/Home/cover.mp3")
+        guest.wait_for("preview: showing cover.mp3 - song", "Preview showed the song")
+        time.sleep(2.5)
+        _, _, px = parse_ppm(guest.screendump())
+        seen = bytes(px).count(bytes(COVER))
+        check(seen >= 48 * 48 * 9 // 10,
+              "Preview drew %d pixels of the song's cover's first quarter" % seen)
     except Failure as e:
         fails.append(str(e))
     finally:

@@ -163,7 +163,7 @@ partitions, and nothing here needs to be.
 | Lock screen, passwords, notifications, quick settings | Astra | Shared, drawn again for fingers |
 
 Doom, Quake and the rest of the installed applications are built for AArch64.
-JetSki is built for x86-64 only while the ARM suites wait.
+So is JetSki, since 0.12.565.
 
 **The Surface Go counts here too.** It has booted Kosmos since 16 December
 (`boot.md`) and it has a touchscreen, without a driver so far. It is where a

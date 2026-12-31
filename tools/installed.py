@@ -31,10 +31,9 @@ INSTALLED = os.path.join(ROOT, "user", "installed")
 # and where it goes in the application's folder. Part of the game, as the
 # WAD is (Diego, 27 September); a ROM is a person's own and stays in
 # /Home/roms.
-# What only one architecture builds: JetSki stands on WebCore, which is
-# built for x86-64 alone while AArch64's suites wait (`CLAUDE.md`); Windows
-# runs Wine, which needs a translator on ARM (`docs/windows.md`).
-ONLY = {"JetSki": "x86_64", "Quake3": "x86_64", "Windows": "x86_64"}
+# What only one architecture builds. Windows runs Wine, which needs a
+# translator on ARM (`docs/windows.md`).
+ONLY = {"Quake3": "x86_64", "Windows": "x86_64"}
 
 # Applications offered only as a package, never put on a disk or a stick:
 # Android's images alone are 1.8 GB (`docs/android.md`), and Windows is
@@ -185,9 +184,7 @@ def stripped(image, apps, staged, objcopy):
 
 def webkit(arch, apps, staged, objcopy):
     """/Home/System/WebKit's pairs: the image, Web Inspector, and the folder's
-    `package.txt`. x86-64 only, as WebCore is (`ONLY`)."""
-    if arch != "x86_64":
-        return []
+    `package.txt`."""
 
     import packages
 

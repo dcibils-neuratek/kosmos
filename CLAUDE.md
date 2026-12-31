@@ -104,7 +104,7 @@ it is a real result rather than a QEMU number.
 be a fast one.** That is what to optimise for now - not more features, and
 not another subsystem, but the speed and the feel of the ones that exist.
 
-**The machines it runs on today: QEMU's `virt` (AArch64) and `q35` (x86-64), and three PCs** - a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013, booted from a stick or, the M700, over the network (`docs/boot.md`, `docs/thinkpad.md`). The suites run on x86-64 only for now (*How to work here*). The Pi 5 is not here yet: do not write Pi code, but do respect the `arch/` vs `hal/` separation. This said "QEMU `virt` aarch64, and nothing else" and "real hardware is on the wishlist" long after the T14 had booted.
+**The machines it runs on today: QEMU's `virt` (AArch64) and `q35` (x86-64), and three PCs** - a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013, booted from a stick or, the M700, over the network (`docs/boot.md`, `docs/thinkpad.md`). The Pi 5 is not here yet: do not write Pi code, but do respect the `arch/` vs `hal/` separation. This said "QEMU `virt` aarch64, and nothing else" and "real hardware is on the wishlist" long after the T14 had booted.
 
 **Kosmos is 64-bit, and only 64-bit.** AArch64 everywhere: `HCR_EL2.RW` is set so EL1 runs AArch64 rather than AArch32, the virtual address space is 39 bits through three levels of long-descriptor tables, and processes use addresses from 256 GB, above the 4 GB line and above any RAM (`arch/aarch64/mmu.h`; on x86-64 they start at 1 GB, which its code model needs). It said "above the 4 GB line" for months while ARM's started at 2 GB, and past a gigabyte of RAM the kernel's map ran into them (`testing.md` 18.641). There is no 32-bit path and there is not going to be one.
 
@@ -323,11 +323,8 @@ the lean image; `make test` and `make bench` build their own and are
 unaffected, because a suite's value is being quick enough to run without
 thinking about it.
 
-**The browser is not in the image, and not on AArch64 at all.** This said
-"the browser" was in `make qemu`, and that stopped being true when the old
-browser's application went in 0.11.461: JetSki is WebKit, an image of its
-own, built for x86-64 only while AArch64's suites wait, and installed on the
-disk as `/Home/System/Apps/JetSki`, seen as `/Kosmos/Apps/JetSki`, with
+**The browser is not in the image.** JetSki is WebKit, an image of its own,
+built for both processors since 0.12.565, and installed on the disk as `/Home/System/Apps/JetSki`, seen as `/Kosmos/Apps/JetSki`, with
 `webkit.elf` in `/Home/System/WebKit` (`tools/installed.py`). Mail draws a
 message's HTML in that same image, `-- kosmos: image webkit optional`, and
 shows its text with an Install WebKit button where the image is not on the
@@ -1182,17 +1179,14 @@ each suite ran, and `tools/gate.py --plan` says what would run. **A new
 suite names its subjects there, and a new application gets a suite** - the
 `NOTE` lines name the files nothing tests (`testing.md` 18.1011).
 
-**x86-64 only, for now.** Diego, 8 October 2026: "from now on lets do tests
-on x86 only and leave arm for a later period. i will tell you when to resume
-arm tests" - and "we need to be clever about what to test and the platforms
-we need to test, right now we are working on intel so we might focus on
-that". So `make test` runs the x86-64 suites and the host's and leaves every
-`arm-` suite out; `make test ARM=1` puts them back, and an `arm-` suite named
-in `ONLY=` still runs. The AArch64 build still has to compile. **The one
-exception is Sandboxes'** (`docs/virtualization.md`): Diego chose ARM in QEMU
-first on 12 October, because QEMU emulates EL2 and not VT-x, so its suites -
-`arm-sandbox-*` - run in every gate. When Diego says to resume ARM, this
-paragraph goes.
+**Both processors, from 31 December 2026.** Diego: "make sure our builds are
+arm-ready from now on". Everything is built for AArch64 as well as x86-64, the
+installed applications and JetSki among them, and a release carries both. The
+`arm-` suites had been left out of the gate since 8 October; they run on this
+Mac's own cores now (`KOSMOS_HVF`, `tools/gate.py`), which is far quicker than
+emulating them. `make test` runs a short set of them (`ARM_ALWAYS`: the
+kernel, the disk, JetSki), and `ARM=1` and `make prepush` run them all. What only one processor can have is named in
+`tools/installed.py` (`ONLY`), with its reason.
 
 **One thing at a time.** `docs/state.md` is where the work is; `docs/roadmap.md`
 is what is built and what is wanted. Do not pull something forward off the

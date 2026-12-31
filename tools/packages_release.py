@@ -3,7 +3,7 @@
 """The packages released for everyone, with their index signed.
 
     python3 tools/packages_release.py --new-key           makes the signing key, once
-    python3 tools/packages_release.py doom jsc ...        makes those packages, and signs
+    python3 tools/packages_release.py [--arch aarch64] doom jsc ...    makes those packages, and signs
 
 The files go to build/packages-release, and the `gh` command that puts them
 on GitHub is printed for a person to run. The release is named after the
@@ -60,7 +60,10 @@ def known_key():
 
 
 def main():
-    names = sys.argv[1:]
+    names, arch = sys.argv[1:], "x86_64"
+
+    if names[:1] == ["--arch"] and names[1:2] in (["x86_64"], ["aarch64"]):
+        arch, names = names[1], names[2:]
 
     if names == ["--new-key"]:
         return new_key()
@@ -77,8 +80,8 @@ def main():
         print("packages.KEY in user/lib/packages.lua is not this key's public half.")
         return 1
 
-    P.OUT = os.path.join(P.ROOT, "build", "packages-release")
-    P.build(None, names)
+    P.OUT = os.path.join(P.ROOT, "build", "packages-release", arch)
+    P.build(None, names, arch)
 
     index = os.path.join(P.OUT, "index.txt")
 
@@ -86,10 +89,10 @@ def main():
         f.write(signfile("sign", KEY, index) + "\n")
     os.replace(index + ".new", os.path.join(P.OUT, "index.sig"))
 
-    print("\nTo put them on GitHub:\n\n    gh release create packages-x86_64-%s --latest=false "
+    print("\nTo put them on GitHub:\n\n    gh release create packages-%s-%s --latest=false "
           "--title 'Packages for Kosmos %s' --notes 'Packages installed from the Packages window.' "
-          "%s" % (P.stamp(), P.version(),
-                  " ".join("build/packages-release/" + n
+          "%s" % (arch, P.stamp(), P.version(),
+                  " ".join("build/packages-release/" + arch + "/" + n
                            for n in ["index.txt", "index.sig"] + [m + ".zip" for m in names])))
     return 0
 

@@ -258,7 +258,7 @@ supply it?
 | Piece | Supplied by | New, grows, or as it is |
 |---|---|---|
 | The window: sidebar, header as the title bar, lists, grids of cards, columns, menus, sheets, drag and drop | the UI kit, `ui.lua` | as it is |
-| Covers drawn | `media.cover`'s way: the picture handed to the window manager by name, decoded once there, small | as it is |
+| Covers drawn | `media.cover`'s way: the picture named inside its file, read by `pictures.lua`, small | as it is |
 | Settings, the window's state | `prefs.lua` | as it is |
 | Folders watched | `win:watch_folder` and the folder pulse (`pulses.md`) | as it is |
 | Places, USB drives appearing | `places.lua`, `drivelist.lua` | as it is |

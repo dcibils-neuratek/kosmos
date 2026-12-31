@@ -94,7 +94,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     image = os.path.join(WORK, "webkit.elf")
-    subprocess.run(["x86_64-elf-objcopy", "--strip-debug", built, image], check=True)
+    subprocess.run([("x86_64-elf-" if "x86_64" in IMAGE else "aarch64-elf-") + "objcopy", "--strip-debug", built, image], check=True)
     texts = jetski_files.read()
     jetski_files.tried(CONTROLS)
     for old, new in CONTROLS.get(BROKEN, []):
@@ -107,8 +107,9 @@ def main():
     os.environ["KOSMOS_DISK"] = HOME_DISK
 
     import run_screenshot as R                               # noqa: E402 - after the disk
-    R.X86_ARGS = [("1G" if a == "512M" else a) for a in R.X86_ARGS] + [
-        "-netdev", "user,id=net0", "-device", R.device(IMAGE, "net") + ",netdev=net0"]
+    board = "X86_ARGS" if R.machine(IMAGE) == "x86_64" else "QEMU_ARGS"
+    setattr(R, board, [("1G" if a == "512M" else a) for a in getattr(R, board)] + [
+        "-netdev", "user,id=net0", "-device", R.device(IMAGE, "net") + ",netdev=net0"])
 
     os.makedirs(KEPT, exist_ok=True)
     failed = []

@@ -358,10 +358,12 @@ QEMU_ARGS = [
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour", "-fw_cfg", "name=opt/kosmos/shadow,string=off",   # as X86_ARGS says
     "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
     "-fw_cfg", "name=opt/kosmos/welcome,string=off",             # and Welcome's
+    "-fw_cfg", "name=opt/kosmos/consent,string=off",   # `X86_ARGS` says
     "-fw_cfg", "name=opt/kosmos/network,string=home",            # and the firewall's
     "-fw_cfg", "name=opt/kosmos/chat,string=off",                # and Chat's network
     "-fw_cfg", "name=opt/kosmos/timeserver,string=off",          # and the time server
-    "-cpu", "cortex-a72",
+    # On this Mac's own cores when the gate asks, emulated otherwise.
+    *(["-accel", "hvf", "-cpu", "host"] if _HVF else ["-cpu", "cortex-a72"]),
     "-m", "512M",
     #
     # Four, which is what `make qemu` boots and what `run_tests.py` boots.
@@ -11814,9 +11816,11 @@ def main():
         splash_checks = check_boot_screen(reported, guest.screendump(), stages)
 
         # The network's last lines, in any order, which would scroll the bars.
-        guest.wait_for("net: a Home network", "the network's settings")
-        guest.wait_for("mdnsd: listening", "the name service")
-        guest.wait_for("in its first five seconds", "the network card's count")
+        # QEMU's PC has a network card of its own, and its ARM board has none.
+        if machine(args.image) == "x86_64":
+            guest.wait_for("net: a Home network", "the network's settings")
+            guest.wait_for("mdnsd: listening", "the name service")
+            guest.wait_for("in its first five seconds", "the network card's count")
         guest.type(DRAW)
 
         bar_checks = check_bars(settle(

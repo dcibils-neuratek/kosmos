@@ -70,6 +70,7 @@ asking before closing in Text Editor, the IDE and Backlog.
 | R1-30 | **Parked, 31 December** (Diego: "it will add complexity to our daily testing"). **`/Home` encrypted** (Diego, 30 December: "we need the encrypted file system soon"). It was to come with the installer, after the release. AES-256-XTS under `kfs`, the password through Argon2id, a recovery key of 256 random bits, as agreed on 27 December (`roadmap.md`). **Designed and drawn 30 December, for him to agree**: `encryption.md`, `encryption.html`. It was asked for as a design and a drawing of the start that asks for the password, for him to agree: a `/Home` in use changed over without losing it if the power goes, a machine started from afar, and what a stick does | L |
 | R1-31 | **No passive voice, in any message** (Diego, 31 December: "No passive voice anywhere as agreed please", "All simple direct language"). Every window, notification, error, program and log in short, active sentences, and `tools/test_voice.py` to keep it so (`hig.md` 11). Under way | M |
 | R1-32 | **Kosmos ready to translate** (Diego, 31 December: "add a labels or messages localization file where possible so one day we can translate the entire os easily"). Designed in `languages.md` and agreed the same day: the English sentence as the key, a text file per application, the kit translating labels by itself. **T1 and T2 built, 0.12.551**; the rest after | L |
+| R1-33 | **JetSki on ARM, and every build ready for ARM** (Diego, 31 December: "do jetski on arm and make sure our builds are arm-ready from now on"). WebKit already compiled for AArch64; only the last link and the disk left it out. It opened Wikipedia on this Mac's own cores the same evening (`testing.md` 18.1477). The `arm-` suites come back into the gate, on the Mac's own cores, and a release carries JetSki for both processors | **being built** | M |
 
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.
@@ -749,8 +750,8 @@ Intel firmware licence (9) are checked before anything ships.
 3. **WPA3-only networks?** *Recommended: WPA2 and mixed WPA2/WPA3 networks
    in Release 1 (W4); SAE (W5) as the last Wi-Fi step, in if it is ready.*
    Few home networks are WPA3-only today.
-4. **x86-64 only?** *Recommended: yes.* JetSki is x86-64 only, the suites
-   are x86-64 only since 8 October, and the website already says so.
+4. **x86-64 only?** **No, both** (Diego, 31 December, R1-33). A PC takes
+   x86-64; a Mac with Apple silicon takes ARM, with JetSki.
 5. **Which machines does Release 1 support?** *Recommended: QEMU on Mac,
    Windows and Linux; UEFI x86-64 PCs from about 2015 with Secure Boot off;
    with a tested list naming the M700, the T14, the Mac Pro 2013 and at
@@ -781,9 +782,10 @@ Intel firmware licence (9) are checked before anything ships.
     release disk.
 12. **QEMU on Apple Silicon Macs is emulated x86-64 and slow. What do we
     say?** *Recommended: say it plainly on the download page, and point to
-    the stick for speed.* An AArch64 QEMU release under `hvf` is the real
-    answer, but `hvf` does not boot Kosmos with this Mac's QEMU 11.1.1, and
-    JetSki is x86-64 only. That is for after Release 1.
+    the stick for speed.* **Answered since**: the AArch64 release boots under
+    `hvf` (0.12.209), and has JetSki with R1-33. The website says ARM has no
+    browser in four places (`index`, `install`, `limits`, `applications`),
+    to change with the first release that has it.
 13. **Reader: merged into Text Editor (apps-review R5) or kept with an empty
     state (uireview)?** *Recommended: merged.* One application for `.md` is
     simpler, and R3 already made Text Editor the only one that opens it.

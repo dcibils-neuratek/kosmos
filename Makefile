@@ -6265,12 +6265,10 @@ $(UBUILD)/apps/vkcts-anv.elf: $(USER_OBJS) $(VKCTS_OBJS) $(POSIX_OBJS) $(CTS_DIR
 	@$(NM) $@ | grep -q ' T kosmos_vkcts_kit$$' \
 	    || { echo "apps: vkcts-anv.elf does not have its kit"; rm -f $@; exit 1; }
 
-# WebCore's images - its own and WebKit2's - on x86-64 only: AArch64's
-# WebKit is built without WebCore while its suites wait (`CLAUDE.md`, *x86-64 only, for now*), and
-# an image with nothing to link from would stop every other one here.
-WEBCORE_IMAGE := $(if $(filter x86_64,$(ARCH)),$(UBUILD)/apps/webcoretest.elf $(UBUILD)/apps/webkit2test.elf \
-                 $(UBUILD)/apps/webkit.elf)
-VKCTS_IMAGE := $(if $(filter x86_64,$(ARCH)),$(UBUILD)/apps/vkcts.elf $(UBUILD)/apps/vkcts-anv.elf)
+# WebCore's images: its own test's, WebKit2's test's, and JetSki's and Mail's.
+WEBCORE_IMAGE := $(UBUILD)/apps/webcoretest.elf $(UBUILD)/apps/webkit2test.elf $(UBUILD)/apps/webkit.elf
+# Khronos's tests, 4.6 GB of source and objects, only when asked: `VKCTS=1`.
+VKCTS_IMAGE := $(if $(and $(VKCTS),$(filter x86_64,$(ARCH))),$(UBUILD)/apps/vkcts.elf $(UBUILD)/apps/vkcts-anv.elf)
 
 .PHONY: apps app-images
 apps:
@@ -8219,7 +8217,7 @@ GATE_ARM_APPS ?= 1
 # made fresh every gate because the suites boot them and write to them -
 # and the four sticks are made side by side, each one's own temporary
 # files named after it.
-gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/signfile $(HOSTDIR)/test_bootplace $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer $(HOSTDIR)/test_picture \
+gate-images: $(HOSTDIR)/lua $(HOSTDIR)/signfile $(HOSTDIR)/test_bootplace $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer $(HOSTDIR)/test_picture \
              $(HOSTDIR)/test_broken $(HOSTDIR)/broken/inputs.stamp
 	@if command -v x86_64-elf-gcc >/dev/null 2>&1; then \
 	    $(MAKE) --no-print-directory -j$(J) FILTERS= x86-build >/dev/null && \
@@ -8229,7 +8227,8 @@ gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/signfile $(HOSTDIR)/test_bootpl
 	else \
 	    echo "SKIP: the x86-64 images, because x86_64-elf-gcc is not installed."; \
 	fi
-	@( $(MAKE) --no-print-directory -j$(J) TEST=1 build/test/kosmos.elf && \
+	@( $(MAKE) --no-print-directory -j$(J) FILTERS= $(TARGET) >/dev/null && \
+	   $(MAKE) --no-print-directory -j$(J) TEST=1 build/test/kosmos.elf && \
 	   $(if $(filter 1,$(GATE_BENCH)),$(MAKE) --no-print-directory -j$(J) BENCH=1 build/bench/kosmos.elf >/dev/null &&,) \
 	   $(if $(filter 1,$(GATE_ARM_APPS)),$(MAKE) --no-print-directory -j$(J) TEST=1 apps,echo "gate-images: ARM's applications left out - no suite chosen reads them") ) & arm=$$!; \
 	sticks=0; \

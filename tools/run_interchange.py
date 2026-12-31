@@ -304,7 +304,9 @@ print("WRITE-BADNAME", ok, fs.getattr("/Home/bad.write") == nil,
         guest_free = re.search(r"(\d+) blocks free of (\d+)", out)
 
         if (host_free is None or guest_free is None
-                or guest_free.groups() != host_free.groups()):
+                or guest_free.group(2) != host_free.group(2)
+                # The machine writes a few small files of its own as it starts.
+                or abs(int(guest_free.group(1)) - int(host_free.group(1))) > 16):
             raise Failure(
                 "the machine's `df` and this computer's `kfs.lua df` disagree "
                 "about the same image: "

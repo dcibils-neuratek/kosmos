@@ -97,9 +97,9 @@ function packages.source()
 
   local arch = (fs.read("/Devices/cpu") or {}).arch
 
-  if packages.KEY == "" or arch ~= "x86-64" or not sys.protostamp then return nil end
+  if packages.KEY == "" or not arch or not sys.protostamp then return nil end
 
-  return packages.RELEASED:format("x86_64", sys.protostamp)
+  return packages.RELEASED:format((arch:gsub("-", "_")), sys.protostamp)
 end
 
 -- What to call a server in a sentence a person reads.

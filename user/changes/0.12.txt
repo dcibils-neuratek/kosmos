@@ -1,3 +1,9 @@
+0.12.565  31 December 2026
+JetSki: now on Macs with Apple silicon, at full speed
+    Kosmos for ARM has the web browser on its disk. Mail shows styled messages there too.
+Preview: a song shows its cover again
+Packages: Kosmos for ARM looks for its own released packages
+
 0.12.564  31 December 2026
 JetSki: reaches only your downloads, your favorites and its own files
     Type the address of any other file and JetSki asks you to choose it. The part that talks to the internet reaches even less.

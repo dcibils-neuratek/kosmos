@@ -377,7 +377,7 @@ import run_screenshot as R                                   # noqa: E402
 # userland every image links grew by that much (`testing.md` 18.1188). This
 # suite is about finding and starting programs; memory is not what it
 # holds, so it is given room rather than a margin. `-m` last wins.
-R.X86_ARGS = R.X86_ARGS + ["-m", "1024M"]
+R.extra_args(IMAGE, ["-m", "1024M"])
 
 # A network card, for the sockets: QEMU's own, with its router - the host -
 # at 10.0.2.2, and the guest's listener forwarded to a port here.

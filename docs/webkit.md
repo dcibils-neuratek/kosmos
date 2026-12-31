@@ -917,5 +917,5 @@ clip to their box.
 1. **Disk.** WebKit's build wants tens of GB and this Mac has under 10
    free; W1-W4 fit, W5 onward does not. Space made here, or the build on
    an external drive - before W5.
-2. **The ARM build.** Tests are x86-64 only for now; WebKit builds for both
-   from the first step, and is tested on ARM when ARM's tests resume.
+2. **The ARM build.** WebKit builds for both from the first step, and is
+   tested on both since 0.12.565 (`release1.md` R1-33).

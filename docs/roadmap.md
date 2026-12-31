@@ -13410,9 +13410,8 @@ the applications make the system useful, and is not pulled forward.
     curl's follow-up above.
   - *The screen's real size*, from the window manager, instead of
     PlayStation's 1920 by 1080 - at W7, when there is a window to ask.
-  - *WebCore on AArch64*: built for x86-64 only, and `webcoretest.elf`
-    is in x86-64's `app-images` only, while ARM's suites wait. When ARM
-    resumes, WebKit's AArch64 build takes WebCore and the image returns.
+  - *WebCore on AArch64*: linked and tested since 0.12.565 (`release1.md`
+    R1-33).
   - *The clipboard*: the pasteboard as the window manager's clipboard,
     copy and paste in a page (W7).
   - *x86-64 objects in ARM's `build/test/`*: the gate's images failed on

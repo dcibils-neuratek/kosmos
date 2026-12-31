@@ -1265,10 +1265,12 @@ SUITES = [
     # 18.926): `vkcts.elf`, dEQP-VK's `info` and `api` groups from
     # VK-GL-CTS with lavapipe - a minute of its cases, each judged by the
     # suite itself, none allowed to fail or lose the device.
+    # Left out with 3D work until after Release 1: `VKCTS=1` builds and runs it.
+    *([] if not os.environ.get("VKCTS") else [
     Suite("x86-vulkan-cts", ["python3", "tools/run_vkcts.py", X86,
                              "build/user-x86_64-test/apps"], x86=True,
           watch=library("tools/run_vkcts.py", "user/kits/vkcts", "tools/cts_build.py",
-                        "tools/cxx_source.py", *MESA)),
+                        "tools/cxx_source.py", *MESA))]),
 
     # **JavaScriptCore** (`docs/w4.md` W4d): `jsc.elf`, WebKit's engine with
     # its interpreter, driven through its C API - a script using closures,
@@ -1381,6 +1383,12 @@ SUITES = [
                         "user/kits/egl", "user/kits/skiatest/skia_defines.h",
                         "tools/gles_unreached.py",
                         *WEBKIT, *W5)),
+    Suite("arm-webcore", ["python3", "tools/run_webcore.py", ARM,
+                          "build/user-test/apps"],
+          watch=library("tools/run_webcore.py", "tools/pngread.py", "user/kits/webcoretest",
+                        "user/kits/egl", "user/kits/skiatest/skia_defines.h",
+                        "tools/gles_unreached.py",
+                        *WEBKIT, *W5)),
 
     # **W7a's WebKit2** (`docs/w7.md`): `webkit2test.elf`, a UI process
     # with no window that starts a web process and a network process - the
@@ -1389,6 +1397,11 @@ SUITES = [
     # process ended halfway, said, and the page loaded again in a new one.
     Suite("x86-webkit2", ["python3", "tools/run_webkit2.py", X86,
                           "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_webkit2.py", "tools/pngread.py", "user/kits/webkit2test",
+                        "user/kits/egl", "tools/gles_unreached.py",
+                        *WEBKIT, *W5)),
+    Suite("arm-webkit2", ["python3", "tools/run_webkit2.py", ARM,
+                          "build/user-test/apps"],
           watch=library("tools/run_webkit2.py", "tools/pngread.py", "user/kits/webkit2test",
                         "user/kits/egl", "tools/gles_unreached.py",
                         *WEBKIT, *W5)),
@@ -1408,6 +1421,11 @@ SUITES = [
     # from a server on this Mac painted below its address field.
     Suite("x86-jetski", ["python3", "tools/run_jetski.py", X86,
                          "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_jetski.py", "user/installed/JetSki", "user/kits/webkit", "user/lib",
+                        "user/bin/programs/wm.lua", "user/kits/gfx", "user/kits/egl",
+                        "user/servers/net.c", *WEBKIT, *W5)),
+    Suite("arm-jetski", ["python3", "tools/run_jetski.py", ARM,
+                         "build/user-test/apps"],
           watch=library("tools/run_jetski.py", "user/installed/JetSki", "user/kits/webkit", "user/lib",
                         "user/bin/programs/wm.lua", "user/kits/gfx", "user/kits/egl",
                         "user/servers/net.c", *WEBKIT, *W5)),
@@ -1499,6 +1517,11 @@ SUITES = [
     # Return in a box of several lines.
     Suite("x86-webkeys", ["python3", "tools/run_webkeys.py", X86,
                           "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_webkeys.py", "tools/run_tracking.py", "user/installed/JetSki",
+                        "user/kits/webkit", "user/lib", "user/kits/keymap", "user/kits/console",
+                        "user/bin/programs/wm.lua", *WEBKIT, *W5)),
+    Suite("arm-webkeys", ["python3", "tools/run_webkeys.py", ARM,
+                          "build/user-test/apps"],
           watch=library("tools/run_webkeys.py", "tools/run_tracking.py", "user/installed/JetSki",
                         "user/kits/webkit", "user/lib", "user/kits/keymap", "user/kits/console",
                         "user/bin/programs/wm.lua", *WEBKIT, *W5)),
@@ -2006,6 +2029,18 @@ def hvf_el2():
 # keeps every suite on TCG.
 HVF_SUITES = hvf_el2() and os.environ.get("KOSMOS_HVF") != "0"
 
+# The other ARM suites need no EL2, so any Apple silicon runs them this way.
+HVF_ARM = (sys.platform == "darwin" and os.uname().machine == "arm64"
+           and os.environ.get("KOSMOS_HVF") != "0")
+
+# These measure time or a share of the processor, and were written for the
+# emulator's pace.
+EMULATED = {"arm-synth", "arm-synth-load", "arm-profile", "arm-film", "arm-sysmon"}
+
+# ARM's part of an ordinary `make test`.
+ARM_ALWAYS = {"arm-kernel", "arm-headless", "arm-diskwire", "arm-launch", "arm-jsc",
+              "arm-webcore", "arm-jetski"}
+
 
 def run(suite, lock, started):
     begin = time.monotonic()
@@ -2017,7 +2052,9 @@ def run(suite, lock, started):
         # Unbuffered, so a suite the gate kills has said what it had: its
         # log was the FAIL line alone, Python's buffer lost with it.
         env = dict(os.environ, KOSMOS_SUITE=suite.name, PYTHONUNBUFFERED="1")
-        if HVF_SUITES and (suite.name.startswith("arm-sandbox-") or suite.name == "arm-sandboxwin"):
+        sandbox = suite.name.startswith("arm-sandbox")
+
+        if suite.name.startswith("arm-") and suite.name not in EMULATED and (HVF_SUITES if sandbox else HVF_ARM):
             env["KOSMOS_HVF"] = "1"
         proc = subprocess.Popen(suite.cmd, cwd=ROOT, stdout=out,
                                 stderr=subprocess.STDOUT,
@@ -2343,25 +2380,20 @@ def main():
               or s.name in args.only.split(",")]
 
     #
-    # **x86-64 only, until Diego says otherwise** (8 October 2026: "from now
-    # on lets do tests on x86 only and leave arm for a later period. i will
-    # tell you when to resume arm tests"). The machine being worked on is
-    # the M700, a PC, and the AArch64 suites doubled every wait. They run
-    # with `--arm` (`make test ARM=1`), or when named in `--only`.
+    # **Both processors** (`release1.md` R1-33). An ordinary run takes a
+    # short set of ARM's suites, so that it stays short; `--arm`, `--all`
+    # and a name in `--only` take the rest.
     #
-    # **Except Sandboxes'**: Diego chose ARM in QEMU first for it on 12
-    # October, because QEMU emulates EL2 and not VT-x - so `arm-sandbox`
-    # runs in every gate (`docs/virtualization.md`, *Decided*).
-    #
-    if not args.arm and not args.only:
-        def paused(s):
-            return s.name.startswith("arm-") and not s.name.startswith("arm-sandbox")
+    if not (args.arm or args.all or args.only):
+        def later(s):
+            return s.name.startswith("arm-") and not (
+                s.name.startswith("arm-sandbox") or s.name in ARM_ALWAYS)
 
-        held = [s.name for s in chosen if paused(s)]
-        chosen = [s for s in chosen if not paused(s)]
+        held = [s.name for s in chosen if later(s)]
+        chosen = [s for s in chosen if not later(s)]
 
         if held:
-            print("SKIP: %d AArch64 suites - x86-64 only for now; ARM=1 runs them."
+            print("SKIP: %d more AArch64 suites; ARM=1 and ALL=1 run them."
                   % len(held), flush=True)
 
     if not have_x86:

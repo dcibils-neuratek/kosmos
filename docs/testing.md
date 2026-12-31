@@ -56400,3 +56400,54 @@ narrowed capabilities now (`storage_narrowed`).
 `x86-jetski` types the path of a page JetSki may not read, expects the Open
 window in that folder, chooses the page and expects its script to have run: the
 file beside it came through the network process's share.
+
+## 18.1477 JetSki on ARM, and ARM's suites back (0.12.565)
+
+`webkit.elf` linked for AArch64 without a change: WebKit's libraries had been
+built for both processors all along, and only `WEBCORE_IMAGE` and
+`installed.py` left the image out. It opened Wikipedia over TLS on this Mac's
+own cores.
+
+The gate runs the `arm-` suites under `hvf` (`KOSMOS_HVF`), and four are new:
+`arm-webcore`, `arm-webkit2`, `arm-jetski` and `arm-webkeys`. An ordinary
+`make test` runs `ARM_ALWAYS`; `ALL=1` runs every one. Their first run failed
+16 of 68. Seven of those wrote to a full disk on this Mac. The others were the
+suites' own:
+
+- `arm-jetski` could not save a download: the ARM image carried the filter
+  lists that x86-64's test image leaves out, and they filled its disk.
+- `arm-mail-5` waited behind a permission question. ARM's words lacked
+  `consent=off`.
+- `arm-sysmon` had no network card to show, and `arm-synth` looked for a
+  window's old size.
+- `arm-media` opened a film from an image with no decoders. `arm-film` holds
+  that since the decoders moved to `media.elf`.
+  Its Super Nintendo check pressed a menu bar that became three dots, and
+  looked for saved games where a held program no longer writes them. Its
+  cover check had found a fault on every machine: `media.cover` handed the
+  picture to the window manager, and windows draw themselves since D2c, so
+  Preview showed a song's cover blank. It names the picture through
+  `pictures.part` now, as Music does, and the window manager's `picture`
+  request is gone.
+- `arm-loader`: posixtest starts about nine hundred threads at once, and
+  Nebula's pool keeps their stacks, 44 KB each. On a busy Mac that left the
+  Super Nintendo no room in 512 MB. x86-64's suite had a gigabyte already,
+  and ARM's has now.
+- `arm-display-1` to `-5` and `arm-virtio-gpu` waited for a network card
+  that the ARM board does not have.
+- `arm-interchange` compared free space to the block, and the machine writes a
+  few small files as it starts.
+- `arm-mediakit`: AAC's samples round differently where the compiler joins a
+  multiply and an add. Their count and times are held.
+- `arm-xml`: libxml2 keeps one list of visited catalogs for every thread
+  (`xmlCatalogResolveCache`), so two lookups at once can miss. No Kosmos
+  program uses catalogs.
+
+`arm-synth`, `arm-synth-load`, `arm-profile`, `arm-film` and `arm-sysmon`
+measure time, and stay on the emulator (`EMULATED`).
+
+The 3D conformance suite and its 4.6 GB are left out until after Release 1:
+`VKCTS=1` fetches, builds and runs it.
+
+The whole gate, both processors: 380 suites passed in 28:22, `x86-crossfade`,
+`x86-equaliser` and `x86-player-exact` on their second run, alone.

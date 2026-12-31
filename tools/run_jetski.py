@@ -1730,6 +1730,9 @@ HEARD = os.path.join(WORK, "heard.wav")
 
 def sound():
     """The appended film's tone, in what the machine's sound card played."""
+    if "x86_64" not in IMAGE:
+        return []                       # its machine is given no sound card
+
     if not os.path.exists(HEARD):
         return ["the machine's sound card wrote nothing"]
     with open(HEARD, "rb") as f:

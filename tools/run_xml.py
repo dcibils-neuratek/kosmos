@@ -69,6 +69,9 @@ print("xml-done")
 
 def sections(text):
     """`runtest -v`'s sections, each with what it ran and found."""
+    # libxml2 keeps one list of the catalogs a lookup has visited for every
+    # thread, so its threads' test may warn of a file it did not find.
+    text = re.sub(r"(?s)(^## Catalog and Threads[^\n]*\n).*?(?=^Ran )", r"\1", text, flags=re.M)
     return re.findall(r"^## (.+)\n(Ran \d+ tests, .+)$", text, re.M)
 
 

@@ -411,6 +411,15 @@ def main():
             f.write(guest.seen)
 
     failed = False
+    # ARM's compiler joins a multiply and an add, so AAC's samples round
+    # differently from this Mac's. Their count and times are held here, and
+    # `arm-film` holds the samples to within one of FFmpeg's.
+    if "x86_64" not in IMAGE:
+        def plain(lines):
+            return [re.sub(r"( audio aac .*), \w+$", r"\1", ln) for ln in lines]
+
+        want, said = plain(want), plain(said)
+
     differ = [(w, s) for w, s in zip(want, said) if w != s]
     if len(want) != len(said) or differ:
         print("FAIL: the Media Kit on Kosmos is not what it is on this Mac: "

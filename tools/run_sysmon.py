@@ -1434,6 +1434,10 @@ def main():
     # Viewer's suite's, moved here in S9: the kernel says it heard, and
     # QEMU's processor, which has no such control, comes up as it always did.
     R.extra_args(image, ["-smp", "4", "-fw_cfg", "name=opt/kosmos/speed,string=battery"])
+    # A PC in QEMU has a network card of its own; the ARM board is given one.
+    if not x86:
+        R.extra_args(image, ["-netdev", "user,id=net0", "-device",
+                             R.device(image, "net") + ",netdev=net0"])
     guest = R.Guest(image, 120)
     failed = []
     checks = 0

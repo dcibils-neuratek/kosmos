@@ -143,8 +143,16 @@ def main(argv):
     os.makedirs(folder, exist_ok=True)
 
     for what, where, size, sha, member, image_size in IMAGES[arch]:
-        image = unpacked(fetched(where, size, sha), member, image_size)
         to = os.path.join(folder, member)
+        note = to + ".from"
+
+        # Already unpacked from this zip, whose sum was checked then: the zip
+        # is not needed again.
+        if (os.path.exists(to) and os.path.getsize(to) == image_size
+                and os.path.exists(note) and open(note).read() == sha):
+            continue
+
+        image = unpacked(fetched(where, size, sha), member, image_size)
 
         if os.path.exists(to):
             os.remove(to)
@@ -153,6 +161,9 @@ def main(argv):
             os.link(image, to)
         except OSError:
             shutil.copyfile(image, to)
+
+        with open(note, "w") as f:
+            f.write(sha)
 
         print("android_image: %s, %d bytes, from %s" % (member, image_size, os.path.basename(where)),
               file=sys.stderr)

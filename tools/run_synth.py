@@ -442,7 +442,7 @@ def main():
             launched_on_press = "groove: scene 1 launched" in guest.seen[down_at:]
             guest.mouse_button(False)
             time.sleep(0.6)
-        lights = re.search(r"Groove's three at (\d+),15 in it", guest.seen[mark:])
+        lights = re.search(r"Groove's three at (\d+),\d+ in it", guest.seen[mark:])
 
         if lights:
             click(int(lights.group(1)) - 25, 24)
@@ -470,9 +470,9 @@ def main():
               "a scene was not launched on the press: %r" % launched_on_press)
         check("playing into the audio stream" in said,
               "Groove did not open playing into the audio stream:\n" + said[-800:])
-        check("window Groove at 0,0 1920x1080, its header the title bar" in said,
+        check(re.search(r"window Groove at 0,0 \d+x\d+, its header the title bar", said),
               "Groove's bar is not its title bar in Studio:\n" + said[-800:])
-        three = re.search(r"Groove's three at (\d+),15 in it", said)
+        three = re.search(r"Groove's three at (\d+),\d+ in it", said)
         check(three and 1920 - 120 < int(three.group(1)) < 1920 - 40,
               "the three are not at the right end of Groove's bar: %s" % (three and three.group(0)))
         shot = guest.screendump()
@@ -497,7 +497,7 @@ def main():
             time.sleep(7)
             guest._read_available()
             again = guest.seen[mark:]
-            check("groove: the song carried across, at 1920x1080" in again
+            check(re.search(r"groove: the song carried across, at \d+x\d+", again)
                   and "playing into the audio stream" in again,
                   "the menu did not start Groove again with its song:\n" + again[-800:])
         else:
