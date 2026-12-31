@@ -4392,8 +4392,8 @@ def machine_report(image, check):
 
     check(len(from_qemu) > 0 and sorted(l[6] for l in listed) == from_qemu,
           "`machine` did not list every PCI function QEMU has, behind the "
-          "root port as well as on bus 0:\n    machine: %r\n    QEMU:    %r"
-          % (sorted(l[6] for l in listed), from_qemu))
+          "root port as well as on bus 0:\n    machine: %r\n    QEMU:    %r\n    %s"
+          % (sorted(l[6] for l in listed), from_qemu, shown))
 
     drives = [l for l in listed if l[5].startswith("0108")]
 

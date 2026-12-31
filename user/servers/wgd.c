@@ -860,11 +860,17 @@ static void data_main(unsigned long unused)
         drain(d.tun_ring, from_tun);
         wg_tick(&d.wg, now());
 
+        /* The stack first, so nobody who hears of a VPN that is up finds no
+         * route through it. */
+        if ((d.wg.st.up != 0) != d.told_up) {
+            tell_stack(d.wg.st.up != 0);
+        }
+
         /* What is so, said before the pushes: a program that has its bytes
          * from the stack and asks then finds them counted. */
         kosmos_lock(&lock);
         shared.st = d.wg.st;
-        shared.state = d.wg.st.up ? VPN_STATE_UP : VPN_STATE_CONNECTING;
+        shared.state = d.wg.st.up && !d.lost ? VPN_STATE_UP : VPN_STATE_CONNECTING;
 
         if (d.wg.st.handshake_ms != 0) {
             shared.handshake_unix = now_unix() - (now().ms - d.wg.st.handshake_ms) / 1000u;
@@ -880,7 +886,7 @@ static void data_main(unsigned long unused)
             push(d.tun);
         }
 
-        if ((d.wg.st.up != 0) != d.told_up || now().ms - d.told_ms >= 1000u) {
+        if (now().ms - d.told_ms >= 1000u) {
             tell_stack(d.wg.st.up != 0);
         }
 

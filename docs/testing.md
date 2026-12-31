@@ -56212,3 +56212,18 @@ asked about before a press.
 
 The first build stopped the shell at its start: a new function took the name
 of one that finds a program's image. The suite failed at the prompt.
+
+## 18.1461 The VPN said it was up too soon (0.12.549, 31 December 2026)
+
+`x86-vpn` failed once in the run before a push of 0.12.548, and passed four
+times alone. Its log had "vpn: up" and "no route to it" before the network
+stack's "tun0 up": `wgd` published its state first and told the stack after,
+so a program that heard "up" and connected at once found no route. The stack
+is now told first. With 400 ms added to that call the old order fails with the
+same line and the new one passes 23 checks.
+
+`x86-storage` failed once in the run on this version and passed four times
+alone. `machine` counted ten devices, as QEMU has, and the line of the first
+was not in the form the test reads. Another server's line in the middle of it
+is likely and not confirmed: the text was not kept. The check now prints the
+report when it fails.

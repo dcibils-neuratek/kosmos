@@ -1,3 +1,8 @@
+0.12.549  31 December 2026
+VPN: "up" means it can be used
+    The VPN could say it was up a moment before anything could go through
+    it, so a program connecting at once was told there was no route.
+
 0.12.548  31 December 2026
 Security: no way around a program's folders
     A program held to its folders cannot have another program, a Terminal or
