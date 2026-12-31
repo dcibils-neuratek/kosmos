@@ -142,6 +142,11 @@ return function(env)
     local app = (target.from and target.from ~= "") and target.from or target.name
     local app_name = title_of(app)
 
+    -- Or a program would choose its own file in the Open and Save window.
+    if driver.id ~= "automations" and env.only_a_person(app) then
+      return { ok = false, error = "only a person answers this" }
+    end
+
     if driver.id == app then return { ok = true } end
     if driver == UNKNOWN then return refused(driver, app_name) end
 

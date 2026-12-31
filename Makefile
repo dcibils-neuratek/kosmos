@@ -7528,6 +7528,7 @@ host-check: build/airports/airports.tsv $(TZ_ZONES) $(HOSTDIR)/test_partition $(
 	@# (`docs/welcome.md` 2.3, W1).
 	$(HOSTDIR)/lua tools/test_changes.lua
 	$(HOSTDIR)/lua tools/test_consent.lua
+	$(HOSTDIR)/lua tools/test_panels.lua
 	@# The words of Network's Connections page (`docs/netadapters.html`).
 	$(HOSTDIR)/lua tools/test_connections.lua
 	@# A time server's packet and arithmetic (`docs/timesync.md` T1).

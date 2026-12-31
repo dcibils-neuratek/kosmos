@@ -5371,7 +5371,7 @@ handlers.launch = function(req, who)
   -- minutes for a Tracker that was never started (12 October).
   --
   for _, s in ipairs(starting) do
-    if s.path == path and not s.failed
+    if not req.unlisted and s.path == path and not s.failed
        and tostring(s.launch and s.launch.args or "") == tostring(req.args or "") then
       print(("wm: %s is already starting"):format(tostring(req.program)))
       return { ok = true, starting = true }
@@ -5419,12 +5419,17 @@ handlers.launch = function(req, who)
 
   -- A failure still on its button is replaced by the new try.
   stop_starting(function(s) return s.path == path end)
-  starting[#starting + 1] = { path = path, launch = l, since = sys.ticks(), person = l.person }
+
+  -- One asked `unlisted` is part of another program's window: no button of
+  -- its own, and as many at once as there are programs that ask.
+  if not req.unlisted then
+    starting[#starting + 1] = { path = path, launch = l, since = sys.ticks(), person = l.person }
+  end
 
   -- A row of the loader, while a desktop is being started: whoever asked -
   -- the desktop's own list, its startup items, or one of those starting
   -- another, as `desktop` starts Tracker.
-  if D.loading and not D.loading.over then
+  if D.loading and not D.loading.over and not req.unlisted then
     local row = { index = #D.loading.rows + 1, since = sys.ticks(),
                   program = name .. ((req.args and req.args ~= "") and (" " .. tostring(req.args)) or ""),
                   state = "starting",
@@ -9392,6 +9397,7 @@ OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
 --
 -- Whether one program may use another's window (`docs/automations.md` A5).
 OUT.consent = use("/Kosmos/Libraries/wm/consent.lua"){
+  only_a_person = function(program) return OUT.panels.is(program) end,
   held = function(pid) return fs.held(pid) ~= false end,
   prefs = prefs, counter_hz = COUNTER_HZ,
   launch = function(program, tell)
@@ -9412,6 +9418,19 @@ handlers.may_drive = function(req)
                          req.control and tostring(req.control):sub(1, 200),
                          req.because and tostring(req.because):sub(1, 60))
 end
+
+-- The Open and Save window for a program that asks (`docs/confine.md` C6).
+OUT.panels = use("/Kosmos/Libraries/wm/panels.lua"){
+  counter_hz = COUNTER_HZ,
+  launch = function(program, tell)
+    handlers.launch({ program = program, wait = false, quiet = true, unlisted = true, tell = tell })
+  end,
+}
+
+handlers.panel = function(req) return OUT.panels.ask(sys.sender(), req) end
+handlers.panel_wait = function(_, who) return OUT.panels.wait(sys.sender(), who, DEFER) end
+handlers.panel_asked = function() return OUT.panels.asked(sys.sender()) end
+handlers.panel_answer = function(req, _, cap) return OUT.panels.answered(sys.sender(), req, cap) end
 
 handlers.drive_asked = function()
   local from = sys.sender()
@@ -9857,6 +9876,10 @@ local function sleep_for()
     end
   end
 
+  local panel = OUT.panels.deadline()
+
+  if panel then shortest = math.min(shortest, -((now - panel) // scale)) end
+
   -- Never negative: a deadline already past is answered by this very pass,
   -- a few lines down, and sleeping through it would be the whole bug again.
   return math.max(0, shortest)
@@ -10041,6 +10064,7 @@ while OUT.running do
   -- update at login (`docs/updating.md`).
   if #starting > 0 then D.follow_installs() end
   D.follow_update()
+  OUT.panels.step()
   if D.to_tell then D.tell_now() end
   if D.to_report then D.report_now() end
 

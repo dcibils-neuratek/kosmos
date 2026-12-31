@@ -2388,10 +2388,13 @@ static void answer(const struct message *msg, uint64_t sender)
             rp->error = DISK_ERR_DENIED;
         }
     } else if (rq->op == DISK_OP_HELD) {
-        long held = narrowing_held(&narrowings, (uint32_t)rq->offset, rp->u.data, sizeof rp->u.data);
+        size_t from = rq->flags;
+        long held = narrowing_held(&narrowings, (uint32_t)rq->offset, &from, rp->u.data, sizeof rp->u.data);
 
         rp->error = held < 0 ? DISK_ERR_NO_ROOM : DISK_OK;
         rp->length = held < 0 ? 0 : (uint32_t)held;
+        rp->more = held > 0 && from != 0;
+        rp->offset = from;
     } else if (rq->op == DISK_OP_SUPER) {
         op_super(rp);
     } else if (rq->op == DISK_OP_DEVICE) {

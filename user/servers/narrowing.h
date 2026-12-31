@@ -58,10 +58,12 @@ bool narrowing_give(struct narrowings *all, uint64_t badge, uint32_t maker, uint
 
 /*
  * The paths `process` was given by the one that started it, into `out`, as
- * `narrowing_make` takes them. Returns the bytes, 0 when it was given none,
- * or -1 when they do not fit in `room`.
+ * `narrowing_make` takes them, starting at entry `*from`. Leaves in `*from`
+ * where to go on, or 0 after the last. Returns the bytes, 0 when it was given
+ * none, or -1 when one does not fit in `room`.
  */
-long narrowing_held(const struct narrowings *all, uint32_t process, char *out, size_t room);
+long narrowing_held(const struct narrowings *all, uint32_t process, size_t *from,
+                    char *out, size_t room);
 
 /* Whether a request that came with `badge`, which is not 0, may be answered. */
 enum narrowing_answer narrowing_allows(const struct narrowings *all, uint64_t badge,

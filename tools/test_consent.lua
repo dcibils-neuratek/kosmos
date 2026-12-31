@@ -21,6 +21,7 @@ local consent = dofile("user/lib/wm/consent.lua"){
   prefs = { read = function() return {} end, write = function() end },
   counter_hz = 1, launch = function() end,
   held = function(pid) return held[pid] or false end,
+  only_a_person = function(program) return program == "/Kosmos/Apps/filepanel.lua" end,
 }
 
 local function check(pid, want, what)
@@ -36,4 +37,11 @@ check(5, "/Home/stranger.lua", "one from outside /Kosmos")
 check(6, "automations", "the automations' runner")
 check(9, "?", "one that has ended")
 
-print("PASS: 6 checks of whom the person is asked about")
+-- The Open and Save window: a system program may press it, no other.
+local panel = { id = 40, name = "filepanel", from = "/Kosmos/Apps/filepanel.lua" }
+
+assert(consent.may(panel, 2, "press", "button/Open").ok, "a program of the system's was refused the panel")
+assert(consent.may(panel, 3, "press", "button/Open").error == "only a person answers this", "a held one pressed it")
+assert(consent.may(panel, 5, "press", "button/Open").error == "only a person answers this", "a stranger pressed it")
+
+print("PASS: 9 checks of whom the person is asked about, and who may press the Open and Save window")

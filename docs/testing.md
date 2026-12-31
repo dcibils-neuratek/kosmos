@@ -56259,3 +56259,20 @@ draws that has no translation; the first run found "full duplex". A VPN called
 
 Not checked: the sheets (a password, a new VPN, addresses), the menus, and the
 errors a real adapter gives. A person who speaks Spanish has not read it yet.
+
+## 18.1464 The Open and Save window in its own process (0.12.552)
+
+`x86-panel` starts a program held to `/Home/Papers`. It asks for a file in
+`/Home/Private`, and the test chooses `a.txt` with the keyboard. The program
+reads and writes `a.txt`. It can't read or delete `b.txt` beside it, and it
+sees one name in that folder. Save gives it a new file the same way, and
+Cancel gives it nothing. It can't read what another program asked or answer
+for the panel. A panel closes when the program that asked ends. Then the Text
+Editor opens, changes and saves a letter through it.
+
+The suite runs with the question about pressing another program's buttons
+turned on; other suites turn it off. With it off, a second program did press
+Open for the held one, which shows the check can fail.
+
+`tools/test_panels.lua` checks the requests on the Mac, `test_consent.lua` who
+may press the panel, and `test_narrowing.c` the list in pages.

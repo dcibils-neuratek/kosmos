@@ -113,8 +113,9 @@
 #define DISK_OP_NARROW_FOR 22u
 
 /* The paths process `offset` was given that way, as DISK_OP_NARROW takes
- * them, `length` bytes: none when it was given no part. Answered only to who
- * reaches the whole disk. */
+ * them, `length` bytes: none when it was given no part. `more` when there are
+ * others, asked for with `flags` as the reply's `offset`. Answered only to
+ * who reaches the whole disk. */
 #define DISK_OP_HELD     23u
 
 /* The badges init puts on `/Home`'s capability itself, for the three servers

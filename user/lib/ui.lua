@@ -11337,7 +11337,7 @@ function ui.window(spec)
 
     -- The file this process runs, as its runner kept it: what the Deskbar
     -- reads the window's picture from (`-- kosmos: icon`).
-    program = sys.program,
+    program = spec.program or sys.program,
 
     -- The window everything else sits on: undecorated, screen-sized, at the
     -- bottom of the stack and never raised. The desktop is one of these.
@@ -12862,6 +12862,10 @@ local function answer_under_way()
     under_way.answered = pcall(sys.reply, under_way.who, { ok = true })
   end
 end
+
+-- For a wait that is no window's loop: the Open and Save window in its own
+-- process (`panel.lua`).
+ui.answer_under_way = answer_under_way
 
 local function serve_properties(self)
   if not self.control then return false end

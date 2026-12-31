@@ -191,11 +191,12 @@ bool narrowing_give(struct narrowings *all, uint64_t badge, uint32_t maker, uint
     return true;
 }
 
-long narrowing_held(const struct narrowings *all, uint32_t process, char *out, size_t room)
+long narrowing_held(const struct narrowings *all, uint32_t process, size_t *from,
+                    char *out, size_t room)
 {
     size_t used = 0;
 
-    for (size_t i = 0; i < all->room; i++) {
+    for (size_t i = *from; i < all->room; i++) {
         const struct narrowing *n = &all->list[i];
 
         if (n->paths == NULL || process == 0 || n->owner != process || n->maker == process) {
@@ -203,13 +204,15 @@ long narrowing_held(const struct narrowings *all, uint32_t process, char *out, s
         }
 
         if (used + n->bytes > room) {
-            return -1;
+            *from = i;
+            return used > 0 ? (long)used : -1;
         }
 
         memcpy(out + used, n->paths, n->bytes);
         used += n->bytes;
     }
 
+    *from = 0;
     return (long)used;
 }
 

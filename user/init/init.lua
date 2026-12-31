@@ -4368,16 +4368,20 @@ local function new_namespace()
 
     if not cap or proto ~= "disk" then return false end
 
-    local r, why = disk_call(cap, 23, "/Home", id)
+    local list, from = {}, 0
 
-    if not r then return nil, why end
-    if r.length == 0 then return false end
+    repeat
+      local r, why = disk_call(cap, 23, "/Home", id, 0, from)
 
-    local list = {}
+      if not r then return nil, why end
+      if r.length == 0 and from == 0 then return false end
 
-    for how, path in r.blob:sub(1, r.length):gmatch("([rw])([^%z]+)") do
-      list[#list + 1] = how .. "/" .. path
-    end
+      for how, path in r.blob:sub(1, r.length):gmatch("([rw])([^%z]+)") do
+        list[#list + 1] = how .. "/" .. path
+      end
+
+      from = r.more and r.offset or nil
+    until not from
 
     return list
   end
@@ -4394,12 +4398,22 @@ local function new_namespace()
   -- is made up by this table, and lists only what is mounted below it.
   function ns.mount_narrowed(cap, given)
     ns.confined = {}
+    ns.mount_given(cap, given)
+  end
+
+  -- The same for more of the disk, given to a program that runs: a file a
+  -- person chose for it (`panel.lua`).
+  function ns.mount_given(cap, given)
+    ns.confined = ns.confined or {}
 
     for how, path in given:gmatch("([rw])([^%z]+)") do
       ns.confined[#ns.confined + 1] = how .. path
       ns.mount(path, cap, path, "disk", nil, how == "r" and "given" or nil)
     end
   end
+
+  -- Whether `list`, as `ns.held` returns it, reaches `path`: "w", "r" or nil.
+  function ns.reaches(list, path) return IMAGES.reaches(list, path) end
 
   -- `cap`, which `ns.narrow` made, is process `id`'s from now on and ends
   -- with it.

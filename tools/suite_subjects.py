@@ -510,6 +510,11 @@ suite("x86-handover", "core", [NET, "files:user/servers/netprobe.c", "files:user
                                "files:tools/run_handover.py"],
       "run_handover.py: a cable that reaches no internet hands over to Wi-Fi, is asked again, and takes "
       "over when it answers")
+suite("x86-panel", "core", [DISK, WM, "app:filepanel", "app:texteditor", "lib:panel.lua", "lib:panelview.lua",
+                            "lib:sidebar.lua", "files:user/lib/wm/panels.lua", "files:user/lib/wm/consent.lua",
+                            "files:tools/run_panel.py"],
+      "run_panel.py: the Open and Save window in its own process - a held program gets the file a person "
+      "chose and nothing beside it")
 suite("x86-language", "app", [WM, "app:network", "lib:words.lua", "lib:connections.lua", "lib:connview.lua",
                               "lib:wifi.lua", "lib:ipv4.lua", "files:user/languages/es/network.txt",
                               "files:tools/run_language.py", "files:tools/run_wifi.py"],

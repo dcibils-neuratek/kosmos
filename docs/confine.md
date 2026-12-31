@@ -337,6 +337,25 @@ Order: the request and the program with one caller (the Text Editor), its
 suite, then the rest, then `folders` lines for the applications this lets be
 held. Recents last.
 
+**The first part is built (0.12.552).** `panel.lua` asks, `filepanel.lua`
+draws with `panelview.lua`, and `wm/panels.lua` stands between them: it starts
+the panel, takes the answer from that process alone and passes on the
+capability that came with it. A caller says `apart = true`, which goes away
+when every caller has moved, and lists `endings` where it had a function.
+
+- A program that is not held gets the path and uses it as before. One that
+  already reaches the path gets no second capability.
+- **Only a person presses the panel.** A held program, or one from outside
+  `/Kosmos`, is refused its buttons (`wm/consent.lua`), or it would choose its
+  own file. An automation is still asked about, as with any application.
+- The disk server lists what a process holds in pages, because a program
+  that had opened some twenty-five files no longer fitted in one reply.
+
+Still to do: a program the held one starts from its own prompt does not reach
+the files the panel gave, since `ns.narrow` takes paths from one capability.
+The Text Editor has no `folders` line yet: Open Recent needs its files back
+the next day.
+
 ### C7. The rest of what every program is handed
 
 The same pass over `SPAWN_ALWAYS`: `/Devices/disks` and `/Devices/blocks`
@@ -409,7 +428,7 @@ reach the file, and that Tracker and a Terminal still see everything.
 | C3 | Mounting a narrowed door, made-up parents, `fs.narrow` | the namespace kit, `files.lua` |
 | C4 | init hands out folders; every header audited | `user/init/init.lua`, every app |
 | C5 | Drops carry a door | `tracker.lua`, `fileview.lua`, `wm.lua` |
-| C6 | `panels`, the Open and Save panel as a server, and remembered Recents | `user/lib/panel.lua`, a new program |
+| C6 | The Open and Save panel in its own process (built, the Text Editor using it), the other callers, and remembered Recents | `user/lib/panel.lua`, `user/bin/apps/filepanel.lua`, `user/lib/wm/panels.lua` |
 | C7 | Raw blocks, `/Sandboxes`, `/Models`, USB and the GPU only by declaration | `user/init/init.lua` |
 | C8 | `x86-confine` | `tools/run_confine.py` |
 

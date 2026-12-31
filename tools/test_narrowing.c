@@ -170,12 +170,22 @@ int main(void)
     /* What a process was given, and nothing for one that made it itself. */
     {
         char held[64], small[8];
-        long n = narrowing_held(&all, 20, held, sizeof held);
+        size_t from = 0;
+        long n = narrowing_held(&all, 20, &from, held, sizeof held);
 
         check(n == 32 && memcmp(held, "wHome/Library/Music\0rHome/Music", 31) == 0, "what it holds");
-        check(narrowing_held(&all, 9, held, sizeof held) == 0 && narrowing_held(&all, 0, held, sizeof held) == 0,
+        check(narrowing_held(&all, 9, &from, held, sizeof held) == 0
+              && narrowing_held(&all, 0, &from, held, sizeof held) == 0,
               "what its maker holds");
-        check(narrowing_held(&all, 20, small, sizeof small) == -1, "what does not fit");
+        check(narrowing_held(&all, 20, &from, small, sizeof small) == -1, "what does not fit");
+
+        /* A second one, as for a file a person chose: a page each. */
+        last = make(0, "w/Home/Private/a.txt", 21, 9, NULL);
+        check(last != 0 && narrowing_give(&all, last, 9, 20), "a second one given");
+        from = 0;
+        check(narrowing_held(&all, 20, &from, held, 40) == 32 && from != 0, "a page of what it holds");
+        n = narrowing_held(&all, 20, &from, held, 40);
+        check(n == 20 && from == 0 && memcmp(held, "wHome/Private/a.txt", 20) == 0, "the page after it");
     }
 
     one = music;

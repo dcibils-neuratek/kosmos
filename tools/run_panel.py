@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""The Open and Save window in a process of its own (docs/confine.md C6).
+
+A program held to one folder asks for a file in another. The person chooses
+one with the keyboard, and the program reads and writes that file and nothing
+beside it. It saves under a new name, cancels, and fails to press the panel's
+buttons or to answer in its place. A program that declares nothing asks the
+same way. The Text Editor opens and saves a file through it, and a panel whose
+program ends closes.
+
+Usage: run_panel.py IMAGE
+"""
+
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+import scratch                                              # noqa: E402
+
+IMAGE = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
+SHOT = os.path.join(ROOT, "build", "x86_64", "kosmos-panel-%s.ppm")
+
+PROBE = r'''
+local panel = use("/Kosmos/Libraries/panel.lua")
+local auto = use("/Kosmos/Libraries/automate.lua")
+
+local function say(what, got) print(NAME .. " " .. what .. ": " .. tostring(got)) end
+
+for _ = 1, 400 do
+  if fs.getattr("/Running/wm") then break end
+  sys.sleep(25)
+end
+
+sys.sleep(1000)
+
+local function ask(what, mode, spec)
+  local got
+
+  spec.apart = true
+  spec.on_choose = function(path) got = path end
+  spec.on_cancel = function() got = "cancelled" end
+
+  local chooser, why = panel[mode](spec)
+
+  if not chooser then return say(what, why) end
+  print("ASK" .. "S " .. NAME .. " " .. what)
+  chooser:run()
+  say(what, got)
+end
+
+say("before", fs.read("/Home/Private/a.txt"))
+ask("open", "open", { start = "/Home/Private", title = "Take One", endings = { "txt" } })
+say("reads it", fs.read("/Home/Private/a.txt"))
+say("writes it", fs.write("/Home/Private/a.txt", "changed") and fs.read("/Home/Private/a.txt"))
+say("its neighbour", fs.read("/Home/Private/b.txt"))
+say("its folder", #(fs.list("/Home/Private") or {}))
+say("deletes the neighbour", fs.send("/Home/Private/b.txt", { type = "delete" }))
+ask("save", "save", { start = "/Home/Private", title = "Keep One", name = "new.txt" })
+say("saves", fs.write("/Home/Private/new.txt", "new") and fs.read("/Home/Private/new.txt"))
+ask("cancel", "open", { start = "/Home/Private", title = "Leave One" })
+ask("nowhere", "open", { start = "/Home/Not There", title = "Lost One" })
+
+local r, why = fs.send("/Running/wm", { type = "panel_asked" })
+say("another's question", r and "told" or why)
+r, why = fs.send("/Running/wm", { type = "panel_answer", chosen = "/Home/Private/b.txt" })
+say("another's answer", r and "taken" or why)
+
+-- Asks and presses the button itself, from a second program.
+fs.write("/Home/Papers/presser.lua", [[
+local auto = use("/Kosmos/Libraries/automate.lua")
+local a
+
+for _ = 1, 60 do
+  a = auto.app("Press One")
+  if a then break end
+  sys.sleep(25)
+end
+
+local ok, why = nil, "no window"
+if a then ok, why = a:press("Open") end
+print("PRESSER " .. (ok and "pressed" or tostring(why)))
+]])
+run("/Home/Papers/presser.lua", "", true)
+ask("pressed", "open", { start = "/Home/Private", title = "Press One" })
+print("PROBE " .. "done")
+
+fs.send("/Running/wm", { type = "launch", program = "texteditor" })
+local c = panel.open{ apart = true, start = "/Home/Private", title = "Orphan" }
+print("ORPHAN " .. "asked")
+sys.sleep(700)
+'''
+
+
+def main():
+    work = scratch.directory("panel")
+    disk = os.path.join(work, "disk.img")
+    held = []
+
+    def put(at, text):
+        path = os.path.join(work, str(len(held)))
+        with open(path, "w") as f:
+            f.write(text)
+        held.append("%s:%s" % (path, at))
+
+    put("/Home/held.lua", "-- kosmos: folders Papers\nlocal NAME = \"HELD\"\n" + PROBE)
+    put("/Home/Papers/mine.txt", "mine")
+    put("/Home/Documents/letter.txt", "Dear")
+    put("/Home/Private/a.txt", "first")
+    put("/Home/Private/b.txt", "second")
+    put("/Home/Private/c.doc", "third")
+    subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                    "create", disk, "32"] + held, check=True, capture_output=True, cwd=ROOT)
+    os.environ["KOSMOS_DISK"] = disk
+    import run_screenshot as R                              # noqa: E402
+
+    # As on a machine in use: who may press another program's buttons is asked.
+    R.X86_ARGS = R.without_word(R.X86_ARGS, "consent")
+    guest = R.Guest(IMAGE, 100)
+    failed, checks = [], 0
+
+    def check(ok, what):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(what)
+
+    def panel(title, keys, since, shot=None):
+        """Waits for the window `title` and presses `keys` in it."""
+        guest.wait_for("wm: window %s at " % title, "the window %s" % title, since)
+        time.sleep(0.8)
+        if shot:
+            with open(SHOT % shot, "wb") as f:
+                f.write(guest.screendump())
+        for k in keys:
+            guest.sendkey(k)
+            time.sleep(0.15)
+
+    def cancel(title):
+        """Clicks Cancel, left of Open."""
+        at = re.findall(r"wm: window %s at (\d+),(\d+) (\d+)x(\d+)" % title, guest.seen)[-1]
+        x, y, w, h = (int(v) for v in at)
+        screen = R.parse_ppm(guest.screendump())
+        guest.mouse_to(*R._to_tablet(x + w - 12 - 96 - 104 + 48, y + h - 72 + 22, screen[0], screen[1]))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.1)
+        guest.mouse_button(False)
+
+    def said(what):
+        m = re.search(r"^HELD %s: (.*?)\r?$" % re.escape(what), guest.seen, re.M)
+        return m.group(1) if m else "nothing"
+
+    try:
+        guest.wait_for("kosmos>", "a prompt")
+        guest.type("run /Home/held.lua &")
+        time.sleep(0.5)
+        guest.type("wm")
+        panel("Take One", ["ret"], 0, "open")
+        panel("Keep One", ["ret"], 0, "save")
+        panel("Leave One", [], 0)
+        since = len(guest.seen)
+        cancel("Leave One")
+        guest.wait_for("HELD cancel: ", "Cancel's answer", since)
+        panel("Lost One", [], since)
+        cancel("Lost One")
+        panel("Press One", [], since)
+        guest.wait_for("PRESSER ", "what pressing it gave", since)
+        time.sleep(0.5)
+        check("HELD pressed: " not in guest.seen, "a held program chose its own file")
+        guest.sendkey("ret")
+        guest.wait_for("PROBE done", "the probe's end", since)
+        guest.wait_for("wm: window Orphan at ", "the last panel", since)
+        guest.wait_for("wm: closed Orphan", "it to close when its program ended", since)
+
+        # The Text Editor: Ctrl O, the letter chosen, a word typed and saved.
+        time.sleep(0.5)
+        since = len(guest.seen)
+        guest.sendkey("ctrl-o")
+        panel("Open", ["ret"], since)
+        guest.wait_for("wm: closed Open", "the panel to close", since)
+        time.sleep(0.5)
+        for k in ("ctrl-end", "o", "k", "ctrl-s"):
+            guest.sendkey(k)
+            time.sleep(0.15)
+        guest.wait_for("texteditor: saved 1 lines to /Home/Documents/letter.txt", "it to save there", since)
+        guest.sendkey("ctrl-shift-s")
+        panel("Save", ["ret"], since, "replace")
+        guest.wait_for("panel: replace letter.txt?", "Replace asked", since)
+        with open(SHOT % "replace", "wb") as f:
+            f.write(guest.screendump())
+        check("filepanel: save for /Kosmos/Apps/texteditor.lua, in /Home/Documents" in guest.seen,
+              "Save As did not start in the letter's folder")
+    except R.Failure as e:
+        failed.append(str(e)[:600])
+    finally:
+        guest._read_available()
+        guest.close()
+
+    for what, want in (("before", "nil"), ("open", "/Home/Private/a.txt"), ("reads it", "first"),
+                       ("writes it", "changed"), ("its neighbour", "nil"), ("save", "/Home/Private/new.txt"),
+                       ("saves", "new"), ("cancel", "cancelled"), ("deletes the neighbour", "nil"),
+                       ("another's question", "nobody asked for a panel"),
+                       ("another's answer", "nobody asked for a panel")):
+        check(said(what) == want, "%s: %s, where %s was due" % (what, said(what), want))
+
+    check(said("nowhere") == "cancelled" and "filepanel: open for /Home/held.lua, in /Home\r" in guest.seen,
+          "a folder that is not there: " + said("nowhere"))
+    check(re.search(r"^PRESSER .*only a person answers this", guest.seen, re.M), "pressing it was not refused")
+    check("stack traceback" not in guest.seen, "a program failed")
+
+    if failed:
+        for f in failed:
+            print("panel: FAIL: " + f)
+        print("\n".join(l for l in guest.seen.splitlines()
+                        if re.search(r"HELD|PRESSER|panel|ASKS|rror|traceback|ORPHAN", l))[-5000:])
+        print("FAIL: the Open and Save window in its own process")
+        return 1
+
+    print("PASS: %d checks: a held program gets the file a person chose and nothing beside it, only a person "
+          "presses the panel, and the Text Editor opens and saves through it" % checks)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

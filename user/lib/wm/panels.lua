@@ -1,0 +1,170 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- panels: the Open and Save window a program asks for (`docs/confine.md`
+-- C6). The window manager starts `filepanel.lua` for it, takes the answer
+-- from that process alone, and gives it to the program that asked, with the
+-- capability that came with it. One panel for each program at a time.
+
+return function(env)
+  local PROGRAM = "/Kosmos/Apps/filepanel.lua"
+  local LOOK_S = 1            -- how often a panel that is waited for is looked at
+  local M = {}
+  local panels = {}           -- the asker's process -> its panel
+
+  local TEXT = { start = 512, title = 80, name = 255, button = 40, as_value = 40 }
+
+  local function text(v, most)
+    return type(v) == "string" and #v <= most and not v:find("%c") and v or nil
+  end
+
+  -- Whether process `pid` is running.
+  local function lives(pid)
+    for _, p in ipairs(sys.processes() or {}) do
+      if p.id == pid then return not p.exited end
+    end
+
+    return false
+  end
+
+  local function forget(p)
+    if p.cap then sys.release(p.cap) end
+    p.cap = nil
+    if panels[p.asker] == p then panels[p.asker] = nil end
+  end
+
+  -- Gives the answer to the asker once there is one and it waits for it.
+  local function settle(p)
+    if not (p.answer and p.who) then return end
+
+    pcall(sys.reply, p.who, p.answer, p.cap)
+    forget(p)
+  end
+
+  -- `from`, as the kernel says who asks, wants a panel.
+  function M.ask(from, req)
+    if not from then return { ok = false, error = "the program that asked has ended" } end
+
+    local mode = req.mode
+
+    if mode ~= "open" and mode ~= "save" and mode ~= "folder" then
+      return { ok = false, error = "a panel opens, saves or chooses a folder" }
+    end
+
+    local p = { asker = from.id, program = from.from, mode = mode,
+                x = math.tointeger(req.x), y = math.tointeger(req.y) }
+
+    for k, most in pairs(TEXT) do p[k] = text(req[k], most) end
+
+    for _, k in ipairs({ "endings", "folders" }) do
+      if type(req[k]) == "table" then
+        p[k] = {}
+        for _, e in ipairs(req[k]) do p[k][#p[k] + 1] = text(e, 16) end
+      end
+    end
+
+    if type(req.as) == "table" then
+      p.as = {}
+
+      for _, c in ipairs(req.as) do
+        local value, words, ending = text(c[1], 40), text(c[2], 100), text(c[3], 16)
+
+        if value and words and ending then p.as[#p.as + 1] = { value, words, ending } end
+      end
+    end
+
+    for _, old in pairs(panels) do
+      if not lives(old.asker) then forget(old) end
+    end
+
+    -- A second one takes the place of the first, whose window closes.
+    if panels[p.asker] then forget(panels[p.asker]) end
+    panels[p.asker] = p
+
+    env.launch(PROGRAM, function(ok, id)
+      p.pid = ok and id or nil
+      if not ok then p.answer = { ok = false, error = "couldn't open the panel" } end
+      settle(p)
+    end)
+
+    return { ok = true }
+  end
+
+  -- The asker waits. `held` tells the caller not to answer now.
+  function M.wait(from, who, held)
+    local p = from and panels[from.id]
+
+    if not p then return { ok = false, error = "this program has no panel" } end
+
+    p.who, p.look = who, sys.ticks() + LOOK_S * env.counter_hz
+    settle(p)
+    return held
+  end
+
+  local function shown_by(from)
+    for _, p in pairs(panels) do
+      if from and p.pid == from.id and lives(p.asker) then return p end
+    end
+  end
+
+  -- What was asked, for the program that shows it and nobody else.
+  function M.asked(from)
+    local p = shown_by(from)
+
+    if not p then return { ok = false, error = "nobody asked for a panel" } end
+
+    return { ok = true, asker = p.asker, program = p.program, mode = p.mode, start = p.start,
+             title = p.title, name = p.name, button = p.button, endings = p.endings,
+             folders = p.folders, as = p.as, as_value = p.as_value, x = p.x, y = p.y }
+  end
+
+  -- The person's choice, from that program. `cap` came with it.
+  function M.answered(from, req, cap)
+    local p = shown_by(from)
+
+    cap = cap and cap >= 0 and cap or nil
+
+    if not p or p.answer then
+      if cap then sys.release(cap) end
+      return { ok = false, error = "nobody asked for a panel" }
+    end
+
+    p.answer = { ok = true, chosen = req.chosen, as = req.as, given = req.given }
+    p.cap = cap
+    settle(p)
+    return { ok = true }
+  end
+
+  -- Answers for a panel that closed with nothing chosen, and forgets those
+  -- of a program that has ended.
+  function M.step()
+    local now = sys.ticks()
+
+    for _, p in pairs(panels) do
+      if p.who and now >= p.look then
+        p.look = now + LOOK_S * env.counter_hz
+
+        if not lives(p.asker) then
+          forget(p)
+        elseif p.pid and not p.answer and not lives(p.pid) then
+          p.answer = { ok = true }
+          settle(p)
+        end
+      end
+    end
+  end
+
+  -- When `step` has something to look at next, or nil.
+  function M.deadline()
+    local soonest
+
+    for _, p in pairs(panels) do
+      if p.who and (not soonest or p.look < soonest) then soonest = p.look end
+    end
+
+    return soonest
+  end
+
+  -- Whether `program` is the panel's: only a person presses its buttons.
+  function M.is(program) return program == PROGRAM end
+
+  return M
+end
