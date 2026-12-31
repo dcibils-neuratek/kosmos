@@ -4396,7 +4396,7 @@ static bool test_a_badge_says_who_asks(void)
     cap_t ep = ipc_endpoint_create(), five, passed, granted;
     struct thread *server = thread_create_suspended("badges", badge_server, NULL);
     struct thread *sender;
-    bool made, plain, badged, stays, travels, given, quiet, whole;
+    bool made, plain, badged, stays, travels, given, quiet, chosen, whole;
     unsigned long give_up;
 
     if (ep < 0 || server == NULL) {
@@ -4438,6 +4438,12 @@ static bool test_a_badge_says_who_asks(void)
     /* A pulse carries no badge, so none is sent through one. */
     quiet = ipc_pulse(five, 1, 1) == IPC_ERR_BAD_CAP && ipc_pulse(passed, 1, 1) == IPC_ERR_BAD_CAP;
 
+    /* Whoever was only handed the endpoint puts no badge on it. */
+    badge_again = 0;
+    message_set_cap(&msg, ep);
+    chosen = ipc_call(ep, &msg, &reply) == IPC_OK && badge_again == SYS_ERR_DENIED;
+    (void)ipc_cap_drop(thread_current(), message_get_cap(&reply));
+
     (void)ipc_endpoint_destroy(ep);
     give_up = thread_deadline_in(4u * TICK_HZ);
 
@@ -4445,7 +4451,7 @@ static bool test_a_badge_says_who_asks(void)
         thread_yield();
     }
 
-    whole = made && plain && badged && stays && travels && given && quiet && badge_done;
+    whole = made && plain && badged && stays && travels && given && quiet && chosen && badge_done;
 
     if (!whole) {
         kputs("badge: made ");  kputu(made);
@@ -4455,6 +4461,7 @@ static bool test_a_badge_says_who_asks(void)
         kputs(" travels ");     kputu(travels);
         kputs(" given ");       kputu(given);
         kputs(" quiet ");       kputu(quiet);
+        kputs(" chosen ");      kputu(chosen);
         kputs("\n");
     }
 
@@ -6908,6 +6915,14 @@ static bool test_bytes_that_are_not_an_image_are_refused(void)
     ok = ok && process_spawn_image(NULL, region, 8, 0, &not_image) == NULL
          && not_image;
 
+    memobj_unref(region);
+
+    /* A region given on touch, nothing of it touched: zeroes, no image. */
+    region = memobj_create(2, false, true);
+    not_image = false;
+    ok = ok && region != NULL
+         && process_spawn_image(NULL, region, 2 * PAGE_SIZE, 0, &not_image) == NULL
+         && not_image;
     memobj_unref(region);
 
     return ok && process_count() == before && pmm_free_pages() == pages_before;

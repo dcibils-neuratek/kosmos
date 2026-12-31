@@ -1585,7 +1585,13 @@ struct process *process_spawn_image(struct process *parent,
     }
 
     for (i = 0; i < pages; i++) {
-        memcpy(memobj_page(copy, i), memobj_page(region, i), PAGE_SIZE);
+        const void *from = memobj_page(region, i);
+
+        /* A page of a region given on touch that nobody has touched is not
+         * there: the copy's, zeroed when it was made, stands for it. */
+        if (from != NULL) {
+            memcpy(memobj_page(copy, i), from, PAGE_SIZE);
+        }
     }
 
     /* Past the image's end, in its last page, is whatever the region held:

@@ -791,7 +791,8 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * capability to the same endpoint, without the right to serve, whose every
  * request arrives with `badge` in the message. A server gives each client one
  * and reads there who is asking; the kernel fills it in, so no client can
- * write another's. Refused for a capability that has a badge, and for 0.
+ * write another's. Refused without the right to serve, which a badged
+ * capability never has, and for 0.
  */
 #define SYS_CAP_BADGE   90  /* (cap, badge)           -> cap or error       */
 #define SYS_MAX         91

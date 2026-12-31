@@ -1056,6 +1056,20 @@ static int l_server_asked(lua_State *L)
     return 1;
 }
 
+/* `sys.cap_badge(cap, badge)`: a second capability to an endpoint, whose
+ * requests arrive with `badge` and which cannot serve (`SYS_CAP_BADGE`). */
+static int l_cap_badge(lua_State *L)
+{
+    long cap = kosmos_cap_badge((long)luaL_checkinteger(L, 1), (uint64_t)luaL_checkinteger(L, 2));
+
+    if (cap < 0) {
+        return fail(L, cap);
+    }
+
+    lua_pushinteger(L, cap);
+    return 1;
+}
+
 /* `sys.server_left(ep, left)`: whether calls there are refused, its server
  * having ended for good. */
 static int l_server_left(lua_State *L)
@@ -3716,6 +3730,7 @@ static const luaL_Reg sys_functions[] = {
     { "child_pulse", l_child_pulse },
     { "server_asked", l_server_asked },
     { "server_left", l_server_left },
+    { "cap_badge", l_cap_badge },
     { "reply",    l_reply },
     { "reply_raw", l_reply_raw },
     { "pack",     l_pack },

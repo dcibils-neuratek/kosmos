@@ -468,8 +468,9 @@ int ipc_reply_token(uint64_t token, const struct message *msg);
 
 /*
  * A second capability to the endpoint `index` names, with `badge` on it and
- * without the right to serve. Refused with SYS_ERR_DENIED for a capability
- * that has a badge already, so a badge cannot be changed or taken off.
+ * without the right to serve. Only a capability with the right to serve takes
+ * one, SYS_ERR_DENIED otherwise: a badge is the server's word, so a client can
+ * neither choose its own nor change the one it was given.
  */
 int ipc_cap_badge(cap_t index, uint64_t badge);
 

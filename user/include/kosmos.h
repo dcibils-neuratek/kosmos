@@ -678,7 +678,7 @@ struct message {
     uint8_t  data[MSG_BYTES];
 };
 
-/* A second capability to an endpoint, without the right to serve, whose
+/* A second capability to an endpoint this process serves, whose
  * requests arrive with `badge`, which is not 0 (`SYS_CAP_BADGE`). */
 static inline long kosmos_cap_badge(long cap, uint64_t badge)
 {

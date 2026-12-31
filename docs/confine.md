@@ -118,14 +118,19 @@ of its own that a sender cannot write. A receiver reads who it is
 answering from it.
 
 - `SYS_CAP_BADGE (cap, word) -> new cap`: a copy of an endpoint capability
-  with a badge. Allowed only on a capability with no badge yet, so a
-  badge, once set, cannot be changed or removed by whoever holds it.
+  with a badge. Allowed only to a process with the right to serve the
+  endpoint, so a client can neither choose a badge nor change its own.
 - Passing a badged capability passes the badge, as passing a read-only
   region keeps it read-only.
 - `struct message` gains a `badge` field the kernel fills on delivery.
   Every image is rebuilt, which `protostamp` already enforces.
 
-Two things the drawing had missed, found as it was built:
+Three things the drawing had missed, found as C1 and C2 were built:
+
+- **Only the server may set a badge** (0.12.545). C1 let any holder of an
+  unbadged capability choose one. Every program holds `/Home` unbadged until
+  C4, and badge 1 is the keyring's, so a program could have read `/Keyring`.
+  C2's test found it before C2 gave the badges a meaning in any build.
 
 - **A pulse carries no badge**, since pulses of one code are merged, so none
   is sent through a badged capability. Without that a confined program could
@@ -141,7 +146,7 @@ server chose, delivered faithfully. It belongs in Nebula because it is a
 property of a capability, and only the kernel can make one that cannot be
 forged.
 
-### C2. Narrowings in `diskfs`
+### C2. Narrowings in `diskfs` - built, 0.12.545
 
 `diskfs` keeps a table of **narrowings**. Each one is a short list of
 paths, each read-only or read and write. A request arriving with badge `n`
@@ -154,17 +159,24 @@ is all of `/Home` as today.
   `/Home/Music` may hand a child `/Home/Music/Album`, and asking for
   `/Home/Documents` is refused.
 - Every operation is checked against the narrowing. That covers every
-  path a request names: a rename's destination, a copy's source and
-  target, a listing, a getattr on a parent, and an open file's handle,
-  which keeps the narrowing it was opened under. Paths are taken apart
+  path a request names: a rename's destination, a listing, a getattr on a
+  parent, a query, a watch, a lock. `diskfs` keeps no open files, so each
+  read and write names its path again and is checked again. An operation the
+  check does not know is refused. Paths are taken apart
   into components before the check, so `..` and doubled slashes cannot
   climb out. kfs has no links to follow.
 - The three fixed doors become three narrowings made at boot, and their
   threads go.
-- A narrowing is dropped when the process it was made for ends. init reaps
-  every program and tells `diskfs` (a pulse, `docs/pulses.md`), and the
-  slot is reused with its generation bumped so an old badge cannot reach
-  a new list.
+- A narrowing belongs to the process that asked for it, or to the one that
+  process names with `DISK_OP_NARROW_FOR`, sent once through the new
+  capability: init makes a door before the program it is for exists. When
+  that process has ended, `diskfs` uses the entry again for another, with
+  its generation bumped so an old badge cannot reach the new list. It asks
+  Nebula who has ended, as its locks do, so init sends no pulse.
+- A program that reaches only part of the disk may have 256 at a time, so it
+  cannot fill the server's memory. One that holds all of `/Home` has no limit.
+- The code is `user/servers/narrowing.c`, apart from the server and tested on
+  the Mac (`tools/test_narrowing.c`).
 
 The check is a prefix comparison on a path already split into
 components, a few hundred nanoseconds against a round trip of tens of

@@ -67,7 +67,7 @@ SHELL = ["app:deskbar", "app:desktop", "app:notifications", "lib:desktops.lua",
          "files:user/desktops/*.desktop", "lib:kosmosmenu.lua", "lib:deskbarmenu.lua",
          "lib:dock.lua", "lib:theme.lua", "lib:themes.lua", "files:user/themes/*.theme"]
 # The disk `/Home` lives on, for the suites that test it.
-DISK = ["server:diskfs", "server:kfs", "files:user/servers/disk*", "files:user/include/diskproto.h"]
+DISK = ["server:diskfs", "server:kfs", "files:user/servers/disk*", "files:user/servers/narrowing*", "files:user/include/diskproto.h"]
 # The network stack and the cards under it.
 NET = ["server:net", "kit:network", "files:user/servers/fwrules.*", "files:user/servers/tcp_reasm.h", "files:hal/virtio/net.c"]
 TLS = ["kit:tls", "kit:crypto", "files:assets/ca/*"]

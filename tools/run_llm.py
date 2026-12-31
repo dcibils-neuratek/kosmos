@@ -27,9 +27,8 @@ of its forms, Q8_0, Q4_0 and F16, and a program asks `/Running/llm` through
   tokens and times for the last answer;
 - **and every region given back**: thirty answers asked and read, and the
   kernel's count of regions in use where it was before them;
-- **a door shut answers**: on a second boot with no entropy, where
-  `diskfs` cannot make its doors' words, a load is refused at once in the
-  door's own words. It waited for good until 8 November.
+- **its door to the disk needs no entropy**: on a second boot with none, a
+  model loads. The door is a badge Nebula writes, with no secret word in it.
 
 Usage: run_llm.py IMAGE
 """
@@ -268,9 +267,7 @@ def main():
 
     said = guest.seen
 
-    # **A door shut** (`roadmap.md`, *A disk door shut*): the machine with
-    # no entropy, where diskfs cannot make its doors' words. A load is
-    # refused in the door's words, at once - it used to wait for good.
+    # A machine with no entropy: its door to `/Home/Models` works the same.
     args, R.X86_ARGS = R.X86_ARGS, []
     for a in args:
         if a == "virtio-rng-pci":
@@ -284,7 +281,7 @@ def main():
         shut.wait_for("kosmos>", "a prompt with no entropy")
         shut.wait_for("llm: serving /Running/llm", "the LLM server with no entropy")
         shut.type("run /Home/llmshut.lua")
-        shut.wait_for("LLM-SHUT\t", "an answer from a shut door")
+        shut.wait_for("LLM-SHUT\t", "an answer with no entropy")
         time.sleep(0.3)
         shut._read_available()
     finally:
@@ -410,10 +407,7 @@ def main():
 
     m = re.search(r"^LLM-SHUT\t(.*?)\r?$", said_shut, re.M)
     sh = m.group(1).split("\t") if m else None
-    check(sh and sh[0] == "true" and "door to the disk is shut" in sh[1],
-          "with no entropy, a load was not refused in the shut door's words: %s" % sh)
-    check("diskfs: no entropy for a door; it is shut, and refuses" in said_shut,
-          "with no entropy, diskfs did not say its doors are shut and refusing")
+    check(sh and sh[0] == "false", "with no entropy, a model did not load: %s" % sh)
 
     for f in fails:
         print("FAIL: " + f)

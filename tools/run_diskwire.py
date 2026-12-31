@@ -122,6 +122,42 @@ local page = sys.memory(1)
 local before = fs.read("/Home/.super").free_blocks
 '''
 
+# A capability to part of the disk (`docs/confine.md` C2): each a name, what
+# it must answer, and the Lua that asks. `music` may change /Home/N/Mine and
+# read /Home/N/Music; `album` was made out of it.
+DENIED, READ_ONLY = 15, 13
+
+NARROWED = [
+    ("reads its folder", 0, 'ask(music, 2, "/Home/N/Music/a", nil, 0, 100)'),
+    ("writes its own", 0, 'ask(music, 3, "/Home/N/Mine/new", "mine")'),
+    ("lists", 0, 'ask(music, 1, "/Home/N/Music", "")'),
+    ("asks how much room there is", 0, 'ask(music, 18, "/Home")'),
+    ("writes what it only reads", READ_ONLY, 'ask(music, 3, "/Home/N/Music/a", "x")'),
+    ("deletes what it only reads", READ_ONLY, 'ask(music, 4, "/Home/N/Music/a")'),
+    ("reads beside it", NOT_THERE, 'ask(music, 2, "/Home/N/secret", nil, 0, 100)'),
+    ("reads beside it through ..", NOT_THERE, 'ask(music, 2, "/Home/N/Mine/../secret", nil, 0, 100)'),
+    ("lists the folder above", NOT_THERE, 'ask(music, 1, "/Home/N", "")'),
+    ("lists /Home", NOT_THERE, 'ask(music, 1, "/Home", "")'),
+    ("searches /Home", NOT_THERE, 'ask(music, 9, "/Home", sys.pack({ kind = "x" }))'),
+    ("reads the keyring", NOT_THERE, 'ask(music, 2, "/Keyring/keyring", nil, 0, 100)'),
+    ("moves its file out", NOT_THERE, 'ask(music, 5, "/Home/N/Mine/keep", "/Home/N/out")'),
+    ("moves a file in", NOT_THERE, 'ask(music, 5, "/Home/N/secret", "/Home/N/Mine/in")'),
+    ("asks about the disk", 1, 'ask(music, 10, "/Home")'),
+    ("formats it", 1, 'ask(music, 12, "/Home/N/Mine", "yes, erase it")'),
+    ("asks who uses it", 1, 'ask(music, 13, "/Home/N/Mine")'),
+    ("asks for more than it has", DENIED, 'ask(music, 21, "", "r/Home/N\\0")'),
+    ("asks to change what it reads", DENIED, 'ask(music, 21, "", "w/Home/N/Music\\0")'),
+    ("a narrower one reads its folder", 0, 'ask(album, 2, "/Home/N/Music/Album/b", nil, 0, 100)'),
+    ("a narrower one reads the wider", NOT_THERE, 'ask(album, 2, "/Home/N/Music/a", nil, 0, 100)'),
+    ("a narrower one asks for the wider", DENIED, 'ask(album, 21, "", "r/Home/N/Music\\0")'),
+    ("serves in the disk's place", "false", 'tostring((sys.receive_raw(music, 1)) or false)'),
+    ("puts another badge on it", "nil", 'tostring((sys.cap_badge(music, 1)))'),
+    ("puts the keyring's badge on /Home", "refused", 'forged()'),
+    ("a thousand made and let go", 0, 'many()'),
+    ("the file beside it is as it was", "secret", 'tostring(fs.read("/Home/N/secret"))'),
+    ("nothing got out", "true", 'tostring(fs.getattr("/Home/N/out") == nil)'),
+]
+
 PROBE_TAIL = r'''
 local back = fs.read(KEPT)
 local after = fs.read("/Home/.super").free_blocks
@@ -130,6 +166,59 @@ print(("WHOLE %s %s %s %s %s %s"):format(tostring(back == body), tostring(before
       tostring(after), tostring(fs.getattr("/Home/wire-x.txt") == nil),
       tostring(fs.getattr("/Home/wire-y.txt") == nil),
       tostring(type(fs.list("/Home")) == "table")))
+
+-- What a narrowed capability reaches.
+for _, d in ipairs{ "/Home/N", "/Home/N/Mine", "/Home/N/Music", "/Home/N/Music/Album" } do
+  fs.send(d, { type = "mkdir" })
+end
+
+for _, f in ipairs{ "/Home/N/secret", "/Home/N/Mine/keep", "/Home/N/Music/a", "/Home/N/Music/Album/b" } do
+  fs.write(f, "secret")
+end
+
+local function ask(cap, op, path, data, offset, bytes)
+  local raw, given = sys.call_raw(cap, req(op, 0, offset or 0, bytes or 0, nil, path, data))
+
+  return raw and (string.unpack("<I4", raw)) or tostring(given), given
+end
+
+local function narrowed(cap, paths)
+  local raw, given = nil, nil
+
+  if cap then
+    raw, given = sys.call_raw(cap, req(21, 0, 0, 0, nil, "", paths))
+  else
+    raw, given = fs.raw("/Home", req(21, 0, 0, 0, nil, "", paths), nil, "disk")
+  end
+
+  assert(raw and string.unpack("<I4", raw) == 0 and given and given >= 0, "no narrowing")
+  return given
+end
+
+local music = narrowed(nil, "w/Home/N/Mine\0r/Home/N/Music\0")
+local album = narrowed(music, "r/Home/N/Music/Album\0")
+
+-- The keyring's badge put on the capability this program holds to /Home, and
+-- the keyring's folder asked for through it.
+local function forged()
+  for _, m in ipairs(fs.for_worker().mounts) do
+    if m.prefix == "/Home" then
+      local made = sys.cap_badge(m.cap, 1)
+
+      return made and "read with " .. ask(made, 2, "/Keyring/keyring", nil, 0, 100) or "refused"
+    end
+  end
+
+  return "no /Home"
+end
+
+local function many()
+  for _ = 1, 1000 do sys.release(narrowed(nil, "r/Home/N/Music\0")) end
+
+  return (ask(music, 2, "/Home/N/Music/a", nil, 0, 100))
+end
+
+--NARROWED--
 
 -- A query answered in pages, and the disk changed between two of them: the
 -- later pages are the disk as it is, not the answer kept from the first.
@@ -221,7 +310,8 @@ def main():
         for i, (_, _, lua) in enumerate(CASES):
             f.write('print("CASE %d " .. tostring(%s))\n' % (i + 1, lua))
 
-        f.write(PROBE_TAIL)
+        f.write(PROBE_TAIL.replace("--NARROWED--", "\n".join(
+            'print("NARROW %d " .. tostring((%s)))' % (i + 1, lua) for i, (_, _, lua) in enumerate(NARROWED))))
 
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
                     os.path.join(HERE, "kfs.lua"), "create", disk, "32",
@@ -255,6 +345,13 @@ def main():
 
         if not got or got.group(1) != str(want):
             fails.append("%s: refused with %s, where %d was due"
+                         % (name, got.group(1) if got else "nothing", want))
+
+    for i, (name, want, _) in enumerate(NARROWED):
+        got = re.search(r"^NARROW %d (\S+)" % (i + 1), said, re.M)
+
+        if not got or got.group(1) != str(want):
+            fails.append("a narrowed capability %s: %s, where %s was due"
                          % (name, got.group(1) if got else "nothing", want))
 
     whole = re.search(r"^WHOLE (\S+) (\S+) (\S+) (\S+) (\S+) (\S+)", said, re.M)
@@ -307,7 +404,7 @@ def main():
         if want not in said:
             fails.append("checkhome did not say `%s`" % want)
 
-    checks = len(CASES) + 11
+    checks = len(CASES) + len(NARROWED) + 11
 
     if "died" in said:
         fails.append("something died: " + said[said.find("died") - 60:][:400])
@@ -326,8 +423,9 @@ def main():
           "write named, and a listing; and a query of sixty answers paged, "
           "its later pages seeing a change made after its first; and a "
           "listing whose later pages miss nothing when a file goes; "
-          "and checkhome names a damaged folder and a damaged file, and no other)."
-          % (checks, len(CASES)))
+          "and checkhome names a damaged folder and a damaged file, and no other; "
+          "and a capability to two folders reaches those two, %d ways tried)."
+          % (checks, len(CASES), len(NARROWED)))
     return 0
 
 

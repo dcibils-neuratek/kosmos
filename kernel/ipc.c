@@ -1382,17 +1382,14 @@ int ipc_cap_badge(cap_t index, uint64_t badge)
     struct thread *self = thread_current();
     unsigned generation = 0;
     uint64_t has = 0;
-    struct endpoint *ep = resolve_badged(self, index, &generation, &has);
+    struct endpoint *ep = resolve_serving(self, index, &generation);
 
     if (ep == NULL) {
-        return IPC_ERR_BAD_CAP;
+        return resolve_badged(self, index, &generation, &has) != NULL ? SYS_ERR_DENIED
+                                                                      : IPC_ERR_BAD_CAP;
     }
 
-    if (has != 0 || badge == 0) {
-        return SYS_ERR_DENIED;
-    }
-
-    return install(self, ep, generation, false, badge);
+    return badge != 0 ? install(self, ep, generation, false, badge) : SYS_ERR_DENIED;
 }
 
 /* Wakes a thread out of an IPC wait with a result. */

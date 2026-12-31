@@ -466,7 +466,7 @@ def announced(image):
         mark = len(guest.seen)
         guest.type("kill mdnsd")
         for text, what in (("init: the discovery server started again", "init started mdnsd again"),
-                           ("net: port 5353 let go", "the stack let the dead mdnsd's port go"),
+                           ("net: port 5353 bound", "the stack gave the new mdnsd the dead one's port"),
                            ("mdnsd: listening on 224.0.0.251 port 5353", "mdnsd listening again")):
             guest.wait_for(text, what, since=mark)
         got = records(20, lambda g: any(r[1] == 12 and r[2] > 0 and r[0] == "_smb._tcp.local"

@@ -56110,3 +56110,44 @@ kernel writes. Two kernel tests, 239 on x86-64 and 241 on AArch64:
 
 `ipc_roundtrip` went from 72.965 to 76.030 at first, 4.2%, over the limit of 2. Every request read the slot's change
 count. A badged capability now names its endpoint in a field of its own and only it pays: 74.216, 1.7%.
+
+## 18.1457 A door to part of the disk (0.12.545, 31 December 2026)
+
+`docs/confine.md` C2: `diskfs` answers a badged request only inside that
+badge's folders, and `DISK_OP_NARROW` makes a narrower capability out of
+what its asker reaches. The keyring's, the map's and the LLM server's doors
+are the first three, without the three threads they had.
+
+- **`tools/test_narrowing.c`** (host): 2,272 checks. Every operation inside,
+  outside and beside a folder, in one it may only read, renames by name and by
+  path, a narrowing of a narrowing, badges that name nothing, and the entries
+  of ended processes used again. Its first run failed 28: paths were kept with
+  the slash they arrive with, and compared without it.
+- **`x86-diskwire`**: 28 ways out of a capability to two folders, tried by a
+  program on the running system, one of them a thousand narrowings made and
+  let go.
+- **The hole it found.** Nebula let whoever held an unbadged capability choose
+  a badge. With C2 in, a program put the keyring's badge on `/Home` and read
+  the keyring's file. That was never in a released build or on a machine: in
+  0.12.544 a badge meant nothing to any server. Only a process with the right
+  to serve may set one now. The kernel's badge test covers it, and fails on
+  the old rule (`chosen 0`).
+- 239 kernel tests on x86-64, 241 on AArch64.
+- **The full run: 300 of 303.** The other three:
+  - `x86-syscalls`: **Nebula stopped**, and the fault was its own. A program
+    could make a region given on touch, touch none of it, and start a process
+    from it: `process_spawn_image` copied from pages that were not there. Any
+    program could do it, in every build since 0.11.211 (13 October). A missing
+    page is copied as zeroes now. The new case in `bytes that are not an image
+    are refused` stops the old kernel the same way. After the fix, 516 seeds
+    and 151,250 random calls stopped nothing.
+  - `x86-llm` held the old doors to their refusal on a machine with no entropy.
+    They need none now, so it checks that a model loads there.
+  - `x86-mdns` waited for the network stack to say it had let a dead server's
+    port go. When its own sweep frees the port first, it says nothing. The
+    test waits for the new binding.
+  Each passes alone on the build with the fix. The full run was not repeated
+  after it.
+
+**Not covered**: `DISK_OP_NARROW_FOR` in a running system, which nothing sends
+until C4; and no program holds less than `/Home` until then.

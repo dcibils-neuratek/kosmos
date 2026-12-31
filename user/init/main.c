@@ -114,8 +114,7 @@ void drives_server(const long caps[7]);
  * clock, and the console's to say what it did. */
 void diskfs_server(long endpoint, long blocks_read, long blocks_write,
                    long disks_read, long disks_write,
-                   long devices, long console, long keyring, long maps_cache,
-                   long models);
+                   long devices, long console);
 void sandboxfs_server(long endpoint, long blocks_read, long blocks_write,
                       long disks_read, long disks_write, long devices, long console);
 void modelsfs_server(long endpoint, long blocks_read, long blocks_write,
@@ -2323,9 +2322,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_DISKFS) {
         named("diskfs");
-        diskfs_server(0, 1, 2, 3, 4, 5, 6, kosmos_cap_check(7) == 0 ? 7 : -1,
-                      kosmos_cap_check(8) == 0 ? 8 : -1,
-                      kosmos_cap_check(9) == 0 ? 9 : -1);
+        diskfs_server(0, 1, 2, 3, 4, 5, 6);
     }
 
     if (arg == ROLE_SANDBOXFS) {

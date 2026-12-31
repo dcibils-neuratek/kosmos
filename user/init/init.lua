@@ -2756,6 +2756,7 @@ local function new_namespace()
     [14] = "the server is not answering",
     [15] = "the server refused it",
     [16] = "the server's answer was changed on the way, and refused",
+    [18] = "this program holds too many doors to the disk",
   }
 
   -- The filesystem's own refusals, 32 on: `kfs_why` (`user/servers/kfs.c`).
@@ -7653,14 +7654,13 @@ if role == ROLE_INIT then
   local LIBFS_EP = sys.endpoint()
   local APPFS_EP = sys.endpoint()
   local DISKFS_EP = sys.endpoint()
-  local KEYRING_DISK_EP = sys.endpoint()
-  -- And a third (`docs/maps.md` M6d): the map's tiles server's, reaching
-  -- `/Home/Cache/Maps` alone.
-  local MAPS_CACHE_DISK_EP = sys.endpoint()
+  -- The same endpoint for three servers that reach one folder each, by the
+  -- badge on it (`DISK_DOOR_*` in `diskproto.h`): the keyring's `/Keyring`,
+  -- the map tiles' `/Home/Cache/Maps`, the LLM server's `/Home/Models`.
+  local KEYRING_DISK_EP = sys.cap_badge(DISKFS_EP, 1)
+  local MAPS_CACHE_DISK_EP = sys.cap_badge(DISKFS_EP, 2)
+  local MODELS_DISK_EP = sys.cap_badge(DISKFS_EP, 3)
   local TILES_EP = sys.endpoint()
-  -- And a fourth (`docs/xavier.md` X3): the LLM server's, reaching
-  -- `/Home/Models` alone.
-  local MODELS_DISK_EP = sys.endpoint()
   -- The window server's manager door (`docs/astra-display.md` D3b-2).
   local WINDOW_EP = sys.endpoint()
 
@@ -7956,16 +7956,11 @@ if role == ROLE_INIT then
   -- The console's endpoint too, since the disk server is C (`diskfs.c`): a
   -- journal replayed and a blank disk formatted are said in the log, where
   -- the Lua one had no console and its `print` went nowhere.
-  --
-  -- And a second door, `KEYRING_DISK_EP` (`docs/keyring.md`, K3): the one
-  -- every program is handed through `/Home` reaches `/Home` alone, and this
-  -- one reaches `/Keyring` alone, for the keyring and nothing else.
   local diskfs  = start("the disk server", ROLE_DISKFS,
                         -- The SATA disks' two endpoints beside the sticks'
                         -- (A3), so `/Home` can be a partition on either.
                         { sys.serve(DISKFS_EP), BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP,
-                          DISKS_WRITE_EP, DEVICES_EP, CONSOLE_EP,
-                          sys.serve(KEYRING_DISK_EP), sys.serve(MAPS_CACHE_DISK_EP), sys.serve(MODELS_DISK_EP) },
+                          DISKS_WRITE_EP, DEVICES_EP, CONSOLE_EP },
                         sys.disk() and SPAWN_DISK or 0)
 
   --

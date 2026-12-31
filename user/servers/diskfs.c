@@ -21,15 +21,11 @@
  *     so a replayed journal and a blank disk formatted are said, where the
  *     Lua server had no console and its `print` went nowhere.
  *
- * **Two doors** (`docs/keyring.md`, step K3). The endpoint every program is
- * handed reaches `/Home` and nothing else on the volume; a second, made by
- * init and handed to the keyring alone, reaches `/Keyring` and nothing
- * else. A path outside a door's folder is answered as a path that does not
- * exist - it is not there, through that door. The kernel has no wait on two
- * endpoints, so the second door is a thread that receives on it and calls
- * the first with the request stamped by a word only this process knows,
- * drawn from the kernel's entropy (`smbfs.c`'s waiters, the same shape):
- * one thread holds the filesystem and answers both.
+ * **What a capability reaches** (`docs/confine.md` C2). One with no badge
+ * reaches `/Home` and nothing else on the volume. One with a badge reaches
+ * its narrowing's folders (`narrowing.c`), and any program can have one made
+ * out of what it reaches itself. A path outside them is answered as a path
+ * that does not exist.
  *
  * **Everything it works in is mapped once, when it starts** - the
  * filesystem's two megabytes, the cache, the buffers - rather than static:
@@ -59,6 +55,7 @@
 #include "clock_epoch.h"
 #include "diskcache.h"
 #include "diskdoor.h"
+#include "narrowing.h"
 #include "filelock.h"
 #include "watchers.h"
 #include "progcount.h"
@@ -70,8 +67,7 @@
 
 void diskfs_server(long endpoint, long blocks_read, long blocks_write,
                    long disks_read, long disks_write,
-                   long devices, long console, long keyring, long maps_cache,
-                   long models);
+                   long devices, long console);
 void sandboxfs_server(long endpoint, long blocks_read, long blocks_write,
                       long disks_read, long disks_write,
                       long devices, long console);
@@ -205,29 +201,14 @@ static struct {
     bool named;
 } drive = { "opt/kosmos/home", HOME_ROOT, HOME_LAYOUT, "/Home", "disk: ", false };
 
-struct door {
-    const char *root;
-    long        ep;
-    uint64_t    token;
-    bool        open;
-    uint32_t    caller;     /* who sent what this door is forwarding (D2) */
-};
-
-/*
- * **Which programs read and wrote the disk** (`.programs`, Disk Monitor's
- * D2). The caller is `SYS_SENDER`'s - except through a door, where the
- * message reaching the main thread is the door thread's own forward, so the
- * door thread asks who sent it and leaves the answer in `caller`.
- */
+/* Which programs read and wrote the disk (`.programs`, Disk Monitor's D2). */
 static struct progcount programs;
 
-static struct door doors[] = {
-    { "Keyring", -1, 0, false, 0 },
-    { "Home/Cache/Maps", -1, 0, false, 0 },
-    { "Home/Models", -1, 0, false, 0 },
-};
+/* What each badged capability reaches (`docs/confine.md` C2), the first three
+ * by the `DISK_DOOR_*` init puts on them. */
+static struct narrowings narrowings = { .ended = kosmos_process_ended };
 
-#define DOORS (sizeof doors / sizeof doors[0])
+static const char *const DOORS[] = { "Keyring", "Home/Cache/Maps", "Home/Models" };
 
 static long main_door = -1;
 
@@ -2254,16 +2235,49 @@ static void op_format(const struct disk_request *rq, struct disk_reply *rp)
  */
 static struct folderwatch watches = WATCHERS;
 
-/* Who is asking: a door forwards for its caller, which it left in `caller`. */
-static uint32_t asker(const struct door *through)
+/* Who is asking. */
+static uint32_t asker(void)
 {
     struct sender_info who;
 
-    if (through != NULL) {
-        return through->caller;
+    return kosmos_sender(&who) == 0 ? (uint32_t)who.id : 0;
+}
+
+/* A capability to part of the disk, for the reply to carry. */
+static long op_narrow(const struct disk_request *rq, struct disk_reply *rp, uint64_t badge)
+{
+    uint64_t made = 0;
+    long cap;
+
+    rp->error = narrowing_make(&narrowings, drive.root, badge, rq->u.data, rq->length, asker(), &made);
+
+    if (rp->error != DISK_OK) {
+        return -1;
     }
 
-    return kosmos_sender(&who) == 0 ? (uint32_t)who.id : 0;
+    cap = kosmos_cap_badge(main_door, made);
+
+    if (cap < 0) {
+        rp->error = DISK_ERR_NO_ROOM;
+    }
+
+    return cap;
+}
+
+/* 0 when this request may be answered, or the error that says why not. */
+static uint32_t refused(const struct disk_request *rq, uint64_t badge)
+{
+    if (badge == 0) {
+        return rq->op == DISK_OP_NARROW || disk_door_allows(rq, drive.root, false)
+             ? 0 : kfs_error(KFS_E_NO_FILE);
+    }
+
+    switch (narrowing_allows(&narrowings, badge, rq)) {
+    case NARROWING_YES:       return 0;
+    case NARROWING_NOT_THERE: return kfs_error(KFS_E_NO_FILE);
+    case NARROWING_READ_ONLY: return DISK_ERR_READ_ONLY;
+    default:                  return DISK_ERR_BAD_OP;
+    }
 }
 
 static void answer(const struct message *msg, uint64_t sender)
@@ -2272,28 +2286,24 @@ static void answer(const struct message *msg, uint64_t sender)
     const struct disk_request *rq = (const struct disk_request *)msg->data;
     struct disk_reply *rp = (struct disk_reply *)out.data;
     long cap = msg->cap_plus_one ? (long)msg->cap_plus_one - 1 : -1;
-    const struct door *through = NULL;
     uint64_t began = kosmos_ticks();
+    long given = -1;
+    uint32_t no;
     int r_flush;
-
-    for (size_t d = 0; d < DOORS && msg->tag != 0; d++) {
-        if (doors[d].open && msg->tag == doors[d].token) {
-            through = &doors[d];
-        }
-    }
 
     memset(&out, 0, sizeof out);
     out.length = sizeof *rp;
 
     if (msg->length != sizeof *rq || memchr(rq->path, '\0', DISK_PATH_MAX) == NULL) {
         rp->error = DISK_ERR_BAD_OP;
-    } else if (!disk_door_allows(rq, through ? through->root : drive.root, through != NULL)) {
-        /* A path: not there, through this door. The disk itself: not this
-         * door's to ask about. */
-        bool disk = rq->op == DISK_OP_SUPER || rq->op == DISK_OP_DEVICE
-                 || rq->op == DISK_OP_FORMAT;
-
-        rp->error = disk ? DISK_ERR_BAD_OP : kfs_error(KFS_E_NO_FILE);
+    } else if ((no = refused(rq, msg->badge)) != 0) {
+        rp->error = no;
+    } else if (rq->op == DISK_OP_NARROW) {
+        given = op_narrow(rq, rp, msg->badge);
+    } else if (rq->op == DISK_OP_NARROW_FOR) {
+        if (!narrowing_give(&narrowings, msg->badge, asker(), (uint32_t)rq->offset)) {
+            rp->error = DISK_ERR_DENIED;
+        }
     } else if (rq->op == DISK_OP_SUPER) {
         op_super(rp);
     } else if (rq->op == DISK_OP_DEVICE) {
@@ -2338,17 +2348,17 @@ static void answer(const struct message *msg, uint64_t sender)
             break;
         case DISK_OP_WATCH:
             if (!watchers_add(&watches, rq->path, cap, (uint32_t)rq->offset,
-                              asker(through))) {
+                              asker())) {
                 rp->error = DISK_ERR_BAD_OP;
             } else {
                 cap = -1;                   /* kept by the watch, not let go below */
             }
             break;
         case DISK_OP_LOCK:
-            op_lock(rq, rp, asker(through));
+            op_lock(rq, rp, asker());
             break;
         case DISK_OP_UNWATCH:
-            folderwatch_remove(&watches, (uint32_t)rq->offset, asker(through));
+            folderwatch_remove(&watches, (uint32_t)rq->offset, asker());
             break;
         default:              rp->error = DISK_ERR_BAD_OP; break;
         }
@@ -2359,16 +2369,11 @@ static void answer(const struct message *msg, uint64_t sender)
      * a region in `bytes`, and a write says `bytes` either way. */
     if (rp->error == 0 && (rq->op == DISK_OP_READ || rq->op == DISK_OP_WRITE
                            || rq->op == DISK_OP_WRITE_AT)) {
-        struct sender_info who;
         bool wrote = rq->op != DISK_OP_READ;
         uint64_t bytes = wrote ? rp->bytes
                        : ((rq->flags & DISK_REGION) ? rp->bytes : rp->length);
 
-        if (through != NULL) {
-            progcount_note(&programs, through->caller, wrote, bytes, rq->path);
-        } else if (kosmos_sender(&who) == 0) {
-            progcount_note(&programs, who.id, wrote, bytes, rq->path);
-        }
+        progcount_note(&programs, asker(), wrote, bytes, rq->path);
     }
 
     /* Anything that may have changed the disk makes a kept answer stale. */
@@ -2400,7 +2405,12 @@ static void answer(const struct message *msg, uint64_t sender)
         kosmos_cap_drop(cap);
     }
 
+    out.cap_plus_one = given >= 0 ? (uint32_t)given + 1 : 0;
     (void)kosmos_reply(sender, &out);
+
+    if (given >= 0) {
+        kosmos_cap_drop(given);
+    }
 
     if (rp->error != DISK_ERR_BAD_OP) {
         say_slow(began, rq->op == DISK_OP_READ ? "a read"
@@ -2412,75 +2422,9 @@ static void answer(const struct message *msg, uint64_t sender)
     }
 }
 
-/*
- * A further door: what arrives on it, forwarded to the first stamped with
- * its word, and the answer handed back. A region that came with a request
- * goes on with it, and this thread's own copy is let go once it is answered.
- */
-static void door_main(unsigned long which)
-{
-    static struct message in[DOORS], back[DOORS];
-    struct door *d = &doors[which];
-
-    for (;;) {
-        uint64_t caller = 0;
-        long cap;
-
-        if (kosmos_receive(d->ep, &in[which], &caller, 0, 0) != 0) {
-            return;
-        }
-
-        cap = in[which].cap_plus_one ? (long)in[which].cap_plus_one - 1 : -1;
-
-        /*
-         * **A shut door still answers** (`roadmap.md`, *A disk door shut*):
-         * with no word of its own it may not forward, and a door nobody
-         * received on held its caller for good - the LLM server, at its
-         * first request, on a QEMU with no entropy. So it says no, and why.
-         */
-        if (!d->open) {
-            static const char why[] = "this door to the disk is shut: there was no entropy for its word";
-            struct disk_reply *rp = (struct disk_reply *)(void *)back[which].data;
-
-            memset(&back[which], 0, sizeof back[which]);
-            back[which].length = sizeof *rp;
-            rp->error = DISK_ERR_NO_DISK;
-            rp->length = sizeof why - 1;
-            memcpy(rp->u.data, why, sizeof why - 1);
-
-            if (cap >= 0) {
-                kosmos_cap_drop(cap);
-            }
-
-            (void)kosmos_reply(caller, &back[which]);
-            continue;
-        }
-        in[which].tag = d->token;
-
-        /* Who is really asking: the main thread will see this thread. */
-        {
-            struct sender_info who;
-
-            d->caller = kosmos_sender(&who) == 0 ? who.id : 0;
-        }
-
-        if (kosmos_call(main_door, &in[which], &back[which]) != 0) {
-            memset(&back[which], 0, sizeof back[which]);
-            back[which].length = sizeof(struct disk_reply);
-            ((struct disk_reply *)back[which].data)->error = DISK_ERR_BAD_OP;
-        }
-
-        if (cap >= 0) {
-            kosmos_cap_drop(cap);
-        }
-
-        (void)kosmos_reply(caller, &back[which]);
-    }
-}
-
 static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep,
                   long disks_write_ep, long devices_ep,
-                  long console_ep, long keyring_ep, long maps_cache_ep, long models_ep)
+                  long console_ep, bool fixed)
 {
     long at = kosmos_map((sizeof(struct arena) + 4095u) / 4096u);
     char home[64];
@@ -2535,34 +2479,11 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
         }
     }
 
-    /* The further doors init made: each a word nobody else knows, never the
-     * 0 an ordinary request may carry, and a thread to stamp it. */
     main_door = endpoint;
-    doors[0].ep = keyring_ep;
-    doors[1].ep = maps_cache_ep;
-    doors[2].ep = models_ep;
 
-    for (size_t d = 0; d < DOORS; d++) {
-        if (doors[d].ep < 0) {
-            continue;
-        }
-
-        while (doors[d].token == 0
-               && kosmos_entropy(&doors[d].token, sizeof doors[d].token)
-                  == (long)sizeof doors[d].token) {
-        }
-
-        /* Open with its word, or shut and saying so: either way a thread
-         * receives on it, so nobody who asks through it waits for good. */
-        doors[d].open = doors[d].token != 0;
-
-        if (!doors[d].open) {
-            say(console, "diskfs: no entropy for a door; it is shut, and refuses what is asked of it\n");
-        }
-
-        if (kosmos_thread_start(door_main, (unsigned long)d) < 0) {
-            doors[d].open = false;
-            say(console, "diskfs: a door's thread would not start; whoever asks through it will wait\n");
+    for (size_t d = 0; fixed && d < sizeof DOORS / sizeof DOORS[0]; d++) {
+        if (!narrowing_fixed(&narrowings, d, DOORS[d])) {
+            say(console, "diskfs: no memory for a door; it refuses what is asked of it\n");
         }
     }
 
@@ -2618,14 +2539,14 @@ static void serve(long endpoint, long read_ep, long write_ep, long disks_read_ep
 
 void diskfs_server(long endpoint, long read_ep, long write_ep, long disks_read_ep,
                    long disks_write_ep, long devices_ep,
-                   long console_ep, long keyring_ep, long maps_cache_ep, long models_ep)
+                   long console_ep)
 {
     serve(endpoint, read_ep, write_ep, disks_read_ep, disks_write_ep, devices_ep,
-          console_ep, keyring_ep, maps_cache_ep, models_ep);
+          console_ep, true);
 }
 
 /* `/Sandboxes`: the same server on the partition `opt/kosmos/sandboxes`
- * names, with no further doors - nothing but the Sandboxes reach in. */
+ * names, with no fixed doors - nothing but the Sandboxes reach in. */
 void sandboxfs_server(long endpoint, long read_ep, long write_ep, long disks_read_ep,
                       long disks_write_ep, long devices_ep, long console_ep)
 {
@@ -2636,7 +2557,7 @@ void sandboxfs_server(long endpoint, long read_ep, long write_ep, long disks_rea
     drive.tag = "sandboxes: ";
     drive.named = true;
     serve(endpoint, read_ep, write_ep, disks_read_ep, disks_write_ep, devices_ep,
-          console_ep, -1, -1, -1);
+          console_ep, false);
 }
 
 /* `/Models`: the same again on the partition `opt/kosmos/models` names -
@@ -2651,5 +2572,5 @@ void modelsfs_server(long endpoint, long read_ep, long write_ep, long disks_read
     drive.tag = "models: ";
     drive.named = true;
     serve(endpoint, read_ep, write_ep, disks_read_ep, disks_write_ep, devices_ep,
-          console_ep, -1, -1, -1);
+          console_ep, false);
 }

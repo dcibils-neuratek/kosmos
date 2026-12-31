@@ -1,3 +1,13 @@
+0.12.545  31 December 2026
+Security: the disk can open part of itself to a program
+    The second step towards each program reaching only its own folders. The
+    disk server can now give a program one folder, to read or to change, and
+    the program can reach nothing beside it. No program is held to its folders
+    yet.
+Security: a program could stop the whole computer
+    Starting a process from memory that had never been written to stopped
+    Nebula. Random system calls found it. It is refused now.
+
 0.12.544  31 December 2026
 Security: a server can tell who is asking
     The first step towards each program reaching only its own folders. A

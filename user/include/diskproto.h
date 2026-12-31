@@ -99,6 +99,26 @@
  */
 #define DISK_OP_LOCK     20u
 
+/*
+ * **A capability to part of the disk** (`docs/confine.md` C2). `u.data` holds
+ * the paths, each "r" or "w", the path and a zero byte: folders or files the
+ * new capability may read, or change as well. It comes with the reply, and
+ * whoever holds it reaches nothing else, wherever it is passed. Every path
+ * must be one the asker reaches itself, or DISK_ERR_DENIED.
+ */
+#define DISK_OP_NARROW   21u
+
+/* Sent through such a capability by the process that asked for it: it is
+ * process `offset`'s from now on, and ends with it instead of with the asker. */
+#define DISK_OP_NARROW_FOR 22u
+
+/* The badges init puts on `/Home`'s capability itself, for the three servers
+ * whose folders `diskfs` knows: the keyring's `/Keyring`, the map tiles'
+ * `/Home/Cache/Maps`, and the LLM server's `/Home/Models`. */
+#define DISK_DOOR_KEYRING 1u
+#define DISK_DOOR_MAPS    2u
+#define DISK_DOOR_MODELS  3u
+
 /* The request's region is the bytes: read into it, or written from it. */
 #define DISK_REGION       1u
 /* WRITE_AT: the file made when it is not there. */
@@ -158,6 +178,7 @@
 #define DISK_ERR_ALTERED       16u  /* an answer changed on the way: its signature or seal did not hold */
 
 #define DISK_ERR_LOCKED        17u  /* another process holds a lock in the way */
+#define DISK_ERR_NO_ROOM       18u  /* no more narrowings for this program */
 
 /*
  * And the filesystem's own refusals, as `DISK_ERR_KFS` plus `-KFS_E_*`
