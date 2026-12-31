@@ -56028,3 +56028,41 @@ ring.
 The gate passed 300 of 301. `x86-wifi-stops` hung on its own account: under load
 the simulated radio stopped before the suite began listening for it, and it
 waited a minute at a time for what had been said. It looks from the start now.
+
+## 18.1453 Kosmos attacked from another computer (0.12.542, 30 December 2026)
+
+`x86-attacked-1` and `-2` (`docs/security.md` X3b, `tools/attack.py`). A guest has a password
+and every server on: Telnet, SSH, the web, the screen, file sharing and chat. From the Mac, each
+gets 150 connections that say nothing, 6 MB with no end, and sixty lots of noise. The web server is
+asked for files outside its folder. Wrong passwords come last. After each, every server is asked
+something ordinary, no process may be gone, and the memory has to come back.
+
+| On 0.12.541 | Now |
+|---|---|
+| 150 silent visitors to SSH took 290 MB, and once ended `sshd` with a page fault | Eight strangers from one address and thirty-two in all, a minute each. SSH's 1.25 MB for files is made once somebody has signed in |
+| One request with no end held the web server for 90 s | Over 32 KB is refused |
+| No server ended a line that did not end | Telnet reads 4 KB from a stranger, and a stranger's minute ends the rest |
+| The web server's 404 page repeated the address as it came, a script in it included | It is written as text |
+| A visitor to file sharing who left before being accepted ended the whole server, everybody's shares with it: libsmb2 stops when `accept` fails (found by reading) | Such a visitor is handed over as a connection that is over |
+
+`netprogram.lua` holds the limits for the servers in Lua and `smbd.c` the same ones. Chat had its own.
+
+**The network stack leaked every connection it closed first.** When the far end's FIN came after
+this end's had been acknowledged, the connection waited in `ST_LAST_ACK` for an acknowledgement it
+already had. Nothing ends that state, so the slot and its ring were kept for good. A guest of 512 MB
+has 224 slots, and then every SYN was ignored. It showed as every server going quiet half a minute into
+the attack, with the processor idle. Three guesses were wrong before the packets were recorded
+(`filter-dump`) and one connection followed: the serial line, the password check, and a missing limit on
+`ST_FIN_WAIT`. That limit was missing as well: a far end that never sends its FIN is let go after 30 s,
+or sooner when the table is full.
+
+**The first full run found a fault in the limits themselves.** The SSH Kit reports a sign-in by key and never one by
+password, so somebody signed in by password was still a stranger to `sshd`: no files by SFTP, and cut off after their
+minute. `x86-ssh` and `x86-remoteterm` failed on it. `sshd` now says it where the password is checked, and the kit
+stops at a sign-in by key, so the program hears of it before the next request.
+
+Ten wrong passwords are answered by the firewall, which shuts the address out of every server for a
+quarter of an hour. The first run took that for a fault: each line of noise to Telnet was a password.
+
+Not tried: broken packets sent from outside (18.1452 gives them to the stack on the Mac), and a hostile page,
+file and program in the running system, which X1 to X3 cover apart.

@@ -522,6 +522,12 @@ suite("arm-servers x86-servers", "app",
       ["app:servers", "lib:netprogram.lua", "program:telnetd", "program:httpd", "program:vncd",
        "files:tools/kosmos_vnc.py", "app:calc", "app:about", "app:groove", "app:terminal"],
       "run_servers.py: the Servers window, its servers kept starting at boot, VNC looked at")
+suite("x86-attacked-1 x86-attacked-2", "core",
+      ["server:net", "server:smbd", "lib:netprogram.lua", "program:telnetd", "program:sshd",
+       "program:vncd", "program:httpd", "program:ircd", "server:firewalld", "kit:network", "kit:smb",
+       "files:tools/attack.py"],
+      "run_attacked.py: every server attacked from outside - silent visitors, endless lines, noise, "
+      "paths outside the web folder, wrong passwords")
 suite("x86-bluetooth", "core", ["driver:bluetooth", "driver:usb/btusb_decode", "driver:usb/xhci",
                                 "program:bt", "lib:bluetooth.lua"],
       "run_bluetooth.py: the host stack over btsim through the USB driver's ring; bt scan")

@@ -148,6 +148,7 @@ struct lssh {
     char why[128];
     struct drbg gen;        /* this connection's randomness, seeded from the hardware */
     int by_key;             /* the sign-in that succeeded was a key's */
+    int let_in;             /* somebody signed in during this pump, to this server */
     uint8_t *region;        /* SFTP's: where file bytes go, the program's */
     size_t region_size;
     size_t write_at;        /* the next WRITE's place in it, this pump */
@@ -389,6 +390,7 @@ static void record(struct lssh *s, const struct ssh_event *ev)
     set_int(L, "chan", ev->chan);
     switch (ev->type) {
     case SSH_EV_AUTH_OK:
+        s->let_in = s->c.role == SSH_SERVER;
         set_str(L, "user", ev->user, ev->user_n);
         lua_pushstring(L, s->by_key || s->client_key ? "key" : "password");
         lua_setfield(L, -2, "how");
@@ -1387,6 +1389,7 @@ static int l_pump(lua_State *L)
     s->L = L;
     s->events = 2;
     s->write_at = READ_AREA;
+    s->let_in = 0;
     for (uint32_t id = 0; id < SSH_CHANNELS; id++)
         s->fed[id] = s->log_n[id] = s->log_lost[id] = 0;
     flush(s);
@@ -1399,7 +1402,8 @@ static int l_pump(lua_State *L)
         }
     }
     flush(s);
-    while (!s->ended) {
+    /* A sign-in is the program's to hear before what they ask for next. */
+    while (!s->ended && !s->let_in) {
         size_t n = 0;
         /* WRITEs' data lies in the region until the program has written
          * it: past what it holds, the rest waits in the connection. */

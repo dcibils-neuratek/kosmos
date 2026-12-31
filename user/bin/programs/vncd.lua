@@ -432,6 +432,8 @@ local function send_cut(v)
   v.cut = nil
 end
 
+local CUT_MOST = 16 << 20           -- the longest text copied from a viewer
+
 -- What the viewer said, taken as far as it is whole. False to close.
 local function take(v)
   while true do
@@ -514,6 +516,7 @@ local function take(v)
 
       send(v, rfb.server_init(s.w, s.h, NATIVE, name))
       v.stage = "normal"
+      net:signed_in(v.conn)
       net:note(ipv4.text(v.from) .. "  connected")
       publish()
 
@@ -624,6 +627,7 @@ local function take(v)
       elseif kind == 6 then
         -- ClientCutText: the length, then the text.
         v.taking = { left = string.unpack(">I4", inb, 5) }
+        if v.taking.left > CUT_MOST then return false, "more text than is taken here" end
         v.inb = inb:sub(9)
       end
     end
@@ -704,11 +708,13 @@ while true do
     local piece = v.conn:read()
 
     while piece do
-      v.inb = v.inb .. piece
+      if not v.leaving then v.inb = v.inb .. piece end
       piece = v.conn:read()
     end
 
-    local ok, why_closed = take(v)
+    local ok, why_closed = false, v.leaving
+
+    if not v.leaving then ok, why_closed = take(v) end
 
     -- What the viewer did, to the desktop, in the order it did it.
     for i = 1, #v.input do
@@ -742,7 +748,7 @@ while true do
       v.leaving = v.leaving or why_closed or "closed"
     end
 
-    if v.conn:closed() or (v.leaving and #v.out == 0) then
+    if v.conn:closed() or net:late(v.conn) or (v.leaving and #v.out == 0) then
       close(at, v.leaving)
     end
   end

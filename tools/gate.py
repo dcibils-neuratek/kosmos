@@ -828,6 +828,10 @@ SUITES = [
     # with the machine serving a page after the next boot.
     Suite("arm-servers", ["python3", "tools/run_servers.py", ARM]),
     Suite("x86-servers", ["python3", "tools/run_servers.py", X86], x86=True),
+    Suite("x86-attacked-1", ["python3", "tools/run_attacked.py", X86, "1", "ssh", "vnc", "telnet"],
+          x86=True),
+    Suite("x86-attacked-2", ["python3", "tools/run_attacked.py", X86, "1", "smb", "chat", "http"],
+          x86=True),
     Suite("x86-tcploss", ["python3", "tools/run_tcploss.py", X86], x86=True),
     Suite("x86-tcpin", ["python3", "tools/run_tcpin.py", X86], x86=True),
     Suite("x86-tcpfar", ["python3", "tools/run_tcpin.py", X86, "--far"], x86=True),

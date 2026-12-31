@@ -1,3 +1,13 @@
+0.12.542  30 December 2026
+Network: connections Kosmos ends are let go
+    A connection that Kosmos closed first was never given back. After a couple
+    of hundred, on a computer with little memory, nobody new could connect.
+Servers: visitors who have not signed in are limited
+    Telnet, SSH, screen sharing, file sharing and the web server take a few such
+    visitors from one address, for a minute each, and read only so much from
+    them. A crowd of silent visitors could use up the memory and end SSH.
+Servers: one long request no longer holds up the web server
+
 0.12.541  30 December 2026
 Security: no program can touch another program's connections
     A program could take a connection meant for the SSH or Telnet server, or

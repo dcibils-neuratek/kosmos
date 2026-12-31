@@ -736,14 +736,44 @@ static void conn_named(struct conn *c)
     c->handle = ((uint64_t)(uint32_t)(generation_base + c->generation) << 32) | c->slot;
 }
 
+static void conn_free(struct conn *c);
+
+/* How long the far end has to end its half once this end's is over. */
+#define FIN_WAIT_SECONDS 30u
+
+/* Whether the program is done with `c`, all it sent has arrived, and only the
+ * far end's FIN is missing. A far end can leave that out for ever. */
+static bool waits_for_fin(const struct conn *c)
+{
+    return c->state == ST_FIN_WAIT && c->want_close && c->snd_una == c->snd_nxt;
+}
+
+/* The connection that has waited longest for the far end's FIN, or NULL. */
+static struct conn *longest_left(void)
+{
+    struct conn *oldest = NULL;
+    unsigned i;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+
+        if (waits_for_fin(c) && (oldest == NULL || c->sent_at < oldest->sent_at)) {
+            oldest = c;
+        }
+    }
+
+    return oldest;
+}
+
 /*
  * A free slot, cleared and named, the table grown for one when every slot
- * is taken; NULL at the ceiling. Still `ST_FREE` until its caller says what
- * it is, so nothing else finds it half made.
+ * is taken; at the ceiling, that of `longest_left`, or NULL. Still `ST_FREE`
+ * until its caller says what it is, so nothing else finds it half made.
  */
 static struct conn *conn_claim(void)
 {
     unsigned i;
+    struct conn *left;
 
     for (;;) {
         for (i = 0; i < conn_count(); i++) {
@@ -757,9 +787,17 @@ static struct conn *conn_claim(void)
             }
         }
 
-        if (!table_grow(&net.conns)) {
+        if (table_grow(&net.conns)) {
+            continue;
+        }
+
+        left = longest_left();
+
+        if (left == NULL) {
             return NULL;
         }
+
+        conn_free(left);
     }
 }
 
@@ -4768,6 +4806,12 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
 
         (void)tcp_send(c, TCP_ACK_FLAG, c->snd_nxt, NULL, 0);
         wake_waiter(c);
+
+        /* This end's FIN was acknowledged before theirs came: it is over. */
+        if (c->state == ST_LAST_ACK && c->snd_una == c->snd_nxt) {
+            conn_die(c, NET_OK);
+            return;
+        }
     }
 
     tcp_pump(c);
@@ -7317,6 +7361,11 @@ static void expire(uint64_t hz)
             }
 
             tun_drain(c);
+            continue;
+        }
+
+        if (waits_for_fin(c) && now - c->sent_at > FIN_WAIT_SECONDS * hz) {
+            conn_free(c);
             continue;
         }
 

@@ -13950,6 +13950,8 @@ spend a day here; a laptop cannot.
   world sensitive information"). **AGREED 27 December**: AES-256-XTS, the
   password through Argon2id, a recovery key of 256 random bits, with the
   installer, right after Release 1, since that is what makes a disk Kosmos's own.
+  **Moved into Release 1 on 30 December** ("we need the encrypted file system
+  soon"), before the installer: `release1.md` R1-30.
   **The cipher is the small part**: every block goes through the two
   functions `kfs.h` is handed, `read` and `write`, so AES-XTS goes under them
   and `kfs.c` does not change; the journal and names are covered with the

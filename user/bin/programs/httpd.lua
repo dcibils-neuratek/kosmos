@@ -60,7 +60,7 @@ local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 -- 8 November 2026), it can begin before DHCP has answered, and the stack
 -- refuses to listen with no address - "could not listen on port 80: 3" on
 -- the M700, as `telnetd` said before it waited (`testing.md` 18.352).
-local net = use("/Kosmos/Libraries/netprogram.lua").open{ name = "httpd", port = port,
+local net = use("/Kosmos/Libraries/netprogram.lua").open{ name = "httpd", port = port, each = 32, all = 64,
                                                          wait = true, named = true }
 
 if not net then return end
@@ -144,6 +144,10 @@ end
 --
 local CHUNK = 16384
 
+-- The longest request read, and how long a client may leave an answer unread.
+local REQUEST_MOST = 32768
+local STALLED_SECONDS = 60
+
 local function send(conn, text)
   local at = 1
 
@@ -185,6 +189,11 @@ local function head_for(code, kind, length)
     "Connection: close",
     "", "",
   }, "\r\n")
+end
+
+-- What was asked for, as text in a page.
+local function escaped(text)
+  return (text:sub(1, 200):gsub("[&<>\"']", function(c) return ("&#%d;"):format(c:byte()) end))
 end
 
 -- An answer whose body is a sentence: the errors, and nothing else.
@@ -259,6 +268,11 @@ local function serve(conn, from)
 
     if piece then
       request = request .. piece
+
+      if #request > REQUEST_MOST then
+        respond(conn, 400, "text/plain", "the request is too long\n")
+        return
+      end
     elseif conn:closed() then
       break
     else
@@ -266,6 +280,8 @@ local function serve(conn, from)
       coroutine.yield("read")
     end
   end
+
+  net:signed_in(conn)
 
   local method, target = request:match("^(%u+)%s+(%S+)")
 
@@ -295,7 +311,7 @@ local function serve(conn, from)
   if not attrs or attrs.kind == "directory" then
     refused = refused + 1
     respond(conn, 404, "text/html",
-            "<html><body><h1>404</h1><p>" .. target
+            "<html><body><h1>404</h1><p>" .. escaped(target)
             .. " is not here.</p></body></html>\n")
     net:note(("%s  %s %s -> 404"):format(ipv4.text(from), method, target))
     return
@@ -376,6 +392,7 @@ while true do
         conn = conn,
         from = from,
         want = "read",
+        moved = sys.ticks(),
         run  = coroutine.create(function() serve(conn, from) end),
       }
     end
@@ -394,6 +411,8 @@ while true do
         -- or, when it raised, why.
         local ok, word = coroutine.resume(entry.run)
 
+        entry.moved = sys.ticks()
+
         if ok then
           entry.want = word
         else
@@ -411,6 +430,18 @@ while true do
 
         break
       end
+    end
+  end
+
+  -- Whoever sends no request, or takes nothing of its answer, is let go.
+  for at = #live, 1, -1 do
+    local entry = live[at]
+
+    if net:late(entry.conn)
+       or sys.ticks() - entry.moved > STALLED_SECONDS * net.counter_hz then
+      entry.conn:close()
+      table.remove(live, at)
+      publish("running")
     end
   end
 

@@ -412,6 +412,7 @@ struct visitor {
     smb2_file_id last;              /* the last file it opened, for a compound */
     bool has_last;
     bool asked;                     /* a try to sign in, not let in yet */
+    bool known;                     /* signed in */
 };
 
 /*
@@ -662,6 +663,7 @@ static int signed_in(struct smb2_server *server, struct smb2_context *smb2)
 
     if (v != NULL) {
         v->asked = false;
+        v->known = true;
     }
 
     snprintf(dialect, sizeof dialect, "%04x", (unsigned)smb2_get_dialect(smb2));
@@ -2168,6 +2170,19 @@ static uint32_t add_share(const struct smbd_share *sh)
 /* The connection after `after`, by id, as the window lists them. */
 static uint64_t counter_hz;
 
+/* The counter's rate, asked for once. */
+static uint64_t counter_rate(void)
+{
+    struct sysinfo info;
+
+    if (counter_hz == 0) {
+        counter_hz = kosmos_sysinfo(&info) == 0 && info.counter_hz != 0 ? info.counter_hz
+                                                                       : 62500000ull;
+    }
+
+    return counter_hz;
+}
+
 static uint32_t next_connection(uint32_t after, struct smbd_connection *out)
 {
     const struct visitor *best = NULL;
@@ -2189,16 +2204,9 @@ static uint32_t next_connection(uint32_t after, struct smbd_connection *out)
         return SMBD_ERR_NONE;
     }
 
-    if (counter_hz == 0) {
-        struct sysinfo info;
-
-        counter_hz = kosmos_sysinfo(&info) == 0 && info.counter_hz != 0 ? info.counter_hz
-                                                                       : 62500000ull;
-    }
-
     out->id = best->id;
     memcpy(out->address, best->address, 4);
-    out->for_ms = (kosmos_ticks() - best->since) * 1000u / counter_hz;
+    out->for_ms = (kosmos_ticks() - best->since) * 1000u / counter_rate();
     put_text(out->account, sizeof out->account, best->account);
     put_text(out->share, sizeof out->share, best->share);
     return 0;
@@ -2227,6 +2235,63 @@ static uint32_t disconnect(uint32_t id)
     }
 
     return SMBD_ERR_NONE;
+}
+
+/* Visitors who have not signed in: how many from one address, how many in
+ * all, and how long each has. */
+#define STRANGERS_EACH   8u
+#define STRANGERS_ALL    32u
+#define STRANGER_SECONDS 60u
+
+static bool stranger(const struct visitor *v)
+{
+    return v->used && !v->known && smb2_get_fd(v->smb2) >= 0;
+}
+
+/* Closes `v` if its address has too many strangers already, or the one here
+ * longest if there are too many in all. */
+static void make_room(struct visitor *v)
+{
+    struct visitor *oldest = v;
+    struct visitor_slab *slab;
+    unsigned same = 0, all = 0;
+    size_t i;
+
+    for (slab = &first_slab; slab != NULL; slab = slab_after(slab)) {
+        for (i = 0; i < VISITORS_A_SLAB; i++) {
+            struct visitor *o = &slab->v[i];
+
+            if (stranger(o)) {
+                all++;
+                same += memcmp(o->address, v->address, 4) == 0;
+                if (o->since < oldest->since) {
+                    oldest = o;
+                }
+            }
+        }
+    }
+
+    if (same > STRANGERS_EACH) {
+        smb2_close_context(v->smb2);
+    } else if (all > STRANGERS_ALL) {
+        smb2_close_context(oldest->smb2);
+    }
+}
+
+/* Closes whoever has not signed in within their time. */
+static void close_the_late(void)
+{
+    uint64_t now = kosmos_ticks(), most = STRANGER_SECONDS * counter_rate();
+    struct visitor_slab *slab;
+    size_t i;
+
+    for (slab = &first_slab; slab != NULL; slab = slab_after(slab)) {
+        for (i = 0; i < VISITORS_A_SLAB; i++) {
+            if (stranger(&slab->v[i]) && now - slab->v[i].since > most) {
+                smb2_close_context(slab->v[i].smb2);
+            }
+        }
+    }
 }
 
 static uint32_t start(const struct smbd_start *st)
@@ -2414,6 +2479,8 @@ static void door_between_passes(struct smb2_server *srv, fd_set *rfds, fd_set *w
     while (kosmos_receive(inner, &msg, &sender, 1, 0) == 0) {
         answer(&msg, sender);
     }
+
+    close_the_late();
 }
 
 static void arrived(struct smb2_context *smb2, void *data)
@@ -2440,6 +2507,7 @@ static void arrived(struct smb2_context *smb2, void *data)
         memset(v->account, 0, sizeof v->account);
         v->has_last = false;
         v->asked = false;
+        v->known = false;
         memset(v->share, 0, sizeof v->share);
         v->id = next_visitor++;
         v->smb2 = smb2;
@@ -2454,6 +2522,10 @@ static void arrived(struct smb2_context *smb2, void *data)
     }
 
     said(from, " connected", NULL);
+
+    if (v != NULL) {
+        make_room(v);
+    }
 }
 
 /* Ticks of the scheduler's clock in a second, for the wait between tries

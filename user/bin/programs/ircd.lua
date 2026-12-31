@@ -1166,7 +1166,10 @@ while true do
   if waiting then
     local conn, from = net:accept(1)
 
-    if conn then arrived(conn, from) end
+    if conn then
+      net:signed_in(conn)               -- `arrived` and `timed_out` count for themselves
+      arrived(conn, from)
+    end
   end
 
   busy = false

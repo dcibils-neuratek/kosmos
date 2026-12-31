@@ -161,6 +161,10 @@ end
 --
 local SPECIAL = "[%z\3\10\13\255]"
 
+-- What somebody who has not signed in may send ahead: bytes with no end of
+-- line, and lines.
+local STRANGER_BYTES, STRANGER_LINES = 4096, 64
+
 local function take(s, bytes)
   if s.carry then
     bytes, s.carry = s.carry .. bytes, nil
@@ -398,6 +402,15 @@ end
 -- kit keeps each until its answer is read.
 local orphans = {}
 
+-- Somebody may use the machine: said to whoever is at it, once a session, as
+-- a banner. The Deskbar's status icon stays while they are connected.
+local function welcome(s)
+  net:signed_in(s.conn)
+  net:tell_connected(s.from, "Command line opened from " .. ipv4.text(s.from),
+                     "by Telnet - it can run programs on this machine")
+  launch(s, "neofetch")
+end
+
 local function open(conn, from)
   local s = { conn = conn, from = from, out = "", partial = "", lines = {}, tries = 0 }
 
@@ -423,13 +436,6 @@ local function open(conn, from)
   net:note(ipv4.text(from) .. "  connected")
   publish()
 
-  -- Said to whoever is at the machine, once a session (`netprogram`'s
-  -- `tell_connected`). A banner rather than an alert kept until closed:
-  -- what stays for as long as somebody is connected is the Deskbar's status
-  -- icon (`roadmap.md`, 7d), and a banner says when it began.
-  net:tell_connected(from, "Command line opened from " .. ipv4.text(from),
-                     "by Telnet - it can run programs on this machine")
-
   -- A machine with a password asks for it first; one with none serves
   -- only because the boot line said to, and says what that means.
   if has_password() then
@@ -447,7 +453,7 @@ local function open(conn, from)
   send(s, "This machine has no password: anyone on this network has this shell.\n")
 
   -- What machine this is, as a Terminal starts; the prompt comes when it ends.
-  launch(s, "neofetch")
+  welcome(s)
 end
 
 -- The line typed at `Password:`, to the keyring - on the kit's thread, so
@@ -496,7 +502,7 @@ local function checked(s)
     s.asking = false
     print(("telnetd: %s signed in"):format(ipv4.text(s.from)))
     net:note(ipv4.text(s.from) .. "  signed in")
-    launch(s, "neofetch")
+    welcome(s)
   elseif r.error == ERR_WRONG then
     s.tries = s.tries + 1
     print(("telnetd: %s: a wrong password, %d"):format(ipv4.text(s.from), s.tries))
@@ -518,7 +524,7 @@ local function checked(s)
     -- The password was removed while this was asked: as a machine with none.
     s.asking = false
     if BY_BOOT then
-      launch(s, "neofetch")
+      welcome(s)
     else
       send(s, "This machine has no password any more; set one first.\n")
       s.leaving = true
@@ -604,6 +610,13 @@ while true do
 
     while piece do
       take(s, piece)
+
+      if (s.asking or s.call)
+         and (#s.partial > STRANGER_BYTES or #s.lines > STRANGER_LINES) then
+        s.flooding = true
+        break
+      end
+
       piece = s.conn:read()
     end
 
@@ -674,7 +687,8 @@ while true do
       s.out = s.out:sub(wrote + 1)
     end
 
-    if s.conn:closed() or (s.leaving and #s.out == 0 and not s.sending) then
+    if s.conn:closed() or s.flooding or net:late(s.conn)
+       or (s.leaving and #s.out == 0 and not s.sending) then
       close(at)
     end
   end

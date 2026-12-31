@@ -1,0 +1,289 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!-- The encrypted disk as it would look, for Diego to agree. The argument is
+     docs/encryption.md. The recovery key here is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The encrypted disk</title>
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* The window, as Astra draws one: light, whatever the page's theme. */
+  --w-bg: #ffffff; --w-side: #f4f5f8; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484;
+  --w-accent: #2f6bdc; --w-on: #e7efff;
+  --ok: #1f8a55; --ok-bg: #e5f5ec; --wait: #b7791f; --wait-bg: #fdf3e1; --stop: #c2412d; --stop-bg: #fbe9e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 86ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.row { display: flex; gap: 22px; align-items: flex-start; }
+
+/* The states' switcher above the screen. */
+.states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.states button { font: 500 13px var(--body); border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.states button.on { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+
+/* The screen: 1920 by 1080 drawn at half size. */
+.screen { width: 960px; height: 540px; border-radius: 10px; position: relative; overflow: hidden; flex: none;
+          box-shadow: 0 14px 40px rgba(0,0,0,.28); background: #1c2a4a; color: #fff; font-family: var(--body); }
+.wall { position: absolute; inset: -30px; background:
+          radial-gradient(60% 70% at 25% 30%, #6d8fd8 0%, transparent 60%),
+          radial-gradient(50% 60% at 80% 70%, #c58ad0 0%, transparent 60%),
+          radial-gradient(70% 60% at 60% 10%, #3d63b8 0%, transparent 70%),
+          linear-gradient(160deg, #24427f, #1a2547 60%, #3a2856);
+        filter: blur(22px) saturate(1.1); }
+.wall.sharp { filter: none; inset: 0; }
+.dim { position: absolute; inset: 0; background: rgba(10,14,28,.18); }
+.corner { position: absolute; top: 12px; right: 16px; display: flex; gap: 14px; align-items: center; font-size: 12px; opacity: .92; }
+.corner svg { width: 16px; height: 16px; display: block; }
+.clock { position: absolute; top: 62px; width: 100%; text-align: center; }
+.clock .date { font-size: 16px; font-weight: 500; opacity: .9; }
+.clock .time { font-size: 88px; font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.note { position: absolute; top: 215px; width: 100%; text-align: center; }
+.note span { display: inline-block; font-size: 12px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 3px 12px; backdrop-filter: blur(6px); }
+.login { position: absolute; bottom: 92px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+/* The KOSMOS logo (docs/kosmos-logo.html, assets/brand/kosmos-lockup-night.svg):
+   the book cover's K, a blue stem and coral arms leaning forward, with the
+   name beside it. Diego, 29 November: "using that cover style we need to
+   create a KOSMOS logo with that K letter and we should use it on the new
+   login screen". */
+/* Diego, the same day: "it needs to be smaller by 20% at least", "its all
+   too crowded in the middle and centred in the login screen". So 30%
+   smaller, 320 points wide, and in the top-left corner, out of the
+   column the clock and the password share. */
+.mark { position: absolute; top: 22px; left: 28px; width: 160px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.35)); }
+.mark svg { display: block; width: 100%; height: auto; }
+.pw { position: relative; width: 230px; }
+.pw input { width: 100%; height: 32px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.22);
+            color: #fff; padding: 0 38px 0 14px; font: 14px var(--body); outline: none; backdrop-filter: blur(8px); }
+.pw input::placeholder { color: rgba(255,255,255,.75); }
+.pw input:focus { border-color: rgba(255,255,255,.75); box-shadow: 0 0 0 3px rgba(255,255,255,.18); }
+.pw .go { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); display: grid; place-items: center; cursor: pointer; }
+.pw .go svg { width: 12px; height: 12px; }
+.msg { font-size: 12.5px; min-height: 18px; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.msg.bad { color: #ffd0c8; }
+.hint { font-size: 12px; opacity: .85; }
+.foot { position: absolute; bottom: 22px; width: 100%; display: flex; justify-content: center; gap: 46px; }
+.foot div { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; opacity: .92; }
+.foot i { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; backdrop-filter: blur(6px); }
+.foot svg { width: 16px; height: 16px; }
+@keyframes shake { 0%,100% { transform: translateX(0) } 20%,60% { transform: translateX(-9px) } 40%,80% { transform: translateX(9px) } }
+.shake { animation: shake .32s; }
+.checking input { opacity: .6; }
+
+/* The sheet the window manager draws over the desktop. */
+.sheetwrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,14,28,.25); }
+.sheet { width: 420px; background: rgba(255,255,255,.96); color: var(--w-ink); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 20px 22px 18px; font-size: 13px; }
+.sheet h3 { margin: 0 0 4px; font-family: var(--display); font-size: 19px; }
+.sheet p { margin: 0 0 12px; color: var(--w-dim); font-size: 12.5px; }
+.form { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; align-items: center; font-size: 12.5px; }
+.form label { color: var(--w-dim); text-align: right; }
+.field { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 9px; background: #fff; font-family: var(--body); font-size: 12.5px; color: #1b2330; white-space: nowrap; overflow: hidden; min-height: 28px; }
+.field.dots { letter-spacing: .18em; font-size: 14px; padding-top: 3px; }
+.field.focus { border-color: var(--w-accent); box-shadow: 0 0 0 3px rgba(47,107,220,.18); }
+.small { font-size: 11.5px; color: var(--w-dim); grid-column: 2; margin-top: -4px; }
+.buttons { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; align-items: center; }
+.buttons .left { margin-right: auto; display: flex; align-items: center; gap: 7px; color: var(--w-dim); font-size: 12px; }
+.btn { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 12px; font-size: 12.5px; background: #fff; color: #1b2330; }
+.btn.pri { background: var(--w-accent); border-color: var(--w-accent); color: #fff; font-weight: 600; }
+.btn.danger { color: var(--stop); }
+.tick { width: 14px; height: 14px; border: 1.5px solid #aab2bf; border-radius: 4px; display: inline-block; }
+.warn { margin-top: 12px; font-size: 12px; color: #7a2a1c; background: var(--stop-bg); border-radius: 8px; padding: 8px 10px; }
+.meter { height: 4px; border-radius: 2px; background: #e3e6eb; margin-top: 2px; grid-column: 2; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 62%; background: var(--ok); }
+
+/* A dimmed desktop behind the first-password sheet. */
+.bar { position: absolute; top: 0; left: 0; right: 0; height: 22px; background: rgba(38,72,150,.92); display: flex; align-items: center; gap: 12px; padding: 0 10px; font-size: 11px; }
+.bar .r { margin-left: auto; }
+.ghost { position: absolute; background: rgba(255,255,255,.9); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+
+/* A window. */
+.win { width: 860px; background: var(--w-bg); color: var(--w-ink); border-radius: 12px; overflow: hidden;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; }
+.title { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); background: #f7f8fa; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.title b { flex: 1; text-align: center; font-weight: 600; font-size: 13px; margin-right: 60px; }
+.body { display: grid; grid-template-columns: 190px 1fr; min-height: 440px; }
+.side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 12px 8px; }
+.side .it { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: #2a3240; }
+.side .it.on { background: var(--w-on); color: #143a8c; font-weight: 600; }
+.side .it svg { width: 16px; height: 16px; flex: none; }
+.main { padding: 18px 22px; }
+.main h3 { margin: 0 0 2px; font-family: var(--display); font-size: 19px; }
+.main .hintline { color: var(--w-dim); font-size: 12.5px; margin: 0 0 14px; }
+.group { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+.grow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w-line); }
+.grow:first-child { border-top: 0; }
+.grow .nm { font-weight: 600; }
+.grow .nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.grow.off { opacity: .5; }
+.pop { border: 1px solid #cfd5de; border-radius: 7px; padding: 4px 10px; font-size: 12.5px; background: #fff; display: inline-flex; gap: 8px; align-items: center; }
+.state { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.state.ok { color: var(--ok); background: var(--ok-bg); }
+.state.wait { color: var(--wait); background: var(--wait-bg); }
+.state.stop { color: var(--stop); background: var(--stop-bg); }
+.sw { width: 36px; height: 21px; border-radius: 999px; background: #cfd5de; position: relative; flex: none; display: inline-block; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background: var(--w-accent); }
+.sw.on::after { left: 17px; }
+.boxnote { margin-top: 4px; font-size: 12px; color: var(--w-dim); background: #f6f7f9; border-radius: 8px; padding: 8px 10px; }
+
+.term { background: #12151b; color: #d6dbe4; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; border-radius: 10px; padding: 14px 18px; width: 640px; flex: none; white-space: pre; }
+.term .p { color: #7fb8ff; } .term .ok { color: #7fd6a3; } .term .d { color: #8b95a5; } .term .bad { color: #f08a76; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+@media (prefers-reduced-motion: no-preference) { .sw::after { transition: left .15s; } .fade { transition: opacity .25s; } }
+
+.disc { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; backdrop-filter: blur(6px); }
+.disc svg { width: 21px; height: 21px; }
+.who { font-size: 15px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.link { font-size: 12px; text-decoration: underline; text-underline-offset: 3px; opacity: .92; cursor: pointer; background: none; border: 0; color: #fff; font-family: var(--body); }
+.pw.wide { width: 430px; } .pw.wide input { font-family: var(--mono); font-size: 13px; letter-spacing: .02em; }
+.rkey { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 4px 0 12px; }
+.rkey span { font: 600 14px var(--mono); text-align: center; background: #f1f4f9; border: 1px solid #d9dee6; border-radius: 6px; padding: 6px 0; color: #1b2330; }
+.tickon { width: 14px; height: 14px; border-radius: 4px; background: var(--w-accent); display: inline-grid; place-items: center; flex: none; }
+.tickon svg { width: 10px; height: 10px; }
+.choice { display: flex; gap: 9px; align-items: flex-start; font-size: 12.5px; margin-top: 12px; }
+.choice small { display: block; color: var(--w-dim); font-size: 11.5px; }
+.sheet ul { margin: 0 0 6px; padding-left: 18px; font-size: 12.5px; } .sheet li { margin: 5px 0; }
+.prog { height: 6px; border-radius: 3px; background: #e3e6eb; overflow: hidden; margin-top: 8px; } .prog i { display: block; height: 100%; background: var(--w-accent); border-radius: 3px; }
+.drive { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--w-line); } .drive:first-child { border-top: 0; }
+.drive svg { width: 26px; height: 26px; color: #56617a; } .drive b { display: block; } .drive span.d { font-size: 12px; color: var(--w-dim); }
+.start[hidden] { display: none; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>The encrypted disk</h1>
+<p class="sub">One password when the computer starts opens the disk, the saved passwords and the desktop. The disk is changed over while you work, and a recovery key opens it if the password is forgotten.</p>
+
+<h2>Starting the computer</h2>
+<div class="states" id="states"><button data-s="lock" class="on">At the start</button><button data-s="open">Opening</button><button data-s="wrong">A wrong password</button><button data-s="rec">With the recovery key</button><button data-s="new">Then a new password</button></div>
+<div class="scroller"><div class="start" data-is="lock"><div class="screen"><div class="wall"></div><div class="dim"></div><div class="corner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+    <span style="display:flex;gap:5px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" fill="#fff" stroke="none"/></svg>74%</span>
+  </div><div class="clock"><div class="date">Wednesday 30 December</div><div class="time">08:14</div></div><div class="mark"><svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS">
+<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/><polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/><polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/></g>
+<path transform="translate(114.90 28.00) scale(0.06304)" fill="#e6eaf2" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/>
+</svg></div><div class="login"><div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><div class="who">ThinkPad</div><div class="pw"><input type="password" placeholder="Password" aria-label="Password" value=""><span class="go" title="Unlock"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div><div class="msg">This disk is encrypted. Type the password to start.</div><button class="link" data-go="rec">Use the recovery key</button></div><div class="foot">
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i>Restart</div>
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></i>Shut Down</div>
+  </div></div></div><div class="start" data-is="open" hidden><div class="screen"><div class="wall"></div><div class="dim"></div><div class="corner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+    <span style="display:flex;gap:5px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" fill="#fff" stroke="none"/></svg>74%</span>
+  </div><div class="clock"><div class="date">Wednesday 30 December</div><div class="time">08:14</div></div><div class="mark"><svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS">
+<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/><polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/><polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/></g>
+<path transform="translate(114.90 28.00) scale(0.06304)" fill="#e6eaf2" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/>
+</svg></div><div class="login"><div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><div class="who">ThinkPad</div><div class="checking"><div class="pw"><input type="password" placeholder="Password" aria-label="Password" value="xxxxxxxxxx" disabled><span class="go" title="Unlock"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></div><div class="msg">Opening the disk…</div></div><div class="foot">
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i>Restart</div>
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></i>Shut Down</div>
+  </div></div></div><div class="start" data-is="wrong" hidden><div class="screen"><div class="wall"></div><div class="dim"></div><div class="corner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+    <span style="display:flex;gap:5px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" fill="#fff" stroke="none"/></svg>74%</span>
+  </div><div class="clock"><div class="date">Wednesday 30 December</div><div class="time">08:14</div></div><div class="mark"><svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS">
+<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/><polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/><polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/></g>
+<path transform="translate(114.90 28.00) scale(0.06304)" fill="#e6eaf2" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/>
+</svg></div><div class="login"><div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><div class="who">ThinkPad</div><div class="pw"><input type="password" placeholder="Password" aria-label="Password" value=""><span class="go" title="Unlock"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div><div class="msg bad">Wrong password. Try again in 5 seconds.</div><div class="hint">Hint: the first machine, and the year</div><button class="link" data-go="rec">Use the recovery key</button></div><div class="foot">
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i>Restart</div>
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></i>Shut Down</div>
+  </div></div></div><div class="start" data-is="rec" hidden><div class="screen"><div class="wall"></div><div class="dim"></div><div class="corner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+    <span style="display:flex;gap:5px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" fill="#fff" stroke="none"/></svg>74%</span>
+  </div><div class="clock"><div class="date">Wednesday 30 December</div><div class="time">08:14</div></div><div class="mark"><svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS">
+<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/><polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/><polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/></g>
+<path transform="translate(114.90 28.00) scale(0.06304)" fill="#e6eaf2" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/>
+</svg></div><div class="login"><div class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><div class="who">ThinkPad</div><div class="pw wide"><input aria-label="Recovery key" value="K7QM 2XHD V94T NCRE 8JWB 5ZPA LG"><span class="go" title="Unlock"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div><div class="msg">Type the 14 groups you wrote down. Capitals and spaces do not matter.</div><button class="link" data-go="lock">Use the password</button></div><div class="foot">
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i>Restart</div>
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></i>Shut Down</div>
+  </div></div></div><div class="start" data-is="new" hidden><div class="screen"><div class="wall"></div><div class="mark"><svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS">
+<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/><polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/><polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/></g>
+<path transform="translate(114.90 28.00) scale(0.06304)" fill="#e6eaf2" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/>
+</svg></div><div class="sheetwrap"><div class="sheet"><h3>Choose a new password</h3><p>The recovery key opened the disk. Your files and saved passwords are all there.</p>
+<div class="form"><label>New password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div><div class="meter"><i></i></div><label>Again</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div><label>Hint</label><div class="field">the boat, and its number</div><div class="small">Anybody who has the disk can read the hint.</div></div>
+<div class="buttons"><span class="btn pri">Set Password</span></div></div></div></div></div></div>
+<p class="cap">Nothing of yours has been read at this point. The name, the hint and the keyboard layout come from the disk's first block, which anybody can read. The clock and the wallpaper are Kosmos's own.</p>
+
+<h2>Turning it on</h2>
+<div class="scroller"><div class="row">
+<div class="sheet"><h3>Choose a password</h3><p>One password for this computer.</p>
+<div class="form"><label>Name</label><div class="field">Diego</div><label>Password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div><div class="meter"><i></i></div><label>Again</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div><label>Hint</label><div class="field">the first machine, and the year</div></div>
+<div class="choice"><span class="tickon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><div>Encrypt this computer's disk<small>Somebody who takes it cannot read your files. The password is asked at every start.</small></div></div>
+<div class="buttons"><span class="btn">Not Now</span><span class="btn pri">Continue</span></div></div>
+<div class="sheet"><h3>Encrypt this disk?</h3><p>For a computer already in use, from Preferences.</p>
+<ul><li>You can keep working. It goes on after a restart, and a power cut loses nothing.</li><li>The password is asked at every start. This computer no longer signs in by itself.</li><li>Pieces of files from before today may stay on a stick or an SSD where Kosmos cannot reach them.</li><li>An older Kosmos cannot open the disk.</li></ul>
+<div class="form"><label>Password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div></div>
+<div class="buttons"><span class="btn">Cancel</span><span class="btn pri">Continue</span></div></div>
+</div></div>
+<div class="scroller" style="margin-top:18px"><div class="row">
+<div class="sheet" style="width:470px"><h3>Write down the recovery key</h3><p>It opens the disk if you forget the password. Kosmos shows it once and keeps no copy.</p>
+<div class="rkey"><span>K7QM</span><span>2XHD</span><span>V94T</span><span>NCRE</span><span>8JWB</span><span>5ZPA</span><span>LG3Y</span><span>TQ6K</span><span>DH7S</span><span>9MVX</span><span>C2FN</span><span>RW4E</span><span>B8UJ</span><span>6PTL</span></div><div class="warn">With the password and this key both lost, nobody can open your files.</div>
+<div class="buttons"><span class="left"><span class="btn">Save to a Stick…</span></span><span class="btn">Cancel</span><span class="btn pri">I Wrote It Down</span></div></div>
+<div class="sheet"><h3>Check what you wrote</h3><p>Type these two groups from your paper.</p>
+<div class="form"><label>Group 3</label><div class="field focus" style="font-family:var(--mono)">V94T</div><label>Group 11</label><div class="field" style="font-family:var(--mono)"></div></div>
+<div class="buttons"><span class="btn">Show It Again</span><span class="btn pri" style="opacity:.5">Encrypt</span></div></div>
+</div></div>
+<p class="cap">The window manager draws these over everything and holds the keyboard, as it does for the password today. Encrypt lights up when both groups are right.</p>
+
+<h2>In Preferences</h2>
+<div class="scroller"><div class="win" style="width:700px"><div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Preferences</b></div><div class="main">
+<h3>Lock</h3><p class="hintline">One password for this computer.</p>
+<div class="group">
+<div class="grow"><div class="nm">Password<span>Set on 29 November 2026</span></div><span class="btn">Change Password…</span></div>
+<div class="grow off"><div class="nm">Sign in automatically<span>An encrypted disk needs the password at every start</span></div><span class="sw"></span></div></div>
+<div class="group">
+<div class="grow"><div class="nm">Encrypt this disk<span>Changing it over: 1.3 of 2 GB, about 4 minutes left. You can keep working.</span><div class="prog"><i style="width:64%"></i></div></div><span class="sw on"></span></div>
+<div class="grow"><div class="nm">Recovery key<span>Made on 30 December 2026. A new one ends the old one.</span></div><span class="btn">Make a New Key…</span></div></div>
+</div></div></div>
+<p class="cap">The times here are examples. The window works out what is left from what this disk has done so far.</p>
+
+<h2>In Drives</h2>
+<div class="scroller"><div class="win" style="width:700px"><div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Drives</b></div><div class="main"><div class="group" style="margin:0"><div class="drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.5 13 8 5h8l2.5 8M17 16.5h.01"/></svg><div><b>Home</b><span class="d">Kosmos, 1.1 GB free of 2 GB</span></div><span class="state ok">Encrypted</span></div><div class="drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.5 13 8 5h8l2.5 8M17 16.5h.01"/></svg><div><b>Sandboxes</b><span class="d">Kosmos, 11 GB free of 16 GB</span></div><span class="state ok">Encrypted</span></div><div class="drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.5 13 8 5h8l2.5 8M17 16.5h.01"/></svg><div><b>Models</b><span class="d">Kosmos, 20 GB free of 32 GB</span></div><span class="state " style="color:var(--w-dim);background:#eef0f4">Not encrypted</span></div><div class="drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5.5 13 8 5h8l2.5 8M17 16.5h.01"/></svg><div><b>KINGSTON</b><span class="d">exFAT stick, 58 GB free of 115 GB</span></div><span class="state " style="color:var(--w-dim);background:#eef0f4">Not encrypted</span></div></div></div></div></div>
+
+<h2>From another computer</h2>
+<div class="scroller"><div class="term"><span class="d">$ telnet m700</span>
+Kosmos on M700
+<span class="d">This computer's disk is locked.</span>
+Password: <span class="d">(not shown)</span>
+Opening the disk…
+<span class="ok">Open. Kosmos is starting.</span>
+<span class="p">kosmos&gt;</span> </div></div>
+<p class="cap">For a computer nobody is sitting at. It needs a network cable: the Wi-Fi password is on the encrypted disk.</p>
+
+<h2>For Diego</h2>
+<div class="tablewrap"><table><tr><th>Question</th><th>Recommended</th></tr>
+<tr><td>1. When is it offered?</td><td>With the first password: ticked on a laptop, unticked on a desktop computer. Later, in Preferences.</td></tr>
+<tr><td>2. The password at every start?</td><td>Yes. A key kept on the computer would open it for whoever took it.</td></tr>
+<tr><td>3. Typed from another computer?</td><td>Yes, over Telnet on the local network for now. SSH later.</td></tr>
+<tr><td>4. The other drives?</td><td>Sandboxes with Home, since Linux and Android keep sign-ins there. Models never.</td></tr></table></div>
+</div>
+<script>
+const show = s => {
+  document.querySelectorAll('.start').forEach(e => { e.hidden = e.dataset.is !== s; });
+  document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+};
+document.querySelectorAll('#states button').forEach(b => b.addEventListener('click', () => show(b.dataset.s)));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+</script>
+</body></html>

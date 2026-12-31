@@ -130,6 +130,12 @@ int smb_kosmos_socket(int family, int type, int protocol)
         }
     }
 
+    /* `select` has a bit for each of so many. */
+    if (i >= FD_SETSIZE) {
+        errno = EMFILE;
+        return -1;
+    }
+
     if (i == sock_count) {
         unsigned more = sock_count == 0 ? 4u : sock_count * 2u;
         struct sock *grown = realloc(socks, more * sizeof(*grown));
@@ -641,11 +647,18 @@ int smb_kosmos_accept(int fd, struct sockaddr *from, socklen_t *len)
         return -1;
     }
 
-    /* A tick at most: `poll` or `select` said somebody is there. */
+    /*
+     * A tick at most: `poll` or `select` said somebody is there. Somebody who
+     * has gone since is given as a connection that is over: libsmb2 ends its
+     * whole server when `accept` fails.
+     */
+    memset(&conn, 0, sizeof(conn));
     status = net_client_accept(s->listener, 1, &conn);
 
-    if (status != NET_OK) {
-        errno = status == NET_ERR_TIMEOUT ? EAGAIN : ECONNABORTED;
+    if (status == NET_ERR_TIMEOUT) {
+        memset(&conn, 0, sizeof(conn));
+    } else if (status != NET_OK) {
+        errno = ECONNABORTED;
         return -1;
     }
 

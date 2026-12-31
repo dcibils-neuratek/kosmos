@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!-- The encrypted disk and what it stands on, before it is built
+     (docs/encryption.md). Rendered to docs/encryption-architecture.png by
+     headless Chrome at twice its size. -->
+<html lang="en"><head><meta charset="utf-8"><title>Encrypted disk architecture</title><style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; border-color: var(--later) !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style></head><body>
+<h1>The encrypted disk</h1>
+<p class="sub">Encryption goes under the filesystem, where blocks are already copied. The password is typed once: it opens the disk, then the saved passwords, then the desktop.</p>
+<div class="legend"><span><i style="background:#e9f4ef;border-color:#9fd4c1"></i>Lua</span><span><i style="background:#fdf6dc;border-color:#e2cf7f"></i>servers in C</span><span><i style="background:#fbefe4;border-color:#efb98e"></i>kits in C</span><span><i style="background:#fff;border-color:#2a55c9"></i>new</span><span class="f">pink: the password's way (1 to 6)</span></div>
+<div class="grid"><div><div class="layer lua"><h2>Where a person sees it</h2><div class="row" style="grid-template-columns:repeat(4,1fr)"><div class="box new"><span class="tag">NEW</span><b>Password screen</b><p>The window manager’s lock, drawn before <code>/Home</code> is there. <span class="f">1</span></p></div><div class="box new"><span class="tag">NEW</span><b>Preferences, Lock</b><p>The switch, how far it has got, a new recovery key.</p></div><div class="box new"><span class="tag">NEW</span><b>Drives</b><p>Says which drives are encrypted.</p></div><div class="box new"><span class="tag">NEW</span><b>telnetd</b><p>Asks the same password for a computer somewhere else. <span class="f">1</span></p></div></div></div><div class="layer srv"><h2>Servers, each its own process</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box new"><span class="tag">NEW</span><b>init</b><p>Starts what needs no <code>/Home</code>, and holds back the rest until the disk is open. <span class="f">6</span></p></div><div class="box"><b>keyring</b><p>Checks the password, with its waits after wrong ones, and opens the disk’s key. Then its own file. <span class="f">2 3</span></p></div><div class="box"><b>diskfs, sandboxfs</b><p>Answer “locked” at once until they are handed the key. The change-over runs here, a megabyte at a time. <span class="f">4 5</span></p></div></div></div><div class="ring" style="margin:-2px 0 12px">a door only the keyring and the disk servers hold carries the disk’s key, 64 bytes, once a start</div><div class="layer c"><h2>Inside the disk server</h2><div class="row" style="grid-template-columns:repeat(4,1fr)"><div class="box"><b>kfs.c</b><p>The filesystem. It does not change.</p></div><div class="box new"><span class="tag">NEW</span><b>diskseal.c</b><p>The header, its two copies and two locks; block 0 sent to its new place; what is changed over.</p></div><div class="box new"><span class="tag">NEW</span><b>xts.c</b><p>AES-256-XTS while copying. The processor’s AES instructions, or plain C.</p></div><div class="box"><b>Crypto Kit</b><p>Argon2id, AES-256-CCM, HKDF, SHA-256, random bytes.</p></div></div></div><div class="ring" style="margin:-2px 0 12px">blocks cross in a region; a message says which and how many</div><div class="layer srv"><h2>Drivers</h2><div class="row" style="grid-template-columns:repeat(3,1fr)"><div class="box"><b>xHCI</b><p>USB sticks</p></div><div class="box"><b>AHCI</b><p>SATA disks</p></div><div class="box"><b>The kernel’s disk</b><p>virtio and NVMe</p></div></div></div><div class="layer kern"><h2>On the partition</h2><div class="row" style="grid-template-columns:repeat(4,1fr)"><div class="box new"><span class="tag">NEW</span><b>Block 0: the header</b><p>In the clear: the hint, the name, the layout. The disk’s key, sealed twice.</p></div><div class="box"><b>Everything else</b><p>Where it was, encrypted. Files, names, folders, the journal.</p></div><div class="box new"><span class="tag">NEW</span><b>Reserved, near the end</b><p><code>kfs</code>’s first block, a spare megabyte for the change-over.</p></div><div class="box new"><span class="tag">NEW</span><b>The header again</b><p>Written first when it changes.</p></div></div></div></div><div class="side"><h3>One password, from key to desktop</h3><ol>
+<li>Typed at the screen, or over Telnet.</li><li>The keyring reads the header and does the slow sum: Argon2id, 64 MB, about a quarter of a second.</li><li>That opens the disk’s key. A wrong password opens nothing.</li><li>The key goes to the disk server and the keyring forgets it.</li><li>The disk server opens <code>/Home</code>.</li><li>init starts what it held back, and the desktop opens.</li></ol>
+<h3 style="margin-top:22px">Reading a file</h3><ol><li><code>kfs</code> asks for blocks.</li><li>The driver puts them in the shared region, encrypted.</li><li>The copy to where <code>kfs</code> wants them deciphers on the way. Nothing is moved twice.</li></ol>
+<h3 style="margin-top:22px">A power cut in the change-over</h3><ol><li>Each megabyte is written encrypted to the spare place first.</li><li>The header says which one.</li><li>Then it is written in place, and the header says it is done.</li><li>After a power cut, one that was under way is written again from the spare place.</li></ol>
+<h3 style="margin-top:22px">What never happens</h3><ol><li>The key in a file, a log or Lua.</li><li>The password kept after the check.</li><li>A program handed the key’s door.</li></ol></div></div></body></html>

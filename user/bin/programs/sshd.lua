@@ -249,6 +249,20 @@ local function check(c, user, password)
   c.call = call
 end
 
+local REGION = 1280 * 1024         -- a read's 256 KB and the writes after it
+
+-- Lets a connection stay, says so on the screen, and makes the memory its
+-- files go through. The kit reports a sign-in by key; one by password is
+-- known where the password was checked.
+local function signed_in(c)
+  net:signed_in(c.conn)
+  net:tell_connected(c.from, "Command line opened from " .. ipv4.text(c.from),
+                     "by SSH - it can run programs on this machine")
+
+  c.region = regions.make(REGION)
+  if c.region then c.ssh:sftp_region(c.region.at, c.region.size) end
+end
+
 local function checked(c)
   local r = c.call:result()
 
@@ -260,6 +274,7 @@ local function checked(c)
     c.ssh:auth(false)
   elseif r.error == 0 then
     c.ssh:auth(true)
+    signed_in(c)
   elseif r.error == ERR_WRONG then
     c.tries = c.tries + 1
     print(("sshd: %s: a wrong password, %d"):format(ipv4.text(c.from), c.tries))
@@ -285,7 +300,6 @@ local function checked(c)
   end
 end
 
-
 --------------------------------------------------------------------------
 -- SFTP (S5): the Mac's `scp` and `sftp`, answered from the namespace - so
 -- they reach what a program at the prompt reaches, and a path that is not
@@ -296,7 +310,6 @@ end
 
 local SFTP_OK, SFTP_EOF, SFTP_NO_SUCH_FILE, SFTP_FAILURE = 0, 1, 2, 4
 local FXF_WRITE, FXF_CREAT, FXF_TRUNC = 0x02, 0x08, 0x10
-local REGION = 1280 * 1024         -- a read's 256 KB and the writes after it
 
 local function sftp_path(path)
   return files.abs(path ~= "" and path or ".", "/Home")
@@ -452,6 +465,7 @@ local function happened(c, ev)
     print(("sshd: %s signed in as %s, by %s%s"):format(ipv4.text(c.from), ev.user, ev.how,
           ev.key and (" (" .. ev.key .. ")") or ""))
     net:note(ipv4.text(c.from) .. "  signed in, by " .. ev.how)
+    signed_in(c)
   elseif ev.type == "open" then
     c.chans[ev.chan] = { id = ev.chan, out = "", partial = "",
                          since = (fs.read("/Devices/clock") or {}).epoch }
@@ -505,16 +519,9 @@ local function open(conn, from)
     return
   end
 
-  -- A region for SFTP's file bytes, given back when the connection ends.
-  local region = regions.make(REGION)
-
-  if region then s:sftp_region(region.at, region.size) end
-
   connections[#connections + 1] = { conn = conn, from = from, ssh = s, chans = {}, tries = 0,
-                                    region = region, handles = {}, next_handle = 0 }
+                                    handles = {}, next_handle = 0 }
   net:note(ipv4.text(from) .. "  connected")
-  net:tell_connected(from, "Command line opened from " .. ipv4.text(from),
-                     "by SSH - it can run programs on this machine")
   publish()
 end
 
@@ -528,7 +535,7 @@ local function close(at)
   c.conn:close()
   c.ssh = nil                         -- the kit's state, before its region goes
   collectgarbage()
-  regions.free(c.region)
+  if c.region then regions.free(c.region) end
   table.remove(connections, at)
   net:note(ipv4.text(c.from) .. "  gone" .. (c.why and (": " .. c.why) or ""))
   publish()
@@ -605,7 +612,7 @@ while true do
 
     c.why = c.ssh:ended()
 
-    if c.why or c.conn:closed() then close(at) end
+    if c.why or c.conn:closed() or net:late(c.conn) then close(at) end
   end
 
   if net:disconnects(disconnect) then break end

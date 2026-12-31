@@ -35,6 +35,9 @@ local netprogram = {}
 -- whole back and writing it out, and forty is what fits in the window.
 local LOG_LINES = 40
 
+-- Strangers from one address and in all, and their time to sign in.
+local EACH, ALL, SIGN_IN_SECONDS = 8, 32, 60
+
 local methods = {}
 methods.__index = methods
 
@@ -150,6 +153,7 @@ function netprogram.open(spec)
   local self = setmetatable({
     name = name, port = port, listener = listener, info = info,
     status = dir .. "/status", log = dir .. "/log", lines = {}, heard = {},
+    strangers = {}, each = spec.each or EACH, all = spec.all or ALL,
     counter_hz = math.max(1, ((fs.read("/Devices/cpu") or {}).counter_hz or 1)),
   }, methods)
 
@@ -229,8 +233,61 @@ end
 -- **The next connection waiting**, within `wait_ticks`: conn and from, or
 -- nil.
 --
+--
+-- **Strangers: connected, and not signed in yet.** At most `each` from one
+-- address and `all` together, with a minute to sign in; when there are too
+-- many, the one here longest is late. A server says `signed_in` when somebody
+-- has, and closes a connection that is `late`.
+--
 function methods:accept(wait_ticks)
-  return fs.accept("/Network", self.listener, wait_ticks)
+  local conn, from = fs.accept("/Network", self.listener, wait_ticks)
+
+  if not conn then return conn, from end
+
+  local strangers, same, oldest = self.strangers, 0, nil
+
+  for i = #strangers, 1, -1 do
+    local s = strangers[i]
+
+    if s.conn:closed() then
+      table.remove(strangers, i)
+    else
+      if s.from == from then same = same + 1 end
+      if not s.late then oldest = s end
+    end
+  end
+
+  if same >= self.each then
+    if not self.full then self:note(ipv4.text(from) .. "  turned away: too many not signed in") end
+    self.full = true
+    conn:close()
+    return nil, "too many connections"
+  end
+
+  self.full = false
+  if #strangers >= self.all and oldest then oldest.late = true end
+  strangers[#strangers + 1] = { conn = conn, from = from, since = sys.ticks() }
+
+  return conn, from
+end
+
+function methods:signed_in(conn)
+  for i, s in ipairs(self.strangers) do
+    if s.conn == conn then
+      table.remove(self.strangers, i)
+      return
+    end
+  end
+end
+
+function methods:late(conn)
+  for _, s in ipairs(self.strangers) do
+    if s.conn == conn then
+      return s.late or sys.ticks() - s.since > SIGN_IN_SECONDS * self.counter_hz
+    end
+  end
+
+  return false
 end
 
 --
