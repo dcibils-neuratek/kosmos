@@ -56366,3 +56366,13 @@ before Load Pictures. Two changes followed.
 
 `x86-mail-19` is part 12 again on a disk with a file where the rules' folder
 goes, so the rule never compiles.
+
+## 18.1474 A name's ending, Cafesa3D and Groove held (0.12.562)
+
+A person typed "notes" in Xavier's Export, and a held Xavier could not write
+"notes.md". Before programs were held the same name replaced an existing
+"notes.md" with no question. `x86-panel` now saves "v1.2" as "v1.2.txt" and
+expects the Replace question for "d" where "d.txt" exists.
+
+`x86-groove` is new: on a disk with none of its folders, Groove saves its
+project, opens it and exports a WAV. Nothing tested Groove's files before.

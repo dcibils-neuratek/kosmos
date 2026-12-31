@@ -1495,16 +1495,10 @@ local function save_as()
   if kind == "jpeg" then kind = "jpg" end
 
   local chooser = use("/Kosmos/Libraries/panel.lua").save{
-    start = dir, name = name_, as_value = kind,
+    start = dir, name = name_, as_value = kind, endings = { "jpg", "jpeg", "png", "webp" },
     as = { { "jpg", "JPEG", "jpg" }, { "png", "PNG, full quality", "png" },
            { "webp", "WebP", "webp" } },
-    on_choose = function(path, as)
-      local ext = path:lower():match("%.(%a+)$")
-
-      if ext ~= "png" and ext ~= "jpg" and ext ~= "jpeg" and ext ~= "webp" then
-        path = path .. "." .. (as or "png")
-      end
-
+    on_choose = function(path)
       if can_save_as() then save_to(path) end
     end }
 

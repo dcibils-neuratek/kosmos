@@ -128,6 +128,7 @@ return function(J)
     local chooser = use("/Kosmos/Libraries/panel.lua").save{
       start = folder, title = "Save as PDF",
       name = files.free_name(folder, (stem ~= "" and stem or "page") .. ".pdf"),
+      endings = { "pdf" },
       on_choose = function(path)
         if not open then return end
         saving = path

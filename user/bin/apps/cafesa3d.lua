@@ -6,6 +6,7 @@
 -- kosmos: name Cafesa3D
 -- kosmos: section Media & Graphics
 -- kosmos: about Scenes of spheres, cubes and cylinders, lit and rendered
+-- kosmos: folders neighbours, Translators read
 -- Cafesa3D: scenes of spheres, cubes and cylinders, arranged in a 3D view,
 -- after Blender (`roadmap.md` 4l), as `docs/cafesa3d.html` draws it.
 --
@@ -2352,9 +2353,8 @@ function SCRIPT.save_file()
 
   return FILE.panel("save", {
     title = "Save the script", start = start, name = SCRIPT.name .. ".lua",
+    endings = { "lua" },
     on_choose = function(path)
-      if not path:lower():match("%.lua$") then path = path .. ".lua" end
-
       local text = SCRIPT.current()
       local done, why = fs.write(path, text)
 
@@ -2990,9 +2990,8 @@ function final.save()
   fs.send(dir, { type = "mkdir" })
   FILE.panel("save", {
     title = "Save the render", start = dir, name = FILE.name:gsub("%.[%w]+$", "") .. ".png",
+    endings = { "png" },
     on_choose = function(path)
-      if FILE.ext(path) ~= "png" then path = path .. ".png" end
-
       local ok, bytes = pcall(gfx.encode_png, final.pic)
       local done, why = ok, bytes
 
@@ -4003,11 +4002,7 @@ function FILE.save_as()
 
   return FILE.panel("save", {
     title = "Save the scene", start = start, name = FILE.name:gsub("%.[%w]+$", "") .. ".gltf",
-    on_choose = function(path)
-      if not path:lower():match("%.gltf$") then path = path .. ".gltf" end
-
-      FILE.write(path)
-    end,
+    endings = { "gltf" }, on_choose = FILE.write,
   })
 end
 
@@ -4112,9 +4107,8 @@ function FILE.export(t)
   return FILE.panel("save", {
     title = "Export as " .. t.name, start = start,
     name = FILE.name:gsub("%.[%w]+$", "") .. "." .. ext,
+    endings = { ext },
     on_choose = function(path)
-      if FILE.ext(path) ~= ext then path = path .. "." .. ext end
-
       local objects = {}
 
       for _, thing in ipairs(things) do
@@ -4135,7 +4129,13 @@ function FILE.export(t)
 
       for name, extra in pairs(done and type(beside) == "table" and beside or {}) do
         if type(name) == "string" and not name:find("/") and type(extra) == "string" then
-          fs.write(FILE.dir(path) .. "/" .. name, extra)
+          local to = FILE.dir(path) .. "/" .. name
+
+          if use("/Kosmos/Libraries/panel.lua").change(to) then
+            done, why = fs.write(to, extra)
+          else
+            done, why = false, name .. " goes beside it, and Cafesa3D may not write there"
+          end
         end
       end
 

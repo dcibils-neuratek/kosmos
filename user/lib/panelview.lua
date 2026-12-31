@@ -214,6 +214,26 @@ local function open(spec, mode)
         return
       end
 
+      -- An ending the program writes, put on a name that has none of them.
+      local wanted, has = spec.with and spec.with[1], chosen:lower():match("%.([^.]+)$")
+
+      for _, c in ipairs(choices or {}) do
+        if c[1] == as and c[3] then wanted = c[3] end
+      end
+
+      for _, e in ipairs(spec.with or {}) do
+        if has == e:lower() then wanted = nil end
+      end
+
+      for _, c in ipairs(choices or {}) do
+        if has == c[3] then wanted = nil end
+      end
+
+      if wanted then
+        chosen = chosen .. "." .. wanted
+        name:set_text(chosen)
+      end
+
       local target = files.join(where, chosen)
       local there = fs.getattr(target)
 

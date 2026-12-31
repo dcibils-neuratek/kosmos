@@ -86,6 +86,9 @@ show("shows its folder", "/Home/Private")
 show("shows another", "/Home/Other/x")
 ask("save", "save", { start = "/Home/Private", title = "Keep One", name = "new.txt" })
 say("saves", fs.write("/Home/Private/new.txt", "new") and fs.read("/Home/Private/new.txt"))
+ask("ending", "save", { start = "/Home/Private", title = "Keep Two", name = "v1.2", endings = { "txt", "text" } })
+say("saves with it", fs.write("/Home/Private/v1.2.txt", "two") and fs.read("/Home/Private/v1.2.txt"))
+ask("taken", "save", { start = "/Home/Other/x", title = "Keep Three", name = "d", endings = { "txt" } })
 ask("cancel", "open", { start = "/Home/Private", title = "Leave One" })
 ask("nowhere", "open", { start = "/Home/Not There", title = "Lost One" })
 
@@ -166,12 +169,13 @@ def main():
             guest.sendkey(k)
             time.sleep(0.15)
 
-    def cancel(title):
-        """Clicks Cancel, left of Open."""
+    def cancel(title, spot=None):
+        """Clicks Cancel, left of Open, or `spot` in the window."""
         at = re.findall(r"wm: window %s at (\d+),(\d+) (\d+)x(\d+)" % title, guest.seen)[-1]
         x, y, w, h = (int(v) for v in at)
         screen = R.parse_ppm(guest.screendump())
-        guest.mouse_to(*R._to_tablet(x + w - 12 - 96 - 104 + 48, y + h - 72 + 22, screen[0], screen[1]))
+        dx, dy = spot or (w - 12 - 96 - 104 + 48, h - 72 + 22)
+        guest.mouse_to(*R._to_tablet(x + dx, y + dy, screen[0], screen[1]))
         time.sleep(0.3)
         guest.mouse_button(True)
         time.sleep(0.1)
@@ -188,6 +192,13 @@ def main():
         guest.type("wm")
         panel("Take One", ["ret"], 0, "open")
         panel("Keep One", ["ret"], 0, "save")
+        panel("Keep Two", ["ret"], 0)
+        panel("Keep Three", ["ret"], 0)
+        asked = guest.wait_for_line("panel: replace d.txt?", "Replace asked of the name with its ending")
+        time.sleep(0.5)
+        cancel("Keep Three", [int(v) for v in re.search(r"cancel (\d+),(\d+)", asked).groups()])
+        time.sleep(0.5)
+        cancel("Keep Three")
         panel("Leave One", [], 0)
         since = len(guest.seen)
         cancel("Leave One")
@@ -257,6 +268,9 @@ def main():
                        ("asks for the neighbour", "nil"), ("reads the neighbour", "nil"), ("reads the lists", "nil")):
         check(said(what, "LATER") == want, "later, %s: %s, where %s was due" % (what, said(what, "LATER"), want))
 
+    check(said("ending") == "/Home/Private/v1.2.txt" and said("saves with it") == "two",
+          "a name typed without its ending: %s, %s" % (said("ending"), said("saves with it")))
+    check(said("taken") == "cancelled", "a name taken with its ending: " + said("taken"))
     check(said("nowhere") == "cancelled" and re.search(r"panel: open at \d+,\d+ for /Home/held.lua, in /Home\r", guest.seen),
           "a folder that is not there: " + said("nowhere"))
     check(re.search(r"^PRESSER .*only a person answers this", guest.seen, re.M), "pressing it was not refused")

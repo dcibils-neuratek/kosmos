@@ -14,7 +14,9 @@
 -- Each returns a chooser. `chooser:run()` waits until the person chooses and
 -- calls `on_choose` with the whole path, or `on_cancel`.
 --
--- `endings` are the files to show; folders always show. `as` lists what a
+-- `endings` are the files to show; folders always show. When saving they are
+-- the endings a file may have, and a name typed without one gets the first,
+-- so the path that comes back is the one to write. `as` lists what a
 -- file can be saved as - a value, the words, the ending - and `on_choose`
 -- gets the value beside the path:
 --

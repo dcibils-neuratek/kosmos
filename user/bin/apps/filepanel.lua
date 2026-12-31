@@ -186,6 +186,7 @@ local start = type(q.start) == "string" and q.start:sub(1, 1) == "/" and fs.geta
 local win, why = view.show({
   start = start or "/Home", title = q.title, name = q.name, button = q.button, program = q.program,
   filter = endings(q.endings), opens_folder = endings(q.folders), as = q.as, as_value = q.as_value,
+  with = q.endings,
   x = q.x, y = q.y, on_choose = hand,
 }, q.mode)
 

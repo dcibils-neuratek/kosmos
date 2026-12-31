@@ -61,7 +61,7 @@ local NOTE_KEYS = { a = 0, w = 1, s = 2, e = 3, d = 4, f = 5, t = 6, g = 7, y = 
 local DRUM_KEYS = { a = 1, s = 2, d = 3, f = 4, g = 5, h = 6, j = 7, k = 8 }
 local BLACK = { [1] = true, [3] = true, [6] = true, [8] = true, [10] = true }
 
-local function say(msg) toast, toastT = msg, 3.5 end
+local function say(msg) toast, toastT = msg, 3.5; print("groove: " .. msg) end
 local function track() return E.song.tracks[sel.track] end
 local function selClip() return track().clips[sel.scene] end
 

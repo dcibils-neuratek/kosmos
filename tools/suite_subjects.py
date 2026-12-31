@@ -514,6 +514,8 @@ suite("x86-handed", "core", [DISK, WM, "app:filepanel", "lib:panel.lua", "lib:wm
                              "files:user/lib/wm/pointer.lua", "files:tools/run_handed.py"],
       "run_handed.py: files dropped on a held program and pasted into it - it gets those, but for the ones their "
       "source does not reach")
+suite("x86-groove", "app", ["app:groove", "kit:synth", "files:tools/run_groove.py"],
+      "run_groove.py: Groove, held to its folders, saves its project, opens it and exports a WAV")
 suite("x86-panel", "core", [DISK, WM, "app:filepanel", "app:texteditor", "lib:panel.lua", "lib:panelview.lua",
                             "lib:sidebar.lua", "files:user/lib/wm/panels.lua", "files:user/lib/wm/consent.lua",
                             "files:tools/run_panel.py"],

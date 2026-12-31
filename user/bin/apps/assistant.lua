@@ -1410,10 +1410,8 @@ local function export()
   local name = conversations.title_of(c):gsub("[/%c]", " "):sub(1, 48)
 
   local chooser = use("/Kosmos/Libraries/panel.lua").save{
-    start = "/Home/Documents", name = name .. ".md",
+    start = "/Home/Documents", name = name .. ".md", endings = { "md" },
     on_choose = function(path)
-      if not path:lower():match("%.md$") then path = path .. ".md" end
-
       local ok, why = fs.write(path, conversations.markdown(c, short))
 
       if ok then

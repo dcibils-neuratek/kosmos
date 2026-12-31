@@ -1,3 +1,9 @@
+0.12.562  31 December 2026
+The Save window: adds a file's ending when you leave it out, and asks before it replaces a file
+    Before, an app could add the ending later and replace a file without asking.
+Cafesa3D and Groove: reach only their own files and the ones you open
+    Cafesa3D asks before it writes a second file beside an export.
+
 0.12.561  31 December 2026
 Mail: reaches only your mail, your contacts and its own settings
     You still choose which files to attach and where to save. Pictures from the internet stay blocked even if Mail can't load its blocking rule.

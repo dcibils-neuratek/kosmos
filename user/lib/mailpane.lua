@@ -1389,7 +1389,7 @@ return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
 
     files.make_folder("/Home/Documents")
 
-    local chooser_ = panel.save{ title = "Save as PDF", start = "/Home/Documents", name = name,
+    local chooser_ = panel.save{ title = "Save as PDF", start = "/Home/Documents", name = name, endings = { "pdf" },
       on_choose = function(to)
         local set = pageset.set(doc, measure)
         local ok, notes = pdf.write(to, set, measure, { title = m.subject })

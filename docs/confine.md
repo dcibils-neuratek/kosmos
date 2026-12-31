@@ -429,6 +429,16 @@ folders above its rules one by one, and `/Home/Settings` did not exist for a
 held program, so it kept no rules. The Storage Kit now answers that a folder
 above one the program was given is a folder.
 
+**Cafesa3D and Groove are held since 0.12.562.** Cafesa3D reads the folder of
+the scene opened, for its textures, and asks with `panel.change` before it
+writes a material's file beside an export. Groove has its project's folder
+and `Music`. Preview and Cafesa3D also read `Translators`, where a person
+puts a format's reader; Preview had lost it in 0.12.557.
+
+A program that put the ending on a name after the Save panel answered wrote
+a path it was not given. The panel puts it on now: `endings`, or the ending
+of the `as` chosen.
+
 A window's worker copies the program's mounts when it starts. `window:ask`
 now tells it of the files given since, with the next job.
 

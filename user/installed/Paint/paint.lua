@@ -1269,11 +1269,8 @@ local function save_as(after)
 
   local chooser = panel.save{
     start = path and dir_of(path) or "/Home/Photos",
-    name = title .. ".paint",
-    on_choose = function(p)
-      if not p:lower():match("%.paint$") then p = p .. ".paint" end
-      save_to(p, after)
-    end,
+    name = title .. ".paint", endings = { "paint" },
+    on_choose = function(p) save_to(p, after) end,
   }
 
   if chooser then chooser:run() end

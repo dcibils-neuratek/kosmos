@@ -1882,11 +1882,8 @@ function asking.where(ext, write)
   local from = path or docx_from
   local chooser = use("/Kosmos/Libraries/panel.lua").save{
     start = from and from:match("^(.*)/") or "/Home/Documents",
-    name = name:gsub("%.%w+$", "") .. "." .. ext,
-    on_choose = function(to)
-      if to:sub(-#ext - 1):lower() ~= "." .. ext then to = to .. "." .. ext end
-      write(to)
-    end,
+    name = name:gsub("%.%w+$", "") .. "." .. ext, endings = { ext },
+    on_choose = write,
   }
 
   if chooser then chooser:run() end
