@@ -102,7 +102,7 @@ end
 TEMPLATES = r"""
 local docfile = use("/Kosmos/Libraries/docfile.lua")
 local templates = use("/Kosmos/Libraries/templates.lua")
-local png, why = docfile.preview("/Home/Untitled.write")
+local png, why = docfile.preview("/Home/Documents/Untitled.write")
 local w, h = 0, 0
 
 if png then
@@ -115,7 +115,7 @@ print("tpl: none in Letter " .. tostring(docfile.preview("/Kosmos/Templates/writ
 fs.send("/Home/Templates", { type = "mkdir" })
 fs.send("/Home/Templates/write", { type = "mkdir" })
 print("tpl: copied " .. tostring(fs.write("/Home/Templates/write/Mine.write",
-                                          fs.read("/Home/Untitled.write"))))
+                                          fs.read("/Home/Documents/Untitled.write"))))
 
 local names = {}
 
@@ -260,6 +260,13 @@ def press_screen(guest, sw, sh, x, y):
     time.sleep(0.15)
     guest.mouse_button(False)
     time.sleep(0.4)
+
+
+def save_here(guest, mark):
+    """The Save panel's own place and name taken, with Return."""
+    guest.wait_for_line("panel: save at ", "the Save panel", mark)
+    time.sleep(1)
+    guest.sendkey("ret")
 
 
 def write_menu(guest, sw, sh, wx, wy, tool, *names):
@@ -731,6 +738,7 @@ def main():
         # ---- Export PDF ----
         mark = len(guest.seen)
         guest.sendkey("ctrl-e")
+        save_here(guest, mark)
         exported = said("writer: exported ", mark, 60)
         check(exported is not None and exported.startswith("/Home/t.pdf, 1 pages"),
               "Control-E did not export the PDF: %r - the guest said:\n%s"
@@ -1134,15 +1142,17 @@ def main():
 
             # The dots' Export, its Word Document: Word's DOCX (W6).
             mark = write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026")
-            docx_said = said("writer: exported /Home/Untitled.docx, ", mark, 30) \
+            save_here(guest, mark or 0)
+            docx_said = said("writer: exported /Home/Documents/Untitled.docx, ", mark, 30) \
                 if mark is not None else None
             check(docx_said is not None and docx_said.startswith("16 paragraphs"),
                   "the dots' Export did not export Word's DOCX: %r" % docx_said)
 
             mark = len(guest.seen)
             press("ctrl-s")
+            save_here(guest, mark)
             saved = said("writer: saved ", mark, 30)
-            check(saved == "/Home/Untitled.write, 16 paragraphs",
+            check(saved == "/Home/Documents/Untitled.write, 16 paragraphs",
                   "Control-S did not save the typed document: %r" % saved)
             # Its first page, drawn small into the file (O4), and what that
             # added to the save.
@@ -1464,7 +1474,7 @@ def main():
         typed_file = os.path.join(work, "typed.write")
 
         try:
-            kfs("get", disk, "/Home/Untitled.write", typed_file)
+            kfs("get", disk, "/Home/Documents/Untitled.write", typed_file)
 
             with zipfile.ZipFile(typed_file) as z:
                 text = z.read("document").decode("utf-8")
@@ -1497,7 +1507,7 @@ def main():
 
             # Word's DOCX, read here: the table as Word's, its new column.
             word_file = os.path.join(work, "typed.docx")
-            kfs("get", disk, "/Home/Untitled.docx", word_file)
+            kfs("get", disk, "/Home/Documents/Untitled.docx", word_file)
 
             with zipfile.ZipFile(word_file) as z:
                 word = z.read("word/document.xml").decode("utf-8")

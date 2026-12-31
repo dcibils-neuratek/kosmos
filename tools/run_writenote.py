@@ -29,7 +29,7 @@ import run_screenshot as R
 import run_servers as S
 import scratch
 from run_photos import LAUNCH, LUA
-from run_writeapp import write_menu
+from run_writeapp import save_here, write_menu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -183,6 +183,7 @@ def main():
 
         now()
         guest.sendkey("ctrl-e")
+        save_here(guest, mark[0])
         wait(r"writer: exported /Home/notes\.pdf", "the PDF written")
 
         if shutil.which("pdftotext"):
@@ -203,6 +204,7 @@ def main():
         time.sleep(0.7)
         now()
         write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026")
+        save_here(guest, mark[0])
         wait(r"writer: exported .*notes\.docx", "the Word document written")
         notes, paras = saved("docx")
         check(notes == [("1", "the old ones")] and paras[1:2] == ["We measured it twice. ok"],

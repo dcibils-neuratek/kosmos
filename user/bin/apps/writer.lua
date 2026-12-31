@@ -6,6 +6,7 @@
 -- kosmos: section Work
 -- kosmos: about Documents with pages, as they print
 -- kosmos: opens write docx txt md
+-- kosmos: folders System/Recovery/write, Templates/write, Preferences/spelling
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --
 -- Kosmos Write: a document's pages, as they print, typed into and
@@ -236,9 +237,8 @@ local from = path or template
 -- **Word's DOCX, opened** (R3, `docxread.lua`): read into a document of
 -- Write's own, its pictures held as a `.write` file's are, and what came
 -- across simplified said where the tools' row speaks ("1 floating picture
--- placed in the text"). A Word file is never written over: the document is
--- saved beside it as a `.write` of the same name - or as a new one, when
--- that name is taken - and goes back to Word through Export.
+-- placed in the text"). Write never writes over a Word file: Save asks where
+-- the `.write` goes, and Export makes a Word file again.
 --
 -- A file of plain text or of Markdown (`textdoc.lua`) is opened the same way.
 --
@@ -269,10 +269,9 @@ if docx_from then
     said = tostring(held)
   end
 
-  local beside = path:gsub("%.%w+$", ".write")
-
-  name = beside:match("([^/]+)$")
-  path = not fs.getattr(beside) and beside or nil
+  -- It has no path until Save asks for one.
+  name = path:gsub("%.%w+$", ".write"):match("([^/]+)$")
+  path = nil
 elseif from then
   local held
   doc, held = writedoc.open(from)
@@ -319,6 +318,7 @@ local recent = recentdocs.parse(store.recent)
 
 local function remember(p)
   recent = recentdocs.add(recent, p)
+  use("/Kosmos/Libraries/panel.lua").keep(p)
   store:set("recent", recentdocs.format(recent))
 end
 
@@ -1876,19 +1876,26 @@ local function new_from_template()
   frame()
 end
 
+-- Asks where a file goes, in the system's Save panel, with this document's
+-- name and `ext` filled in, then calls `write` with the path chosen.
+function asking.where(ext, write)
+  local from = path or docx_from
+  local chooser = use("/Kosmos/Libraries/panel.lua").save{
+    start = from and from:match("^(.*)/") or "/Home/Documents",
+    name = name:gsub("%.%w+$", "") .. "." .. ext,
+    on_choose = function(to)
+      if to:sub(-#ext - 1):lower() ~= "." .. ext then to = to .. "." .. ext end
+      write(to)
+    end,
+  }
+
+  if chooser then chooser:run() end
+
+  frame()
+end
+
 local function save()
-  local was = path
-
-  if not path then
-    local n = 1
-
-    repeat
-      path = ("/Home/Untitled%s.write"):format(n == 1 and "" or (" " .. n))
-      n = n + 1
-    until not fs.getattr(path)
-
-    name = path:match("([^/]+)$")
-  end
+  if not path then return asking.save_as() end
 
   -- Checked as `writedoc.save` checks it, and saved with its first page
   -- drawn small beside it (`office.md` O4).
@@ -1902,10 +1909,8 @@ local function save()
   if ok then
     ed.dirty = false
 
-    -- Saved, the kept copy is not needed - under the name it had, and the
-    -- one it has now.
-    docfile.forget("write", was)
-    if was ~= path then docfile.forget("write", path) end
+    -- Saved, the kept copy is not needed.
+    docfile.forget("write", path)
     kept_edits = edits
     remember(path)
     said = "Saved " .. name
@@ -1925,8 +1930,7 @@ local function save()
   frame()
 end
 
-local function export()
-  local to = path and path:gsub("%.write$", "") .. ".pdf" or "/Home/Untitled.pdf"
+local function export_pdf(to)
   local ok, notes = pdf.write(to, set, measure,
                               { title = (name:gsub("%.write$", "")), pictures = picture,
                                 links = pageset.link_marks(set, measure, doc.body),
@@ -1952,10 +1956,9 @@ local function export()
   frame()
 end
 
--- **Word's DOCX**, beside the document (`docxwrite.lua`, W6): a document
+-- **Word's DOCX** (`docxwrite.lua`, W6): a document
 -- somebody without Kosmos can open and go on editing.
-local function export_docx()
-  local to = path and path:gsub("%.write$", "") .. ".docx" or "/Home/Untitled.docx"
+local function export_docx(to)
   local ok, notes = docxwrite.write(to, doc, { title = (name:gsub("%.write$", "")),
                                                 date = asking.margin.facts().date,
                                                 page_of = set.page_of,
@@ -1989,8 +1992,6 @@ function asking.export(ext)
   end
 
   local function write(to)
-    if not to:lower():match("%." .. ext .. "$") then to = to .. "." .. ext end
-
     local text, left
 
     if ext == "html" then
@@ -2014,14 +2015,7 @@ function asking.export(ext)
     end
   end
 
-  local chooser = use("/Kosmos/Libraries/panel.lua").save{
-    start = (path or docx_from) and (path or docx_from):match("^(.*)/") or "/Home",
-    name = title .. "." .. ext, on_choose = write,
-  }
-
-  if chooser then chooser:run() end
-
-  frame()
+  asking.where(ext, write)
 end
 
 -- A copy kept now, as the file would be saved.
@@ -2119,6 +2113,12 @@ end
 
 -- **A recent document**, opened as Tracker opens one: in a window of its own.
 local function open_recent(p)
+  if not use("/Kosmos/Libraries/panel.lua").again(p) then
+    said = ("Couldn't open %s. Use Open to choose it"):format(p:match("([^/]+)$") or p)
+    frame()
+    return
+  end
+
   local how = use("/Kosmos/Libraries/filetypes.lua").how_to_open(p, fs.getattr(p))
 
   if not how then
@@ -2135,7 +2135,7 @@ end
 -- window of its own.
 local function open_other()
   local chooser = use("/Kosmos/Libraries/panel.lua").open{
-    start = path and path:match("^(.*)/") or "/Home",
+    start = path and path:match("^(.*)/") or "/Home/Documents",
     endings = { "write", "docx", "txt", "md", "markdown" },
     on_choose = function(chosen) open_recent(chosen) end,
   }
@@ -2147,24 +2147,15 @@ end
 
 -- **Save As...**: the system's Save panel, and this document saved there
 -- under the name chosen - `.write` added when it is not there.
-local function save_as()
+function asking.save_as()
   local was = path
-  local chooser = use("/Kosmos/Libraries/panel.lua").save{
-    start = path and path:match("^(.*)/") or "/Home",
-    name = name:match("%.write$") and name or (name .. ".write"),
-    on_choose = function(chosen)
-      if not chosen:lower():match("%.write$") then chosen = chosen .. ".write" end
 
-      path, name = chosen, chosen:match("([^/]+)$")
-      save()
+  asking.where("write", function(chosen)
+    path, name = chosen, chosen:match("([^/]+)$")
+    save()
 
-      if was ~= path then docfile.forget("write", was) end
-    end,
-  }
-
-  if chooser then chooser:run() end
-
-  frame()
+    if was ~= path then docfile.forget("write", was) end
+  end)
 end
 
 --------------------------------------------------------------------------
@@ -3352,9 +3343,8 @@ local choose_picture
 
 -- **Picture**: the system's Open panel at Photos, any picture chosen.
 function choose_picture()
-  local start = fs.getattr("/Home/Photos") and "/Home/Photos" or "/Home"
   local picked = use("/Kosmos/Libraries/panel.lua").open{
-    start = start, title = "Choose a picture",
+    start = "/Home/Photos", title = "Choose a picture",
     endings = use("/Kosmos/Libraries/pictures.lua").endings(),
     on_choose = function(chosen) insert_picture(chosen) end,
   }
@@ -3486,14 +3476,14 @@ local function dots_items()
 
     { heading = true, text = "Document" },
     { text = "Open Recent", line = "recent", submenu = recent_items },
-    { text = "Save As\u{2026}", line = "save", on_choose = function() save_as() end },
+    { text = "Save As\u{2026}", line = "save", on_choose = function() asking.save_as() end },
     { text = "New from Template\u{2026}", line = "page",
       on_choose = function() new_from_template() end },
     { text = "Export", line = "export", submenu = {
         { text = "PDF\u{2026}", line = "document", hint = "Ctrl-E",
-          on_choose = function() export() end },
+          on_choose = function() asking.where("pdf", export_pdf) end },
         { text = "Word Document\u{2026}", line = "document",
-          on_choose = function() export_docx() end },
+          on_choose = function() asking.where("docx", export_docx) end },
         { text = "Web Page\u{2026}", line = "document", on_choose = function() asking.export("html") end },
         { text = "Markdown\u{2026}", line = "document", on_choose = function() asking.export("md") end },
         { text = "Plain Text\u{2026}", line = "document", on_choose = function() asking.export("txt") end },
@@ -3694,7 +3684,7 @@ function sink:key(c)
     save()
     return true
   elseif c == 5 then                                     -- Control-E
-    export()
+    asking.where("pdf", export_pdf)
     return true
   elseif c == 11 then                                    -- Control-K
     asking.link.start()

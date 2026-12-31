@@ -28,7 +28,7 @@ import run_screenshot as R
 import run_servers as S
 import scratch
 from run_photos import LAUNCH, LUA
-from run_writeapp import write_menu
+from run_writeapp import save_here, write_menu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -156,6 +156,7 @@ def main():
         shot("markdown")
         mark = len(guest.seen)
         guest.sendkey("ctrl-s")
+        save_here(guest, mark)
         wait(r"writer: saved /Home/notes\.write", mark, "the document saved")
         got = paragraphs("/Home/notes.write")
         check(got == [("Heading 1", "", "Garden"), ("Body", "", "Some bold and italic words, on two lines."),
@@ -178,6 +179,23 @@ def main():
         shot("text")
         export("Plain Text\u2026", "replace")
         check(session.get("/Home/list.txt") == LIST.encode(), "list.txt is %r" % session.get("/Home/list.txt"))
+
+        # ---- A file of another day, and a copy kept from a Write that stopped -------
+        mark = len(guest.seen)
+        check(write_menu(guest, sw, sh, wx, wy, "dots", "Open Recent", "notes.write") is not None,
+              "Open Recent has no notes.write")
+        wait(r"writer: opened /Home/notes\.write, read", mark, "the recent document opened")
+        wait(r"writer: tool dots at ", mark, "its tools")
+        time.sleep(1.5)
+        guest.sendkey("x")
+        wait(r"writer: kept /Home/notes\.write", mark, "a copy kept", 60)
+        session.run("kill writer")
+        time.sleep(1)
+        session.run("kill writer")
+        time.sleep(1)
+        mark = len(guest.seen)
+        open_file("notes.write")
+        wait(r"writer: kept copy offered, notes\.write from ", mark, "the kept copy offered", 10)
     except (R.Failure, TimeoutError) as why:
         fails.append(str(why))
         shot("stopped")
@@ -195,7 +213,8 @@ def main():
         print("\n".join(l for l in seen.splitlines() if "writer" in l or "window" in l or "panel" in l or "rror" in l)[-3500:])
         return 1
 
-    print("PASS: writetext - Markdown and text opened and saved, a file replaced only when asked, and a web page written")
+    print("PASS: writetext - Markdown and text opened and saved, a file replaced only when asked, a web page written, "
+          "a recent document opened, and a kept copy offered")
     return 0
 
 

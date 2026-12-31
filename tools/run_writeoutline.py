@@ -30,7 +30,7 @@ import run_servers as S
 import scratch
 from run_capture import key
 from run_photos import LAUNCH, LUA
-from run_writeapp import write_menu
+from run_writeapp import save_here, write_menu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILE = "/Home/report.write"
@@ -241,12 +241,14 @@ def main():
 
         mark = len(guest.seen)
         guest.sendkey("ctrl-e")
+        save_here(guest, mark)
         wait(r"writer: exported /Home/report\.pdf", mark, "the PDF written")
         links = re.findall(rb"/Dest \[(\d+) 0 R /XYZ null [\d.]+ null\]", session.get("/Home/report.pdf"))
         check(len(links) == 3 and len(set(links)) == 3, "the PDF's contents go to %r" % links)
 
         mark = len(guest.seen)
         write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026")
+        save_here(guest, mark)
         wait(r"writer: exported .*report\.docx", mark, "the Word document written")
         out = script("""
 local doc = use("/Kosmos/Libraries/docxread.lua").open("/Home/report.docx")

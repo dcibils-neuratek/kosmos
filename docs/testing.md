@@ -56311,3 +56311,13 @@ can't pass on a file it does not reach.
 
 `tools/test_panels.lua` checks the same rule on the Mac, and that many files
 go over in groups.
+
+## 18.1468 Write held to its folders (0.12.556)
+
+Write declares `System/Recovery/write, Templates/write, Preferences/spelling`.
+The seven suites that save or export from Write press Return in the Save
+panel and find the file where the panel said. `x86-writetext` also chooses a
+document from Open Recent, which opens although Write cannot reach it by
+itself. Then it types a letter, waits for Write to keep a copy, ends Write,
+and opens the document again: Write offers the kept copy. No suite had
+covered that before.

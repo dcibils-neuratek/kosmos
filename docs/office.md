@@ -468,7 +468,7 @@ page can be drawn, so Write draws them in the chooser. They are carried as
 `/Kosmos/Templates`, whose project templates it leaves alone. Write's
 File has New from Template second; the template chosen opens in a window of
 its own as `writer --template <path>`, a new document with no path, so Save
-writes `/Home/Untitled.write` and never the template.
+asks where to save it (0.12.556), and never writes the template.
 
 ---
 

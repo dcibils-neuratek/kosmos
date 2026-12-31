@@ -28,7 +28,7 @@ import run_servers as S
 import scratch
 from run_photos import LAUNCH, LUA
 from run_write import pdf_objects, stream_of
-from run_writeapp import write_menu
+from run_writeapp import save_here, write_menu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILE = "/Home/heads.write"
@@ -237,6 +237,7 @@ def main():
         # ---- Out ---------------------------------------------------------------------
         mark = len(guest.seen)
         guest.sendkey("ctrl-e")
+        save_here(guest, mark)
         wait(r"writer: exported /Home/heads\.pdf", mark, "the PDF written")
         path = os.path.join(scratch.directory("writeheadpdf"), "heads.pdf")
 
@@ -249,6 +250,7 @@ def main():
         mark = len(guest.seen)
         check(write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026") is not None,
               "the dots have no Word Document")
+        save_here(guest, mark)
         wait(r"writer: exported .*heads\.docx", mark, "the Word document written")
         got = read(WORD)
         check(got == want, "the Word document has %r" % got)

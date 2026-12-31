@@ -384,6 +384,13 @@ over when a program starts, so an old file is out of its reach until it asks.
 - A file deleted and made again under the same name is given back too.
 - App Access should show the list and let a person clear it.
 
+**Write is held since 0.12.556.** It reaches its kept copies, its templates
+and the person's spelling words, and nothing else until a person chooses a
+file. It used to save a new document as `/Home/Untitled.write` and export a
+PDF or a Word file beside the document without asking. It asks now, and fills
+in the name. A Word file it opens gets no path of its own until Save asks for
+one.
+
 The Text Editor and the PDF Viewer have their lines now. What the Text Editor
 gives up: a link to a file beside the document opens the panel in that folder
 instead of the file. Show in Tracker still works, because a held program may

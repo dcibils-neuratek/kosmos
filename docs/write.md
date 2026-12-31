@@ -504,7 +504,7 @@ it.
   which asks before it writes over a file. A web page has its pictures
   inside it. Headers, footers and comments are not written, nor are shapes,
   and Markdown and text leave pictures out as well; how many were left out
-  is said. PDF and Word still go beside the document without asking.
+  is said. PDF and Word ask the same way since 0.12.556.
 
 **R4 - Long documents.**
 

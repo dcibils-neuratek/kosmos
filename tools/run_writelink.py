@@ -31,7 +31,7 @@ import run_servers as S
 import scratch
 from run_capture import key
 from run_photos import LAUNCH, LUA
-from run_writeapp import write_menu
+from run_writeapp import save_here, write_menu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILE = "/Home/links.write"
@@ -194,6 +194,7 @@ def main():
         # ---- Out -------------------------------------------------------------------
         mark = len(guest.seen)
         guest.sendkey("ctrl-e")
+        save_here(guest, mark)
         wait(r"writer: exported /Home/links\.pdf", mark, "the PDF written")
         pdf = re.findall(rb"/Subtype /Link /Rect \[([^\]]*)\].*?/URI /URI \(([^)]*)\)", session.get("/Home/links.pdf"))
         check(len(pdf) == 1 and pdf[0][1] == ADDRESS.encode() and len(pdf[0][0].split()) == 4,
@@ -202,6 +203,7 @@ def main():
         mark = len(guest.seen)
         check(write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026") is not None,
               "the dots have no Word Document")
+        save_here(guest, mark)
         wait(r"writer: exported .*links\.docx", mark, "the Word document written")
         links, _ = read(WORD)
         check(links == [(ADDRESS, "Kosmos")], "the Word document has %r" % links)

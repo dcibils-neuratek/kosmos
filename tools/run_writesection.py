@@ -28,7 +28,7 @@ import run_screenshot as R
 import run_servers as S
 import scratch
 from run_photos import LAUNCH, LUA
-from run_writeapp import write_menu
+from run_writeapp import save_here, write_menu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -224,6 +224,7 @@ def main():
         # ---- The PDF and Word's file -------------------------------------------------------
         now()
         guest.sendkey("ctrl-e")
+        save_here(guest, mark[0])
         wait(r"writer: exported /Home/survey\.pdf", "the PDF written")
         pdf = session.get("/Home/survey.pdf")
         boxes = [(round(float(a)), round(float(b))) for a, b in re.findall(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", pdf)]
@@ -238,6 +239,7 @@ def main():
 
         now()
         write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026")
+        save_here(guest, mark[0])
         wait(r"writer: exported .*survey\.docx", "the Word document written")
         sections, paras = saved("docx")
         check(sections == WANT and paras[-1:] == ["The end."] and len(paras) == 14,
