@@ -50,10 +50,10 @@ en  No internet
 es  Sin internet
 
 en  The cable is connected, but it can't reach the internet. Kosmos uses it again when it can.
-es  El cable está conectado, pero no llega a internet. Kosmos vuelve a usarlo cuando llegue.
+es  El cable está conectado, pero no llega a internet. Kosmos volverá a usarlo cuando llegue.
 
 en  Wi-Fi is connected, but it can't reach the internet. Kosmos uses it again when it can.
-es  El Wi-Fi está conectado, pero no llega a internet. Kosmos vuelve a usarlo cuando llegue.
+es  El Wi-Fi está conectado, pero no llega a internet. Kosmos volverá a usarlo cuando llegue.
 
 en  Ready
 es  Listo
@@ -101,7 +101,7 @@ en  Applying…
 es  Aplicando…
 
 en  Couldn't apply it: {why}
-es  No se pudo aplicar: {why}
+es  Kosmos no pudo aplicar: {why}
 
 en  Type it, then Apply
 es  Escríbela y elige Aplicar
@@ -134,7 +134,7 @@ en  No answer from the router: {why}
 es  El router no responde: {why}
 
 en  Couldn't renew the lease: {why}
-es  No se pudo renovar la dirección: {why}
+es  Kosmos no pudo renovar la dirección: {why}
 
 en  Renew Lease
 es  Renovar la dirección
@@ -146,10 +146,10 @@ en  Apply
 es  Aplicar
 
 en  Couldn't turn Ethernet on: {why}
-es  No se pudo encender Ethernet: {why}
+es  Kosmos no pudo encender Ethernet: {why}
 
 en  Couldn't turn Ethernet off: {why}
-es  No se pudo apagar Ethernet: {why}
+es  Kosmos no pudo apagar Ethernet: {why}
 
 en  Ended
 es  Terminó
@@ -242,7 +242,7 @@ en  {name} is off
 es  {name} está apagado
 
 en  Couldn't save it: {why}
-es  No se pudo guardar: {why}
+es  Kosmos no pudo guardar: {why}
 
 en  That file has no PrivateKey. Use New… to make one for your own server
 es  Ese archivo no tiene PrivateKey. Usa Nueva… para crear una para tu propio servidor
@@ -293,7 +293,7 @@ en  Added {name}. Its private key is in the keyring
 es  {name} agregada. Su clave privada está en el llavero
 
 en  Couldn't add it: {why}
-es  No se pudo agregar: {why}
+es  Kosmos no pudo agregar: {why}
 
 en  Add
 es  Agregar
@@ -347,7 +347,7 @@ en  The VPN is not answering
 es  La VPN no responde
 
 en  Couldn't read its file: {why}
-es  No se pudo leer su archivo: {why}
+es  Kosmos no pudo leer su archivo: {why}
 
 en  {what}, through {server} · {state}
 es  {what}, por {server} · {state}
@@ -410,7 +410,7 @@ en  If it was on when the machine went down.
 es  Si estaba encendida cuando se apagó la computadora.
 
 en  Kosmos is blocking traffic because the VPN is down. This machine sends only handshakes to the VPN's server. {n} packets blocked.
-es  Kosmos bloquea el tráfico porque la VPN está caída. Esta computadora solo envía saludos al servidor de la VPN. {n} paquetes bloqueados.
+es  Kosmos bloquea el tráfico porque la VPN está caída. Esta computadora solo envía al servidor de la VPN los mensajes para conectarse. {n} paquetes bloqueados.
 
 en  Connections opened before the VPN came on stay outside it until they close.
 es  Las conexiones abiertas antes de encender la VPN siguen por fuera hasta que se cierren.
@@ -419,10 +419,10 @@ en  Joining
 es  Conectando
 
 en  Couldn't turn Wi-Fi on: {why}
-es  No se pudo encender el Wi-Fi: {why}
+es  Kosmos no pudo encender el Wi-Fi: {why}
 
 en  Couldn't turn Wi-Fi off: {why}
-es  No se pudo apagar el Wi-Fi: {why}
+es  Kosmos no pudo apagar el Wi-Fi: {why}
 
 en  Join a Hidden Network…
 es  Conectar a una red oculta…
@@ -443,10 +443,10 @@ en  Joined {name}. Its password is in the keyring.
 es  Conectado a {name}. Su contraseña está en el llavero.
 
 en  Joined {name}, but couldn't save it: {why}
-es  Conectado a {name}, pero no se pudo guardar: {why}
+es  Conectado a {name}, pero Kosmos no pudo guardar la red: {why}
 
 en  Couldn't leave: {why}
-es  No se pudo desconectar: {why}
+es  Kosmos no pudo desconectar: {why}
 
 en  Left {name}.
 es  Desconectado de {name}.
@@ -455,7 +455,7 @@ en  Forgot {name} and deleted its password.
 es  Kosmos olvidó {name} y borró su contraseña.
 
 en  Couldn't forget {name}: {why}
-es  No se pudo olvidar {name}: {why}
+es  Kosmos no pudo olvidar {name}: {why}
 
 en  Forget “{name}”?
 es  ¿Olvidar “{name}”?
@@ -644,7 +644,7 @@ en  No radio
 es  Sin radio
 
 en  Couldn't change the order: {why}
-es  No se pudo cambiar el orden: {why}
+es  Kosmos no pudo cambiar el orden: {why}
 
 en  Network Monitor
 es  Monitor de red

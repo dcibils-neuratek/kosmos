@@ -8,6 +8,7 @@
 -- kosmos: about Layered pictures, in 8 or 16 bits
 -- kosmos: image media
 -- kosmos: depends media
+-- kosmos: folders none
 -- Kosmos Paint: a layered picture in a window (`docs/photoedit.md`, the
 -- window `docs/photoedit.html`'s *Full*, agreed by Diego).
 --

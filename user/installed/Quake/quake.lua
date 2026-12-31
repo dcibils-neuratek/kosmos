@@ -8,6 +8,7 @@
 -- kosmos: kind game
 -- kosmos: about id Software's Quake, the shareware episode
 -- kosmos: image quake.elf
+-- kosmos: folders none
 --
 --   wm quake                       the id1/pak0.pak beside this file
 --   wm quake:/Temporary/pak0.pak   somewhere else

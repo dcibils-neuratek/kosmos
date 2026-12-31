@@ -4076,6 +4076,12 @@ local function new_namespace()
 
   local function request(op, path, extra, pass, again)
     local capability, rest, prefix, proto, _, also, readonly = resolve(path)
+
+    -- How full the disk is, for a program held to some of its folders.
+    if not capability and op == "read" and ns.handed and ns.handed[1] and fold(path) == "/home/.super" then
+      return disk_request(ns.handed[1].cap, op, path, extra)
+    end
+
     if not capability then
       -- The sentence design.md 2 asks for. Nothing was denied; there is
       -- simply no such path in this process's world.
@@ -5754,14 +5760,16 @@ function IMAGES.folders(path, line)
   add("w", "Library/" .. name)
   add("w", "Preferences/" .. name)
 
-  for _, shared in ipairs(IMAGES.SHARED) do add("r", "Preferences/" .. shared) end
-
   for folder in line:gmatch("[^,]+") do
     folder = folder:match("^%s*(.-)%s*$")
 
     local read = folder:match("^(.-)%s+read$")
 
     if folder ~= "none" and folder ~= "neighbours" and folder ~= "" then add(read and "r" or "w", read or folder) end
+  end
+
+  for _, shared in ipairs(IMAGES.SHARED) do
+    if IMAGES.reaches(paths, "/Home/Preferences/" .. shared) ~= "w" then add("r", "Preferences/" .. shared) end
   end
 
   return paths
@@ -5895,12 +5903,14 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker)
   end
 
   if line then
+    local own = "w/Home/Library/" .. (path:match("([^/]+)%.lua$") or "program")
+
     for _, p in ipairs(IMAGES.folders(path, line)) do
       give(p)
 
       -- The folders above one it may make, and its library, made for it.
       local under = p:match("^w/Home/(.+)$")
-      local make = under and (under:match("^Library/.+$") or under:match("^(.*)/[^/]+$"))
+      local make = under and (p == own and under or under:match("^(.*)/[^/]+$"))
 
       if make and not ns.getattr("/Home/" .. make) then
         local whole = "/Home"

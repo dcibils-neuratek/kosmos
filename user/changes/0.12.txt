@@ -1,3 +1,9 @@
+0.12.563  31 December 2026
+Security: Preferences, Music, Video, Paint and the games reach only their own files
+    Super Nintendo saves a game beside its file in roms/snes, and in its own folder when the file is anywhere else.
+Disk space: This Machine and other apps show it again
+    Apps held to their folders could not ask how full the disk is.
+
 0.12.562  31 December 2026
 The Save window: adds a file's ending when you leave it out, and asks before it replaces a file
     Before, an app could add the ending later and replace a file without asking.

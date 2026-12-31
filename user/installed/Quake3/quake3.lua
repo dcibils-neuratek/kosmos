@@ -9,6 +9,7 @@
 -- kosmos: about id Software's Quake III Arena, as Quake3e plays it, drawn by Vulkan
 -- kosmos: image quake3.elf
 -- kosmos: image on intel-gpu quake3-anv.elf
+-- kosmos: folders Apps/Quake3/home, Settings/POSIX read
 --
 --   wm quake3                        the game beside this file
 --   wm quake3:+map q3dm1             and anything `quake3 +...` would say

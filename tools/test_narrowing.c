@@ -115,7 +115,7 @@ int main(void)
 
     /* The disk itself, and whatever this does not know. */
     for (i = 0; i < 64; i++) {
-        bool known = i >= DISK_OP_LIST && i <= DISK_OP_NARROW_FOR && i != DISK_OP_SUPER && i != DISK_OP_DEVICE
+        bool known = i >= DISK_OP_LIST && i <= DISK_OP_NARROW_FOR && i != DISK_OP_DEVICE
                      && i != DISK_OP_FORMAT && i != DISK_OP_PROGRAMS;
 
         snprintf(said, sizeof said, "operation %u", i);

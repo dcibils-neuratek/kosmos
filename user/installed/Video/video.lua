@@ -9,6 +9,7 @@
 -- kosmos: image media
 -- kosmos: depends media
 -- kosmos: about Films in every format the Media Kit reads
+-- kosmos: folders Movies read
 --
 -- Video: a window that plays a film.
 --

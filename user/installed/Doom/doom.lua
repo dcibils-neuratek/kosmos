@@ -9,6 +9,7 @@
 -- kosmos: about id Software's Doom, the shareware episode, at the screen's size
 -- kosmos: opens wad
 -- kosmos: image doom.elf
+-- kosmos: folders none
 --
 --   wm doom                        the doom1.wad beside this file
 --   wm doom:/Temporary/other.wad   somewhere else

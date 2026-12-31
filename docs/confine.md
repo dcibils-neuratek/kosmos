@@ -435,6 +435,16 @@ writes a material's file beside an export. Groove has its project's folder
 and `Music`. Preview and Cafesa3D also read `Translators`, where a person
 puts a format's reader; Preview had lost it in 0.12.557.
 
+**Nine more are held since 0.12.563**: Preferences (`Preferences`,
+`Wallpapers`), Music, Video Player, Paint, Solar System, Doom, Quake, Quake III
+and Super Nintendo, whose saves go to its library when it may not write beside
+the ROM.
+
+A held program may read `/Home/.super`: the disk's size and free space, with no
+name in it. `.device` and `.programs` stay refused; System Monitor reads both,
+so it is not held yet. Init makes a program's own library folder and only the
+parents of the other paths, since a path may be a file.
+
 A program that put the ending on a name after the Save panel answered wrote
 a path it was not given. The panel puts it on now: `endings`, or the ending
 of the `as` chosen.

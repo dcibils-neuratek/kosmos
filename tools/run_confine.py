@@ -42,6 +42,8 @@ CASES = [
     ("reads the clock's settings", "can", 'fs.read("/Home/Preferences/clock") ~= nil'),
     ("reads the file it was started with", "can", 'fs.read("/Home/Private/given.txt") == "given"'),
     ("reads one with a space in its name", "can", 'fs.read("/Home/Private/given too.txt") == "too"'),
+    ("reads how full the disk is", "can", 'fs.read("/Home/.super").formatted'),
+    ("reads what every program did to the disk", "cannot", 'fs.read("/Home/.programs")'),
     ("lists /Home and finds its folder", "can", 'has("/Home", "Papers")'),
     ("reads a private file by its name", "cannot", 'fs.read("/Home/Private/secret.txt")'),
     ("asks what a private file is", "cannot", 'fs.getattr("/Home/Private/secret.txt")'),

@@ -56376,3 +56376,16 @@ expects the Replace question for "d" where "d.txt" exists.
 
 `x86-groove` is new: on a disk with none of its folders, Groove saves its
 project, opens it and exports a WAV. Nothing tested Groove's files before.
+
+## 18.1475 Nine more applications held, and the disk's size (0.12.563)
+
+This Machine, Sandboxes and the drive list lost the disk's free space when
+they were held: the disk server refused `DISK_OP_SUPER`. It answers now, and
+`x86-confine` checks that `/Home/.super` is read and `/Home/.programs` is not.
+
+`x86-radiopage` found init making a folder at `/Home/Library/Stations`, where
+Music writes a file.
+
+By hand in QEMU, with a person's own ROM: Super Nintendo kept and continued a
+game beside a ROM in `roms/snes`, and in `/Home/Library/snes` for one in
+`/Home/Downloads`. No suite covers this, since the tree carries no ROM.

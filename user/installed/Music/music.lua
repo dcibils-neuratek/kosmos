@@ -10,6 +10,7 @@
 -- kosmos: image media
 -- kosmos: depends media
 -- kosmos: about Your music as a library, played at each file's own resolution
+-- kosmos: folders neighbours, Music, Library/Covers, Library/Stations, Preferences/audio, Desktop/Trash
 --
 -- Music: a library player on iTunes's ground, at the file's own resolution
 -- (`docs/player.md`, step P5; drawn in `docs/player.html`).

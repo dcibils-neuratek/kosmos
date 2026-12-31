@@ -269,6 +269,7 @@ enum narrowing_answer narrowing_allows(const struct narrowings *all, uint64_t ba
     /* Every operation is named, so a new one is refused until it is. */
     switch (rq->op) {
     case DISK_OP_ROOM:
+    case DISK_OP_SUPER:                     /* how big and how full: no names */
     case DISK_OP_FLUSH:
     case DISK_OP_UNWATCH:
     case DISK_OP_NARROW:                    /* `narrowing_make` looks at its paths */

@@ -9,6 +9,7 @@
 -- kosmos: about Plays Super Nintendo games from /Home/roms/snes
 -- kosmos: opens sfc smc
 -- kosmos: image snes.elf
+-- kosmos: folders neighbours, roms/snes
 --
 --   wm snes                        the first ROM in /Home/roms/snes
 --   wm snes:Top Gear 2.sfc         that one, from the same directory
@@ -238,7 +239,24 @@ local title = path:match("([^/]+)$"):gsub("%.%w+$", "")
 -- so one is made and used for every read and write.
 --
 local base = path:gsub("%.%w+$", "")
-local SRM, STATE = base .. ".srm", base .. ".state"
+
+-- Where to write a file kept with this game, and where to read it: beside the
+-- ROM, or in this program's own folder when it may not write there.
+local function kept_with(ending)
+  local beside = base .. ending
+
+  if not fs.confined or not beside:lower():match("^/home/")
+     or fs.reaches(fs.confined, beside) == "w" then
+    return beside, beside
+  end
+
+  local own = "/Home/Library/snes/" .. beside:match("([^/]+)$")
+
+  return own, fs.getattr(own) and own or beside
+end
+
+local SRM, OLD_SRM = kept_with(".srm")
+local STATE, OLD_STATE = kept_with(".state")
 local state_bytes = snes.size("state")
 local keep = regions.make(state_bytes)
 local keep_at = keep and keep.at
@@ -269,13 +287,13 @@ end
 if not keep_at then
   print("snes: no memory to save this game, so it won't keep your progress")
 else
-  local had, why = read_kept(SRM, "battery")
+  local had, why = read_kept(OLD_SRM, "battery")
 
   if had == "refused" then
-    print("snes: couldn't read the cartridge's save in " .. SRM .. ": " .. why)
+    print("snes: couldn't read the cartridge's save in " .. OLD_SRM .. ": " .. why)
   end
 
-  local got, detail = read_kept(STATE, "state")
+  local got, detail = read_kept(OLD_STATE, "state")
 
   if got == "loaded" then
     kept_at = snes.frames()
@@ -283,7 +301,7 @@ else
           :format(title, kept_at, detail // 1024))
   else
     if got == "refused" then
-      print("snes: couldn't continue from " .. STATE .. ": " .. detail)
+      print("snes: couldn't continue from " .. OLD_STATE .. ": " .. detail)
     end
 
     print(("snes: starting %s fresh%s"):format(title, had == "loaded"

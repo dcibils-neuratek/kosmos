@@ -121,6 +121,7 @@ code. The glued ones do.
 ## Agreed, 31 December 2026
 
 1. The English sentence is the key.
-2. Spanish comes first. Diego reads it and corrects it.
+2. Spanish comes first, in Latin American words, and it says "tú", never "vos".
+   Diego reads it and corrects it.
 3. T1 and T2 are in Release 1, the rest after it.
 4. Logs and commands stay in English.
