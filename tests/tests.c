@@ -4349,6 +4349,214 @@ static bool test_a_pulse_is_sent_without_waiting(void)
     return merged && second && empty && full && merged_when_full && drained && direct && gone;
 }
 
+/*
+ * A server that notes each request's badge. It sends back the capability that
+ * came with one, or a badged one it was granted when it started, and tries to
+ * put a badge of its own on the reply.
+ */
+static volatile cap_t badge_server_cap, badge_granted_cap;
+static volatile uint64_t badge_seen[8];
+static volatile unsigned badge_count;
+static volatile bool badge_done;
+static volatile int badge_again;
+
+static void badge_server(void *arg)
+{
+    struct message msg = { 0 };
+    struct thread *sender;
+
+    (void)arg;
+
+    while (ipc_receive(badge_server_cap, &msg, &sender, false, 0) == IPC_OK) {
+        struct message back = { .tag = 1, .badge = 77 };
+        cap_t came = message_get_cap(&msg);
+
+        if (badge_count < 8) {
+            badge_seen[badge_count] = msg.badge;
+            badge_count++;
+        }
+
+        if (came >= 0) {
+            badge_again = ipc_cap_badge(came, 9);
+            message_set_cap(&back, came);
+        } else if (msg.tag == 2) {
+            message_set_cap(&back, badge_granted_cap);
+        }
+
+        (void)ipc_reply(sender, &back);
+    }
+
+    badge_done = true;
+    thread_exit();
+}
+
+static bool test_a_badge_says_who_asks(void)
+{
+    struct message msg = { .tag = 1, .badge = 123 }, reply = { 0 };
+    cap_t ep = ipc_endpoint_create(), five, passed, granted;
+    struct thread *server = thread_create_suspended("badges", badge_server, NULL);
+    struct thread *sender;
+    bool made, plain, badged, stays, travels, given, quiet, whole;
+    unsigned long give_up;
+
+    if (ep < 0 || server == NULL) {
+        return false;
+    }
+
+    badge_count = 0;
+    badge_again = 0;
+    badge_done = false;
+    five = ipc_cap_badge(ep, 5);
+    badge_server_cap = ipc_cap_grant(server, ep | CAP_SERVE);
+    badge_granted_cap = ipc_cap_grant(server, five);
+    thread_wake(server);
+
+    /* Not twice, not with nothing, and without the right to serve. */
+    made = five >= 0 && ipc_cap_badge(five, 6) == SYS_ERR_DENIED
+           && ipc_cap_badge(ep, 0) == SYS_ERR_DENIED
+           && ipc_receive(five, &reply, &sender, true, 0) == IPC_ERR_BAD_CAP
+           && ipc_cap_grant(server, five | CAP_SERVE) == IPC_ERR_BAD_CAP;
+
+    /* What the sender wrote counts for nothing, waited for or not. */
+    plain = ipc_call(ep, &msg, &reply) == IPC_OK && badge_seen[0] == 0 && reply.badge == 0;
+    badged = ipc_call(five, &msg, &reply) == IPC_OK && badge_seen[1] == 5 && reply.badge == 0;
+
+    /* Sent there and back, it is badged still, and at each end. */
+    message_set_cap(&msg, five);
+    stays = ipc_call(ep, &msg, &reply) == IPC_OK && badge_again == SYS_ERR_DENIED;
+    passed = message_get_cap(&reply);
+    message_set_cap(&msg, -1);
+    travels = passed >= 0 && ipc_call(passed, &msg, &reply) == IPC_OK && badge_seen[3] == 5;
+
+    /* And handed over at a start. */
+    msg.tag = 2;
+    given = ipc_call(ep, &msg, &reply) == IPC_OK;
+    granted = message_get_cap(&reply);
+    msg.tag = 1;
+    given = given && granted >= 0 && ipc_call(granted, &msg, &reply) == IPC_OK && badge_seen[5] == 5;
+
+    /* A pulse carries no badge, so none is sent through one. */
+    quiet = ipc_pulse(five, 1, 1) == IPC_ERR_BAD_CAP && ipc_pulse(passed, 1, 1) == IPC_ERR_BAD_CAP;
+
+    (void)ipc_endpoint_destroy(ep);
+    give_up = thread_deadline_in(4u * TICK_HZ);
+
+    while (!badge_done && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    whole = made && plain && badged && stays && travels && given && quiet && badge_done;
+
+    if (!whole) {
+        kputs("badge: made ");  kputu(made);
+        kputs(" plain ");       kputu(plain);
+        kputs(" badged ");      kputu(badged);
+        kputs(" stays ");       kputu(stays);
+        kputs(" travels ");     kputu(travels);
+        kputs(" given ");       kputu(given);
+        kputs(" quiet ");       kputu(quiet);
+        kputs("\n");
+    }
+
+    (void)ipc_cap_drop(thread_current(), ep);
+    (void)ipc_cap_drop(thread_current(), five);
+    (void)ipc_cap_drop(thread_current(), passed);
+    (void)ipc_cap_drop(thread_current(), granted);
+    return whole;
+}
+
+/*
+ * On another processor, in the same table: a badged capability dropped, one
+ * with no badge to another endpoint put in its slot, and back.
+ */
+static struct captable *badge_table;
+static volatile cap_t badge_five, badge_other;
+static volatile bool badge_stop, badge_stopped;
+static volatile unsigned badge_swaps;
+
+static void badge_swapper(void *arg)
+{
+    struct thread *self = thread_current();
+    struct captable *own = self->caps;
+
+    (void)arg;
+    self->caps = badge_table;
+
+    while (!badge_stop) {
+        cap_t at = ipc_cap_grant(self, badge_five);
+
+        (void)ipc_cap_drop(self, at);
+        at = ipc_cap_grant(self, badge_other);
+        (void)ipc_cap_drop(self, at);
+        badge_swaps++;
+    }
+
+    self->caps = own;
+    badge_stopped = true;
+    thread_exit();
+}
+
+static bool test_a_badge_is_not_lost_in_a_race(void)
+{
+    struct thread *self = thread_current();
+    cap_t ep = ipc_endpoint_create(), other = ipc_endpoint_create();
+    cap_t five = ipc_cap_badge(ep, 5), slot;
+    struct endpoint *mine = ipc_endpoint_of(ep, NULL);
+    unsigned lost = 0, seen = 0;
+    unsigned long give_up;
+
+    if (smp_online() < 2) {
+        (void)ipc_endpoint_destroy(ep);
+        (void)ipc_endpoint_destroy(other);
+        return true;
+    }
+
+    /* The slot the swapper will use: the first free one. */
+    slot = ipc_cap_grant(self, five);
+    (void)ipc_cap_drop(self, slot);
+
+    badge_table = self->caps;
+    badge_five = five;
+    badge_other = other;
+    badge_stop = badge_stopped = false;
+    badge_swaps = 0;
+
+    if (five < 0 || slot < 0 || thread_create_on(1, "badge-swap", badge_swapper, NULL) == NULL) {
+        return false;
+    }
+
+    give_up = thread_deadline_in(TICK_HZ);
+
+    /* No badge ever read with the endpoint only the badged one names. */
+    while (cpu_cycles() < give_up) {
+        struct endpoint *got = ipc_endpoint_of(slot, NULL);
+
+        lost += got == mine;
+        seen += got != NULL;
+    }
+
+    badge_stop = true;
+    give_up = thread_deadline_in(4u * TICK_HZ);
+
+    while (!badge_stopped && cpu_cycles() < give_up) {
+        thread_yield();
+    }
+
+    if (lost != 0 || seen == 0 || badge_swaps == 0) {
+        kputs("badge race: lost ");  kputu(lost);
+        kputs(" seen ");             kputu(seen);
+        kputs(" swaps ");            kputu(badge_swaps);
+        kputs("\n");
+    }
+
+    (void)ipc_endpoint_destroy(ep);
+    (void)ipc_endpoint_destroy(other);
+    (void)ipc_cap_drop(self, ep);
+    (void)ipc_cap_drop(self, five);
+    (void)ipc_cap_drop(self, other);
+    return lost == 0 && seen != 0 && badge_swaps != 0 && badge_stopped;
+}
+
 static bool test_ipc_call_and_reply(void)
 {
     struct message msg = { 0 };
@@ -12497,6 +12705,8 @@ static const struct test tests[] = {
     { "smp: a parent waits for children on other cores", test_a_parent_waits_for_children_on_other_processors },
     { "ipc: call and reply",                   test_ipc_call_and_reply },
     { "ipc: a pulse is sent without waiting",  test_a_pulse_is_sent_without_waiting },
+    { "ipc: a badge says who asks",            test_a_badge_says_who_asks },
+    { "ipc: a badge is not lost in a race",    test_a_badge_is_not_lost_in_a_race },
     { "ipc: a caller ends a watched sleep",    test_a_caller_ends_a_watched_sleep },
     { "ipc: a server is asked for",            test_a_server_is_asked_for },
     { "ipc: a server that left refuses",       test_a_server_that_left_refuses },

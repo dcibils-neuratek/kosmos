@@ -65,6 +65,11 @@ struct process;
 struct message {
     uint64_t tag;
 
+    /* The badge of the capability a request came through, written by the
+     * kernel on delivery whatever the sender put here (`SYS_CAP_BADGE`).
+     * Zero for a capability with none, for a reply and for a pulse. */
+    uint64_t badge;
+
     /*
      * A capability travelling with the message.
      *
@@ -267,6 +272,14 @@ struct cap {
      * without the lock cannot join one capability's right to another's
      * endpoint (`resolve_serving`). */
     struct endpoint *served;
+    /* A capability with a badge (`SYS_CAP_BADGE`) names its endpoint here and
+     * leaves `endpoint` NULL, so a reader without the lock cannot take one for
+     * a capability without. The badge goes wherever the capability goes. */
+    struct endpoint *badged;
+    uint64_t         badge;
+    /* Goes up before and after each change to the slot, so it is odd during
+     * one: what lets `read_badged` read the slot whole without the lock. */
+    uint64_t         changes;
 };
 
 struct captable {
@@ -452,6 +465,13 @@ int ipc_reply(struct thread *sender, const struct message *msg);
  * one that took the call's message.
  */
 int ipc_reply_token(uint64_t token, const struct message *msg);
+
+/*
+ * A second capability to the endpoint `index` names, with `badge` on it and
+ * without the right to serve. Refused with SYS_ERR_DENIED for a capability
+ * that has a badge already, so a badge cannot be changed or taken off.
+ */
+int ipc_cap_badge(cap_t index, uint64_t badge);
 
 /* For tests and inspection. */
 unsigned ipc_endpoints_in_use(void);

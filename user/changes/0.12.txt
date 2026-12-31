@@ -1,3 +1,8 @@
+0.12.544  31 December 2026
+Security: a server can tell who is asking
+    The first step towards each program reaching only its own folders. A
+    program's connection to a server can carry a mark that only Nebula writes.
+
 0.12.543  30 December 2026
 Mail: a sent message is never called unsent
     Mail could say a message was not sent, and keep it to send again, when the

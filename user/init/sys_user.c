@@ -38,7 +38,7 @@
 /* The two definitions of struct message are one contract written twice, so
  * the agreement is checked rather than assumed. A silent disagreement would
  * be read as a disagreement about the contents. */
-_Static_assert(sizeof(struct message) == 8 + 4 + MSG_BYTES + 4,
+_Static_assert(sizeof(struct message) == 8 + 8 + 4 + MSG_BYTES + 4,
                "struct message must match kernel/ipc.h");
 _Static_assert(sizeof(struct kosmos_pulse) == 16, "struct kosmos_pulse must match kernel/ipc.h");
 

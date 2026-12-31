@@ -786,7 +786,15 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * that finds nobody there; with 0 they queue again. The same right.
  */
 #define SYS_SERVER_LEFT 89  /* (cap, left)            -> 0 or error         */
-#define SYS_MAX         90
+/*
+ * **A badge on an endpoint capability** (`docs/confine.md` C1): a second
+ * capability to the same endpoint, without the right to serve, whose every
+ * request arrives with `badge` in the message. A server gives each client one
+ * and reads there who is asking; the kernel fills it in, so no client can
+ * write another's. Refused for a capability that has a badge, and for 0.
+ */
+#define SYS_CAP_BADGE   90  /* (cap, badge)           -> cap or error       */
+#define SYS_MAX         91
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1

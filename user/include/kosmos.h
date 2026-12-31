@@ -672,10 +672,18 @@ static inline void *kosmos_map_bytes(size_t bytes, size_t *pages_out)
 
 struct message {
     uint64_t tag;
+    uint64_t badge;             /* of the capability a request came through */
     uint32_t cap_plus_one;      /* a capability travelling with it, +1 */
     uint32_t length;
     uint8_t  data[MSG_BYTES];
 };
+
+/* A second capability to an endpoint, without the right to serve, whose
+ * requests arrive with `badge`, which is not 0 (`SYS_CAP_BADGE`). */
+static inline long kosmos_cap_badge(long cap, uint64_t badge)
+{
+    return sys2(SYS_CAP_BADGE, cap, (long)badge);
+}
 
 static inline long kosmos_endpoint(void)
 {

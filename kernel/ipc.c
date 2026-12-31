@@ -179,7 +179,10 @@ static struct endpoint *resolve_as(struct thread *t, cap_t index,
                                    unsigned *generation);
 static struct endpoint *resolve_serving(struct thread *t, cap_t index,
                                         unsigned *generation);
-static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation, bool serve);
+static struct endpoint *resolve_badged(struct thread *t, cap_t index,
+                                       unsigned *generation, uint64_t *badge);
+static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation, bool serve,
+                     uint64_t badge);
 static struct memobj *resolve_memory_as(struct thread *t, cap_t index,
                                         unsigned *generation, bool *readonly);
 static cap_t install_memory(struct thread *t, struct memobj *m,
@@ -221,18 +224,24 @@ static void message_copy(struct message *dst, const struct message *src)
  * far side - arrives as MSG_NO_CAP rather than failing the send. The message
  * is still a message; the receiver checks whether the capability it expected
  * came with it, exactly as it checks any other field.
+ *
+ * `badge` is that of the capability the message came through, in place of
+ * whatever the sender wrote.
  */
 static void message_deliver(struct thread *to, struct thread *from,
-                            const struct message *src, struct message *dst)
+                            const struct message *src, struct message *dst,
+                            uint64_t badge)
 {
     cap_t sending = message_get_cap(src);
 
     message_copy(dst, src);
+    dst->badge = badge;
     message_set_cap(dst, -1);
 
     if (sending >= 0) {
         unsigned generation = 0;
         bool serve = (sending & CAP_SERVE) != 0;
+        uint64_t carried = 0;
         struct endpoint *ep;
 
         /* The right to serve goes along only when asked for, and only from
@@ -242,13 +251,13 @@ static void message_deliver(struct thread *to, struct thread *from,
         serve = ep != NULL;
 
         if (ep == NULL) {
-            ep = resolve_as(from, sending, &generation);
+            ep = resolve_badged(from, sending, &generation, &carried);
         }
 
         /* With the generation the sender's slot held, not the object's now:
          * see `install`. */
         if (ep != NULL) {
-            message_set_cap(dst, install(to, ep, generation, serve));
+            message_set_cap(dst, install(to, ep, generation, serve, carried));
         } else {
             /*
              * Or a region of memory, which travels exactly the same way and
@@ -686,6 +695,10 @@ static struct endpoint *resolve_as(struct thread *t, cap_t index,
     if (slot != NULL && slot_kind(slot) == CAP_ENDPOINT) {
         struct endpoint *e = slot->endpoint;
 
+        if (e == NULL) {
+            e = slot->badged;
+        }
+
         /* Destroyed and the slot reused since, if the generations differ. */
         if (e != NULL && e->in_use && slot->generation == e->generation) {
             if (generation != NULL) {
@@ -697,6 +710,77 @@ static struct endpoint *resolve_as(struct thread *t, cap_t index,
     }
 
     return NULL;
+}
+
+/*
+ * The endpoint a badged capability names, and its badge, both from one
+ * moment. Another thread of the process may drop this capability and put
+ * another in its place while this reads: a slot that changed names nothing.
+ */
+static struct endpoint *read_badged(const struct cap *slot, unsigned *generation, uint64_t *badge)
+{
+    uint64_t before = __atomic_load_n(&slot->changes, __ATOMIC_ACQUIRE);
+    struct endpoint *e = slot->badged;
+    unsigned held = slot->generation;
+
+    *badge = slot->badge;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+
+    if ((before & 1) != 0 || __atomic_load_n(&slot->changes, __ATOMIC_RELAXED) != before
+        || e == NULL || !e->in_use || held != e->generation) {
+        return NULL;
+    }
+
+    if (generation != NULL) {
+        *generation = held;
+    }
+
+    return e;
+}
+
+/*
+ * The endpoint `index` names and the badge on that capability. One with no
+ * badge is known by which pointer names its endpoint, so reading it costs
+ * what it did.
+ */
+static struct endpoint *resolve_badged(struct thread *t, cap_t index,
+                                       unsigned *generation, uint64_t *badge)
+{
+    struct cap *slot = cap_slot(t->caps, index);
+    struct endpoint *e;
+
+    if (slot == NULL || slot_kind(slot) != CAP_ENDPOINT) {
+        return NULL;
+    }
+
+    e = __atomic_load_n(&slot->endpoint, __ATOMIC_RELAXED);
+
+    if (e == NULL) {
+        return read_badged(slot, generation, badge);
+    }
+
+    if (!e->in_use || slot->generation != e->generation) {
+        return NULL;
+    }
+
+    if (generation != NULL) {
+        *generation = slot->generation;
+    }
+
+    *badge = 0;
+    return e;
+}
+
+/* A slot about to change, and changed: the caller holds the table's lock. */
+static void slot_changes(struct cap *slot)
+{
+    __atomic_store_n(&slot->changes, slot->changes + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+}
+
+static void slot_changed(struct cap *slot)
+{
+    __atomic_store_n(&slot->changes, slot->changes + 1, __ATOMIC_RELEASE);
 }
 
 static struct endpoint *resolve(struct thread *t, cap_t index)
@@ -750,7 +834,8 @@ static unsigned slot_generation(struct thread *t, cap_t index)
  * matches the stranger. Carrying the sender's gives it one that is stale on
  * arrival, which is the right answer for something that no longer exists.
  */
-static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation, bool serve)
+static cap_t install(struct thread *t, struct endpoint *ep, unsigned generation, bool serve,
+                     uint64_t badge)
 {
     struct captable *c = t->caps;
     unsigned long flags;
@@ -763,12 +848,16 @@ again:
         struct cap *slot = cap_slot(c, i);
 
         if (slot->kind == CAP_NONE) {
-            slot->endpoint = ep;
+            slot_changes(slot);
+            slot->endpoint = badge == 0 ? ep : NULL;
+            slot->badged = badge != 0 ? ep : NULL;
+            slot->badge = badge;
             slot->memory = NULL;
             slot->irq = NULL;
             __atomic_store_n(&slot->served, serve ? ep : NULL, __ATOMIC_RELAXED);
             __atomic_store_n(&slot->generation, generation, __ATOMIC_RELEASE);
             slot_set_kind(slot, CAP_ENDPOINT);  /* last: see `slot_kind` */
+            slot_changed(slot);
             spin_unlock(&c->lock, flags);
             return i;
         }
@@ -1077,14 +1166,18 @@ static struct memobj *empty_slot(struct cap *slot)
 
     /* Emptied first, so a reader without the lock sees an empty slot rather
      * than one being taken apart (`slot_kind`). */
+    slot_changes(slot);
     slot_set_kind(slot, CAP_NONE);
     slot->endpoint = NULL;
+    slot->badged = NULL;
+    slot->badge = 0;
     slot->served = NULL;
     slot->memory = NULL;
     slot->irq = NULL;
     slot->object = NULL;
     slot->generation = 0;
     slot->readonly = false;
+    slot_changed(slot);
 
     return m;
 }
@@ -1228,7 +1321,7 @@ again:
         ep->awaiting_reply = NULL;
         spin_unlock(&ep->lock, flags);
 
-        index = install(self, ep, ep->generation, true);
+        index = install(self, ep, ep->generation, true, 0);
 
         if (index < 0) {
             flags = spin_lock(&ep->lock);
@@ -1251,15 +1344,16 @@ again:
 cap_t ipc_cap_grant(struct thread *to, cap_t from_index)
 {
     unsigned generation = 0;
+    uint64_t badge = 0;
     struct endpoint *ep;
     struct memobj *m;
 
     if (from_index > 0 && (from_index & CAP_SERVE) != 0) {
         ep = resolve_serving(thread_current(), from_index & ~CAP_SERVE, &generation);
-        return ep != NULL ? install(to, ep, generation, true) : IPC_ERR_BAD_CAP;
+        return ep != NULL ? install(to, ep, generation, true, 0) : IPC_ERR_BAD_CAP;
     }
 
-    ep = resolve_as(thread_current(), from_index, &generation);
+    ep = resolve_badged(thread_current(), from_index, &generation, &badge);
 
     /*
      * **Or a region**, with a reference of its own: what a process starting
@@ -1280,7 +1374,25 @@ cap_t ipc_cap_grant(struct thread *to, cap_t from_index)
     /* The index the recipient gets is unrelated to the one the granter used.
      * An index is meaningful only inside the table it came from, which is
      * what stops one from being guessed or forged elsewhere. */
-    return install(to, ep, generation, false);
+    return install(to, ep, generation, false, badge);
+}
+
+int ipc_cap_badge(cap_t index, uint64_t badge)
+{
+    struct thread *self = thread_current();
+    unsigned generation = 0;
+    uint64_t has = 0;
+    struct endpoint *ep = resolve_badged(self, index, &generation, &has);
+
+    if (ep == NULL) {
+        return IPC_ERR_BAD_CAP;
+    }
+
+    if (has != 0 || badge == 0) {
+        return SYS_ERR_DENIED;
+    }
+
+    return install(self, ep, generation, false, badge);
 }
 
 /* Wakes a thread out of an IPC wait with a result. */
@@ -1506,7 +1618,8 @@ static void lend_to_server(struct endpoint *ep, unsigned band)
 int ipc_call(cap_t index, const struct message *msg, struct message *reply)
 {
     struct thread *self = thread_current();
-    struct endpoint *ep = resolve(self, index);
+    uint64_t badge = 0;
+    struct endpoint *ep = resolve_badged(self, index, NULL, &badge);
     struct thread *receiver;
     unsigned long  epflags;
 
@@ -1554,7 +1667,7 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
          * The message is already gone, so this thread goes straight onto the
          * reply queue and never touches the sender queue at all.
          */
-        message_deliver(receiver, self, msg, &receiver->ipc.msg);
+        message_deliver(receiver, self, msg, &receiver->ipc.msg, badge);
         receiver->ipc.peer = self;
         self->ipc.replier = receiver->process;
 
@@ -1608,6 +1721,7 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
          * is actually taken. Being on both at once would corrupt them both,
          * because they share the `ipc.next` link.
          */
+        self->ipc.msg.badge = badge;
         queue_push(&ep->senders, self);
 
         /* Before the watcher is woken, so that it is queued at this band. */
@@ -1647,6 +1761,7 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
     }
 
     message_copy(reply, &self->ipc.msg);
+    reply->badge = 0;
     return IPC_OK;
 }
 
@@ -1654,6 +1769,7 @@ int ipc_call(cap_t index, const struct message *msg, struct message *reply)
 static void pulse_into(struct message *msg, const struct pulse *pl)
 {
     msg->tag = MSG_TAG_PULSE;
+    msg->badge = 0;
     msg->cap_plus_one = 0;
     msg->length = sizeof(*pl);
     memcpy(msg->data, pl, sizeof(*pl));
@@ -1663,12 +1779,13 @@ static void pulse_into(struct message *msg, const struct pulse *pl)
  * **A pulse sent: handed to a receiver already waiting, or kept** - merged
  * into one of its code, or a slot of its own - and the sender never waits.
  * Whoever holds a capability to the endpoint may pulse it, as whoever holds
- * one may call it; nothing more is needed and nothing less is allowed.
+ * one may call it, but not through a badged one: a pulse has nowhere to
+ * carry a badge, and would arrive as if sent by somebody with none.
  */
 int ipc_pulse(cap_t index, uint32_t code, uint64_t value)
 {
     unsigned generation = 0;
-    struct endpoint *ep = resolve_as(thread_current(), index, &generation);
+    struct endpoint *ep = ipc_endpoint_of(index, &generation);
 
     if (ep == NULL) {
         return IPC_ERR_BAD_CAP;
@@ -1679,7 +1796,10 @@ int ipc_pulse(cap_t index, uint32_t code, uint64_t value)
 
 struct endpoint *ipc_endpoint_of(cap_t index, unsigned *generation)
 {
-    return resolve_as(thread_current(), index, generation);
+    uint64_t badge = 0;
+    struct endpoint *ep = resolve_badged(thread_current(), index, generation, &badge);
+
+    return badge == 0 ? ep : NULL;
 }
 
 int ipc_pulse_endpoint(struct endpoint *ep, unsigned generation,
@@ -1777,7 +1897,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
          * reply, so it moves from one queue to the other. `queue_pop` above
          * already took it off the sender queue.
          */
-        message_deliver(self, s, &s->ipc.msg, msg);
+        message_deliver(self, s, &s->ipc.msg, msg, s->ipc.msg.badge);
         *sender = s;
         s->ipc.peer = self;
         s->ipc.replier = self->process;
@@ -1907,6 +2027,7 @@ int ipc_receive(cap_t index, struct message *msg, struct thread **sender,
     }
 
     message_copy(msg, &self->ipc.msg);
+    msg->badge = self->ipc.msg.badge;
     *sender = self->ipc.peer;
     return IPC_OK;
 }
@@ -2165,7 +2286,7 @@ static int reply_to(struct thread *sender, const uint32_t *call,
 
         queue_remove(&ep->awaiting_reply, sender);
 
-        message_deliver(sender, thread_current(), msg, &sender->ipc.msg);
+        message_deliver(sender, thread_current(), msg, &sender->ipc.msg, 0);
         deliver(sender, IPC_OK);
 
         spin_unlock(&ep->lock, epflags);

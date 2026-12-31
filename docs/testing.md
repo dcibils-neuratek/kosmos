@@ -56095,3 +56095,18 @@ taken it, whether the goodbye comes or not.
 `tools/test_lastwords.lua`, nine checks on the Mac, has the last words and the closing arrive together: six of its
 first seven failed on the old code. The suites' own mail server now closes without a goodbye, on which the old image
 fails `x86-mail-4` every time and the new one passes its 23 checks.
+
+## 18.1456 A badge on a capability (0.12.544, 31 December 2026)
+
+`confine.md` C1: `SYS_CAP_BADGE`, a second capability to an endpoint whose every request arrives with a number the
+kernel writes. Two kernel tests, 239 on x86-64 and 241 on AArch64:
+
+- **who asks**: the badge arrives whether the server was waiting or not, a number the sender wrote does not, the badge
+  goes along in a message, in a reply and in a grant, it cannot be set twice or be 0, the right to serve does not come
+  with it, and no pulse goes through it;
+- **a race**: a second processor swaps a badged capability and a plain one in one slot for a second while the first
+  reads it, 2.5 million reads and 1.5 million swaps. With the check on the slot's changes taken out, a badge was lost
+  832 times; with it, never.
+
+`ipc_roundtrip` went from 72.965 to 76.030 at first, 4.2%, over the limit of 2. Every request read the slot's change
+count. A badged capability now names its endpoint in a field of its own and only it pays: 74.216, 1.7%.

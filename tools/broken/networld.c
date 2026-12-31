@@ -20,6 +20,7 @@
 
 struct message {                    /* `user/include/kosmos.h`'s */
     uint64_t tag;
+    uint64_t badge;
     uint32_t cap_plus_one;
     uint32_t length;
     uint8_t  data[2048];

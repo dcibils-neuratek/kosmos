@@ -110,7 +110,7 @@ consent step (`per-launcher permissions`, roadmap) asks the person.
 
 ## How it works
 
-### C1. A badge on an endpoint capability (Nebula)
+### C1. A badge on an endpoint capability (Nebula) - built, 0.12.544
 
 A capability to an endpoint may carry a 64-bit word, the badge. The
 kernel puts it in every message sent through that capability, in a field
@@ -124,6 +124,16 @@ answering from it.
   region keeps it read-only.
 - `struct message` gains a `badge` field the kernel fills on delivery.
   Every image is rebuilt, which `protostamp` already enforces.
+
+Two things the drawing had missed, found as it was built:
+
+- **A pulse carries no badge**, since pulses of one code are merged, so none
+  is sent through a badged capability. Without that a confined program could
+  tell `diskfs` that another process had ended.
+- **A badge is read with its endpoint or not at all.** Two threads of one
+  program can drop a capability and put another in its slot while the kernel
+  reads it, and a badge missed then would be full access. A badged capability
+  names its endpoint in a field of its own, and its slot counts its changes.
 
 This is seL4's badged endpoint, and a small change to `ipc.c` and the
 capability table. The kernel learns nothing about files: a badge is a number a
