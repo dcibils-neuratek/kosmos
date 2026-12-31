@@ -4394,6 +4394,11 @@ local function new_namespace()
     return line and IMAGES.folders(program, line) or false
   end
 
+  -- The folder `file` is in, to read, when `program` steps through folders.
+  function ns.beside(program, file)
+    return IMAGES.beside(IMAGES.declared(ns, program, ns.getattr(program)), file)
+  end
+
   -- What `ns.narrow` made, mounted path by path. A folder above one of them
   -- is made up by this table, and lists only what is mounted below it.
   function ns.mount_narrowed(cap, given)
@@ -5752,10 +5757,22 @@ function IMAGES.folders(path, line)
 
     local read = folder:match("^(.-)%s+read$")
 
-    if folder ~= "none" and folder ~= "" then add(read and "r" or "w", read or folder) end
+    if folder ~= "none" and folder ~= "neighbours" and folder ~= "" then add(read and "r" or "w", read or folder) end
   end
 
   return paths
+end
+
+-- The folder a file is in, to read, for a program whose line says
+-- `neighbours`: it steps through the files beside the one it opens. Nil for a
+-- file in `/Home` itself, whose folder is everything, or in the system's.
+function IMAGES.beside(line, file)
+  if not line or not (line .. ","):find("neighbours%s*,") then return nil end
+
+  local folder = file:match("^(/Home/.+)/[^/]+$")
+  local top = folder and folder:lower():match("^/home/([^/]+)")
+
+  if top and top ~= "system" and top ~= "library" and top ~= "preferences" then return "r" .. folder end
 end
 
 -- Whether `list` reaches `path`: "w", "r" or nil.
@@ -5897,6 +5914,10 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker)
 
   for _, file in ipairs(files) do
     give((asker and IMAGES.reaches(asker, file) or "w") .. file)
+
+    local folder = IMAGES.beside(line, file)
+
+    if folder and (not asker or IMAGES.reaches(asker, folder:sub(2))) then give(folder) end
   end
 
   return ns.narrow(paths, true)

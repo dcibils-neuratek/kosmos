@@ -56321,3 +56321,11 @@ document from Open Recent, which opens although Write cannot reach it by
 itself. Then it types a letter, waits for Write to keep a copy, ends Write,
 and opens the document again: Write offers the kept copy. No suite had
 covered that before.
+
+## 18.1469 Preview, and programs that step through a folder (0.12.557)
+
+`x86-confine` starts a program whose line says `neighbours` with a file of
+`/Home/Album` and one of `/Home` itself. It reads and lists the album and
+changes only the file it was given. It reads nothing else in `/Home`.
+`x86-handed` does the same through the Open window. `x86-preview` and
+`x86-previewwords` pass unchanged with Preview held.

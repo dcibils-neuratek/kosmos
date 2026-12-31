@@ -9,6 +9,9 @@ two files onto Taker and copies two more, which Taker pastes. Taker has to
 read and write what Giver gave, and of what Sly gave only the file Sly
 reaches itself.
 
+`Steps` steps through folders: the panel gives it the file a person chose, and
+the folder of that file to read.
+
 Usage: run_handed.py IMAGE
 """
 
@@ -77,7 +80,37 @@ win:add(root)
 win:run()
 '''
 
+# A program whose line says `neighbours`: a press opens the panel.
+STEPS = r'''-- kosmos: folders neighbours
+-- kosmos: application
+for _ = 1, 400 do
+  if fs.getattr("/Running/wm") then break end
+  sys.sleep(25)
+end
+
+sys.sleep(1000)
+
+local ui = use("/Kosmos/Libraries/ui.lua")
+local win = ui.window{ title = "Steps", w = 260, h = 160, x = 1300, y = 500 }
+local root = ui.view{ x = 0, y = 0, w = 260, h = 160 }
+
+function root:mouse(action)
+  if action ~= "press" then return false end
+
+  use("/Kosmos/Libraries/panel.lua").open{ start = "/Home/Private", title = "Step", on_choose = function(path)
+    print("STEPS " .. path .. ", beside it " .. tostring(fs.read("/Home/Private/a2.txt")) .. ", "
+          .. (fs.write("/Home/Private/a2.txt", "x") and "changed" or "not changed") .. ", elsewhere "
+          .. tostring(fs.read("/Home/Papers/mine1.txt")))
+  end }:run()
+  return true
+end
+
+win:add(root)
+win:run()
+'''
+
 FILES = {
+    "/Home/steps.lua": STEPS,
     "/Home/taker.lua": ("-- kosmos: folders none\n-- kosmos: application\n"
                         "local NAME, X, DRAGS, COPIES = 'Taker', 900\n" + WINDOW),
     "/Home/giver.lua": ("-- kosmos: application\nlocal NAME, X = 'Giver', 100\n"
@@ -135,11 +168,11 @@ def main():
 
     try:
         guest.wait_for("kosmos>", "a prompt")
-        for name in ("taker", "giver", "sly"):
+        for name in ("taker", "giver", "sly", "steps"):
             guest.type("run /Home/%s.lua &" % name)
             time.sleep(0.3)
         guest.type("wm")
-        for title in ("Taker", "Giver", "Sly"):
+        for title in ("Taker", "Giver", "Sly", "Steps"):
             guest.wait_for("wm: window %s at " % title, "the window %s" % title)
         time.sleep(2)
 
@@ -159,6 +192,18 @@ def main():
             guest.mouse_button(False)
             guest.wait_for("TOOK paste all", "the paste", since)
             time.sleep(0.5)
+
+        since = len(guest.seen)
+        press("Steps")
+        guest.mouse_button(False)
+        guest.wait_for("panel: open at ", "the panel", since)
+        time.sleep(1)
+        guest.sendkey("ret")
+        guest.wait_for("STEPS ", "the file chosen", since)
+        time.sleep(0.5)
+        guest._read_available()
+        if "STEPS /Home/Private/a 1.txt, beside it drop, not changed, elsewhere nil" not in guest.seen:
+            failed.append("a program that steps through folders: " + guest.wait_for_line("STEPS ", "its line", since))
     except R.Failure as e:
         failed.append(str(e)[:600])
     finally:
@@ -176,12 +221,12 @@ def main():
         for f in failed:
             print("handed: FAIL: " + f)
         print("\n".join(l for l in guest.seen.splitlines()
-                        if re.search(r"TOOK|Giver|Sly|Taker|panel|rror|traceback", l))[-4000:])
+                        if re.search(r"TOOK|STEPS|Giver|Sly|Taker|panel|rror|traceback", l))[-4000:])
         print("FAIL: files dropped on a held program and pasted into it")
         return 1
 
     print("PASS: %d files dropped on a held program or pasted into it: it reads and changes them, but for "
-          "those their source does not reach" % len(WANT))
+          "those their source does not reach; one that steps through folders reads beside the file chosen" % len(WANT))
     return 0
 
 

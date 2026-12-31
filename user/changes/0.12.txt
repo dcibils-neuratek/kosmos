@@ -1,3 +1,7 @@
+0.12.557  31 December 2026
+Preview: changes no file but the one you open
+    It reads the others in that folder, so you can still step through them.
+
 0.12.556  31 December 2026
 Kosmos Write: reaches only the documents you open
     Save and Export ask where a new file goes, with its name filled in.

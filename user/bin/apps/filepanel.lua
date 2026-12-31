@@ -61,7 +61,7 @@ if q.mode == "given" then return hand_all(q.paths) end
 
 -- Hands `path` to the program that asked. One held to its folders gets a
 -- capability to it, to change unless `how` is "r", or none when it reaches it
--- already.
+-- already. One that steps through folders gets the file's folder to read.
 local function hand(path, as, how)
   local answer, cap = { type = "panel_answer", chosen = path, as = as }, nil
   local held, why = fs.held(q.asker)
@@ -70,7 +70,7 @@ local function hand(path, as, how)
     print("filepanel: " .. tostring(why))
     answer.chosen = nil
   elseif held and path:sub(1, 6) == "/Home/" and fs.reaches(held, path) ~= "w" then
-    cap, answer.given = fs.narrow({ (how or "w") .. path })
+    cap, answer.given = fs.narrow({ (how or "w") .. path, fs.beside(q.program, path) })
 
     if not cap or not fs.narrow_for(cap, q.asker) then
       print("filepanel: couldn't hand over the file: " .. tostring(answer.given))

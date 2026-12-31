@@ -391,6 +391,17 @@ PDF or a Word file beside the document without asking. It asks now, and fills
 in the name. A Word file it opens gets no path of its own until Save asks for
 one.
 
+**A program that steps through a folder says `neighbours`** (0.12.557,
+Preview the first). With the file it is started with, or that a person
+chooses, it gets that file's folder to read, and what is below it. A file in
+`/Home` itself brings no folder, nor does one in `System`, `Library` or
+`Preferences`. A held program that starts such an application passes on a
+folder only when it reaches that folder.
+
+The limit of it: a person steps from the file they opened to another one, and
+opens that one in the Text Editor. The Text Editor gets it to read only, as
+Preview has it, and the person has to save under another name.
+
 The Text Editor and the PDF Viewer have their lines now. What the Text Editor
 gives up: a link to a file beside the document opens the panel in that folder
 instead of the file. Show in Tracker still works, because a held program may

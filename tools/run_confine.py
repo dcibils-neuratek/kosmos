@@ -61,6 +61,18 @@ CASES = [
     ("that program ran", "can", 'fs.read("/Home/Papers/told")'),
 ]
 
+# A program whose line says `neighbours`, started with a file of /Home/Album
+# and one of /Home itself.
+BESIDE = [
+    ("reads a file beside the one it opened", "can", 'fs.read("/Home/Album/two.txt") == "two"'),
+    ("lists that folder", "can", 'has("/Home/Album", "two.txt")'),
+    ("changes a file beside it", "cannot", 'fs.write("/Home/Album/two.txt", "x")'),
+    ("changes the file it opened", "can", 'fs.write("/Home/Album/one.txt", "new")'),
+    ("reads a private file", "cannot", 'fs.read("/Home/Private/secret.txt")'),
+    ("reads the other file it opened", "can", 'fs.read("/Home/alone.txt") == "alone"'),
+    ("reads a file beside that one, in /Home", "cannot", 'fs.read("/Home/held.lua")'),
+]
+
 # What the one that declares nothing cannot do either: the disk knows no
 # `..`, and only a held program's library is made for it.
 NEVER = [i for i, case in enumerate(CASES) if case[0].startswith(("climbs", "writes its own library"))]
@@ -228,6 +240,10 @@ def main():
     put("/Home/loose.lua", program("loose", "-- A program that declares nothing.\n"))
     put("/Home/heldasks.lua", program("heldasks", "-- kosmos: folders Papers\n", ASKED, ASKING))
     put("/Home/looseasks.lua", program("looseasks", "", ASKED, ASKING))
+    put("/Home/beside.lua", program("beside", "-- kosmos: folders neighbours\n", BESIDE))
+    put("/Home/Album/one.txt", "one")
+    put("/Home/Album/two.txt", "two")
+    put("/Home/alone.txt", "alone")
     put("/Home/Papers/reader.lua", 'fs.write("/Home/Papers/" .. args, tostring(fs.read("/Home/Private/secret.txt")))\n')
     put("/Home/Papers/mine.txt", "mine")
     put("/Home/Papers/move.txt", "move")
@@ -257,6 +273,10 @@ def main():
             since = len(guest.seen)
             guest.type("run /Home/%s.lua /Home/Private/given.txt \"/Home/Private/given too.txt\"" % name)
             guest.wait_for("CONFINED done", "%s's last line" % name, since)
+
+        since = len(guest.seen)
+        guest.type("run /Home/beside.lua /Home/Album/one.txt /Home/alone.txt")
+        guest.wait_for("CONFINED done", "beside's last line", since)
 
         # The desktop takes the keyboard, so they are started first.
         guest.type("run /Home/heldasks.lua &")
@@ -302,6 +322,12 @@ def main():
             if got != due:
                 fails.append("%s %s: %s, where %s was due" % (name, what, got, due))
 
+    for i, (what, want, _) in enumerate(BESIDE):
+        got = re.search(r"^BESIDE %d (\S+)" % i, first, re.M)
+
+        if not got or got.group(1) != want:
+            fails.append("beside %s: %s, where %s was due" % (what, got and got.group(1), want))
+
     for name, said in (("heldasks", first), ("looseasks", asked)):
         for i, (what, want, _) in enumerate(ASKED):
             got = re.search(r"^%s %d (\S+)" % (name.upper(), i), said, re.M)
@@ -318,12 +344,12 @@ def main():
 
     if fails:
         print("\n".join("  " + f for f in fails))
-        print("FAIL: %d of %d" % (len(fails), 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
+        print("FAIL: %d of %d" % (len(fails), len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
         sys.exit(1)
 
     print("PASS: %d checks: a program held to its folders reaches those alone, one that declares "
           "none reaches them all, and the image says the folders of all %d that declare them"
-          % (2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
+          % (len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
 
 
 if __name__ == "__main__":
