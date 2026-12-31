@@ -7158,6 +7158,8 @@ end
 -- for `SECRET_FOR`.
 --
 function CLIP.put(req, cap, trusted)
+  local from = sys.sender()
+
   local function done(answer)
     if cap and cap >= 0 then sys.release(cap) end
     return answer
@@ -7233,6 +7235,8 @@ function CLIP.put(req, cap, trusted)
 
   if CLIP.cap then sys.release(CLIP.cap) end
 
+  -- What whoever copied the files reaches: a paste hands over no more.
+  CLIP.reach = kinds.files and OUT.reach_of(from and from.id)
   CLIP.cap, CLIP.kinds, CLIP.serial = own, kinds, CLIP.serial + 1
 
   CLIP.leaves_at = req.secret == true and sys.ticks() + CLIP.SECRET_FOR or nil
@@ -7289,6 +7293,13 @@ function CLIP.get(req, cap, trusted)
   local copied, oops = sys.region_copy(cap, 0, CLIP.cap, k.at, k.bytes)
 
   if not copied then return done({ ok = false, error = tostring(oops) }) end
+
+  if kind == "files" then
+    local from = sys.sender()
+    local text = k.bytes > 0 and sys.region_read(CLIP.cap, k.at, math.min(k.bytes, 65536)) or ""
+
+    if from then OUT.panels.offer(from.id, text, CLIP.reach) end
+  end
 
   return done({ ok = true, kind = kind, bytes = k.bytes, w = k.w, h = k.h, cut = k.cut,
                 serial = CLIP.serial })
@@ -9421,11 +9432,20 @@ end
 
 -- The Open and Save window for a program that asks (`docs/confine.md` C6).
 OUT.panels = use("/Kosmos/Libraries/wm/panels.lua"){
+  reaches = fs.reaches,
   counter_hz = COUNTER_HZ,
   launch = function(program, tell)
     handlers.launch({ program = program, wait = false, quiet = true, unlisted = true, tell = tell })
   end,
 }
+
+-- What process `pid` reaches of `/Home`, or false for all of it. One that
+-- nobody can tell about reaches nothing.
+function OUT.reach_of(pid)
+  local list = pid and fs.held(pid)
+
+  return list == nil and {} or list
+end
 
 -- Asks a window to close, as its close button does: one that is listening
 -- tidies up and goes, and one that is not is ended after `close_grace`. A

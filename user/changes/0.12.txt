@@ -1,3 +1,7 @@
+0.12.555  31 December 2026
+Security: drop or paste a file into a program held to its folders
+    The program gets the files you dropped or pasted, and nothing beside them.
+
 0.12.554  31 December 2026
 Security: the Text Editor and the PDF Viewer reach only the files you open
     They read their own settings and the documents you choose, and nothing

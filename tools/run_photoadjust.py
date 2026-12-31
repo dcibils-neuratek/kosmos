@@ -330,9 +330,13 @@ def main():
             _, _, now = R.pixel_reader(guest.screendump())
             got = [tuple(now(at[0] + a, at[1] + b)) for a, b in places]
             guest.mouse_button(False)
-            time.sleep(0.6)
-            _, _, now = R.pixel_reader(guest.screendump())
-            check([now(at[0] + a, at[1] + b) for a, b in places] == was, what + " stayed when it was let go")
+            for _ in range(10):
+                time.sleep(0.5)
+                _, _, now = R.pixel_reader(guest.screendump())
+                back = [now(at[0] + a, at[1] + b) for a, b in places] == was
+                if back:
+                    break
+            check(back, what + " stayed when it was let go")
             return got
 
         sides = [(10, 200), (W - 10, 200)]

@@ -56298,3 +56298,16 @@ file it was given, and no other folder.
 
 The Text Editor in that suite now has a `folders` line, so its letter is
 opened, saved and remembered through the panel alone.
+
+## 18.1467 Files dropped and pasted into a held program (0.12.555)
+
+`x86-handed` opens three windows and works them with the mouse. The first is
+held to no folder. The second reaches all of `/Home`: it drags two files onto
+the first and copies two more, which the first pastes. The first reads and
+changes all four. The third is held to `/Home/Papers` and does the same with
+one file of its own and one of `/Home/Private` each time. The first gets the
+two from Papers and can't read or change the private ones, so a held program
+can't pass on a file it does not reach.
+
+`tools/test_panels.lua` checks the same rule on the Mac, and that many files
+go over in groups.

@@ -231,7 +231,7 @@ Mail `/Home/Mail`, Chat `/Home/Chat`, Music `/Home/Music`, Photo Viewer
 `/Home/Photos`, the Screen Recorder `/Home/Captures`, the SNES `/Home/roms`,
 Windows `/Home/Downloads` and its shared folders.
 
-### C5. Drops carry a door
+### C5. Drops carry a door - built 0.12.555
 
 A drag from Tracker carries paths today, and the window that takes it
 reads them through its own `/Home`. With confinement it cannot. So the
@@ -240,6 +240,20 @@ dropped paths, read and write, and the drop carries that capability. The
 window manager passes it on with the `drop` event, and the window mounts
 it. The paths in the event stay the same, so `windows.lua`'s `copy_in`
 and Mail's attach work unchanged.
+
+**As built**, the source narrows nothing, because the panel's program already
+hands files over (C6). The window manager notes which files a person dropped
+on a window or pasted into it, and what their source reaches
+(`panels.offer`). `wmproto` then asks for them before the program hears of
+the drop or the paste (`panel.given`), and `filepanel.lua` gives a capability
+to those files. No application changes a line.
+
+- A source held to its folders passes on only what it reaches, and only as it
+  reaches it. For a copy this is looked up when the copy is made, since the
+  source may have ended before the paste.
+- The files go over in groups, because one capability takes about a thousand
+  bytes of paths.
+- A program that is not held asks for nothing.
 
 ### C5b. What a held program may ask of others - built 0.12.548
 

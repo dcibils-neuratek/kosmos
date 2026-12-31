@@ -696,6 +696,7 @@ SUITES = [
     # the cable off and on, DHCP or typed in, kept across a stack restart.
     Suite("x86-netsettings", ["python3", "tools/run_netsettings.py", X86]),
     Suite("x86-handover", ["python3", "tools/run_handover.py", X86]),
+    Suite("x86-handed", ["python3", "tools/run_handed.py", X86]),
     Suite("x86-panel", ["python3", "tools/run_panel.py", X86]),
     Suite("x86-language", ["python3", "tools/run_language.py", X86]),
     Suite("x86-connections", ["python3", "tools/run_connections.py", X86]),

@@ -192,6 +192,10 @@ function wmproto.poll(handle, wait_ticks)
     wait_ticks = wait_ticks or 0,
   })
 
+  for _, ev in ipairs(fs.confined and reply and reply.events or {}) do
+    if ev.type == "drop" and ev.kind == "files" then use("/Kosmos/Libraries/panel.lua").given() end
+  end
+
   local win = wmproto.banded[handle]
 
   if win and reply and reply.events then win:band_events(reply.events) end
@@ -397,6 +401,7 @@ function wmproto.paste_into(kind)
       R.free(r)
 
       if kind == "picture" then return nil end
+      if kind == "files" and fs.confined then use("/Kosmos/Libraries/panel.lua").given() end
       return text, got.cut
     end
 

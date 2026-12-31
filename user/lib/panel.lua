@@ -83,6 +83,22 @@ function panel.again(path)
   return got
 end
 
+-- The files a person just dropped on this program or pasted into it.
+-- `wmproto` calls it before the program hears of them.
+function panel.given()
+  if not fs.confined then return end
+
+  local more
+
+  repeat
+    local r = fs.send(WM, { type = "panel", mode = "given" })
+    local a = r and fs.send(WM, { type = "panel_wait" })
+
+    if a and a.passed then fs.mount_given(a.passed, a.given) end
+    more = r and r.more
+  until not more
+end
+
 function panel.save(spec)  return ask(spec, "save") end
 function panel.open(spec)  return ask(spec, "open") end
 function panel.folder(spec) return ask(spec, "folder") end

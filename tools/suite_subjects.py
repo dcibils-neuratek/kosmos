@@ -510,6 +510,10 @@ suite("x86-handover", "core", [NET, "files:user/servers/netprobe.c", "files:user
                                "files:tools/run_handover.py"],
       "run_handover.py: a cable that reaches no internet hands over to Wi-Fi, is asked again, and takes "
       "over when it answers")
+suite("x86-handed", "core", [DISK, WM, "app:filepanel", "lib:panel.lua", "lib:wmproto.lua", "files:user/lib/wm/panels.lua",
+                             "files:user/lib/wm/pointer.lua", "files:tools/run_handed.py"],
+      "run_handed.py: files dropped on a held program and pasted into it - it gets those, but for the ones their "
+      "source does not reach")
 suite("x86-panel", "core", [DISK, WM, "app:filepanel", "app:texteditor", "lib:panel.lua", "lib:panelview.lua",
                             "lib:sidebar.lua", "files:user/lib/wm/panels.lua", "files:user/lib/wm/consent.lua",
                             "files:tools/run_panel.py"],

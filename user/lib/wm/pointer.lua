@@ -504,6 +504,12 @@ return function(ctx)
         PT.outline = nil
 
         if onto and onto.drops then
+          local source = by_handle[PT.drag.from]
+
+          if PT.drag.kind == "files" and onto.pid then
+            OUT.panels.offer(onto.pid, PT.drag.payload, OUT.reach_of(source and source.pid))
+          end
+
           post(onto, { type = "drop", kind = PT.drag.kind, payload = PT.drag.payload,
                        x = nx - onto.x, y = ny - onto.y })
 

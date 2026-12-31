@@ -33,6 +33,32 @@ end
 
 local answered = false
 
+-- Hands over the files a person dropped or pasted, each "r" or "w" and its
+-- path, those the program does not reach already.
+local function hand_all(paths)
+  local held, wanted = fs.held(q.asker), {}
+  local answer, cap = { type = "panel_answer" }, nil
+
+  for _, p in ipairs(held and paths or {}) do
+    local has = fs.reaches(held, p:sub(2))
+
+    if has ~= "w" and has ~= p:sub(1, 1) then wanted[#wanted + 1] = p end
+  end
+
+  if wanted[1] then
+    cap, answer.given = fs.narrow(wanted)
+
+    if not cap or not fs.narrow_for(cap, q.asker) then
+      print("filepanel: couldn't hand over the files: " .. tostring(answer.given))
+      answer.given, cap = nil, nil
+    end
+  end
+
+  fs.send(WM, answer, cap)
+end
+
+if q.mode == "given" then return hand_all(q.paths) end
+
 -- Hands `path` to the program that asked. One held to its folders gets a
 -- capability to it, to change unless `how` is "r", or none when it reaches it
 -- already.

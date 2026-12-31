@@ -13,6 +13,9 @@ sys = {
 
 local panels = dofile("user/lib/wm/panels.lua"){
   counter_hz = 10, launch = function(_, t) tell = t end,
+  reaches = function(list, path)
+    for _, p in ipairs(list) do if path:sub(1, #p - 1) == p:sub(2) then return p:sub(1, 1) end end
+  end,
 }
 
 local checks = 0
@@ -90,5 +93,29 @@ now = now + 20
 panels.step()
 running[3] = { id = 7 }
 check(panels.asked(shown).ok and not panels.asked(other).ok, "the one that remembered is over")
+
+-- Files a person dropped or pasted: only what their source reaches.
+check(not panels.ask(app, { mode = "given" }).ok, "files nobody dropped")
+panels.offer(5, "/Home/in/a\n/Home/out/b\n/Home/read/c\n/Home/in/../out/b", { "w/Home/in", "r/Home/read" })
+check(panels.ask(app, { mode = "given" }).ok and not panels.ask(shown, { mode = "given" }).ok, "asked by another")
+tell(true, 6)
+check(table.concat(panels.asked(shown).paths, " ") == "w/Home/in/a r/Home/read/c", "what the source reaches")
+check(not panels.ask(app, { mode = "given" }).ok, "given twice")
+
+local many = {}
+for i = 1, 40 do many[i] = ("/Home/in/a picture with a long name %d.jpg"):format(i) end
+panels.offer(5, table.concat(many, "\n"), false)
+
+local seen, more = 0, true
+
+while more do
+  more = panels.ask(app, { mode = "given" }).more
+  tell(true, 6)
+  local paths = panels.asked(shown).paths
+  check(#table.concat(paths, " ") < 1000, "too many at once")
+  seen = seen + #paths
+end
+
+check(seen == 40, "all of them went over")
 
 print(("PASS: %d checks of the Open and Save window's requests"):format(checks))
