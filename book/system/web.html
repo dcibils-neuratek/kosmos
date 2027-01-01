@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The web - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="sandboxes.html">Next: Sandboxes</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>The web</h1>
+
+<p class="lead">Kosmos's browser is JetSki, and JetSki is WebKit, the same
+engine Safari and GNOME's browser use, ported to a system that is not
+POSIX and never will be. This chapter explains how a browser of several million
+lines runs on Kosmos without Kosmos turning into Unix, and what it does that
+most browsers do not.</p>
+
+<h2>Where it lives</h2>
+
+<p>JetSki is not in the system image. It is a package, installed on the disk
+as <code>/Home/System/Apps/JetSki</code> and shown as
+<code>/Kosmos/Apps/JetSki</code>, with the engine itself in an image of its
+own, <code>webkit.elf</code>, in <code>/Home/System/WebKit</code>. On a
+machine that lacks it, JetSki is in the menu with an arrow and its size, and
+choosing it brings it from the package server and opens it. It is built for
+x86-64. WebKit's source, WebKitGTK 2.54.2, is fetched when it is
+built and is not kept in the tree.</p>
+
+<h2>WebKit2's processes</h2>
+
+<p>JetSki runs WebKit's own architecture, WebKit2: a UI process with the
+window, a web process for each page that runs its scripts and lays it out,
+and a network process that fetches. All three are the same image started for
+different roles. A page that crashes takes down its web process, and the
+browser keeps running.</p>
+
+<p>WebKit's processes talk through <code>IPC::Connection</code>, which sends
+messages of any size in both directions without waiting. Nebula's messages
+are 2,048 bytes and a call waits for its reply, so a connection is built
+from three of Nebula's parts (<code>ConnectionKosmos.cpp</code>):</p>
+
+<ul>
+<li><b>two rings in one shared region</b>, one each way, single writer and
+single reader as the audio rings are; a message too big for a quarter of
+the ring goes in a region of its own that travels with it;</li>
+<li><b>a pulse to say there is more</b>, sent only when the ring was empty,
+so a busy reader is never interrupted to be told what it is already
+reading;</li>
+<li><b>capabilities sent ahead</b>, each by a call, before the message that
+names them, so they are waiting when it is read.</li>
+</ul>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 352" role="img" aria-labelledby="wk-title wk-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="wk-title">WebKit's processes, and a connection between two of them</title>
+<desc id="wk-desc">On the left, a web process, one for each tab, drawn with a second one behind it: WebCore and JavaScriptCore, every mount but /Home, and no network. In the middle, the connection to the UI process, drawn heavy: one region holding two rings, one to the UI and one to the web process. The web process writes into the first ring and a red pulse tells the UI process there is more; the UI process writes into the second and a red pulse tells the web process. Capabilities go first, by a call each. To the right, the UI process, JetSki itself, which hands its window's pictures to wm. Below the UI process, a second connection of the same kind leads to the network process, which runs curl on the Network Kit and talks to net, the network stack.</desc>
+<defs>
+<marker id="wk-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="wk-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box open" x="8" y="22" width="158" height="120"/>
+<rect class="box" x="0" y="30" width="158" height="120"/>
+<text class="t" x="10" y="47">web process</text>
+<text class="tag" x="152" y="45" text-anchor="end">C++</text>
+<text class="n" x="10" y="64">one for each tab</text>
+<text class="f" x="10" y="86">WebCore, JavaScriptCore</text>
+<text class="f" x="10" y="99">lays out, runs scripts,</text>
+<text class="f" x="10" y="112">paints the page</text>
+<text class="f" x="10" y="130">every mount but /Home,</text>
+<text class="f" x="10" y="143">and no network</text>
+<rect class="box k" x="212" y="40" width="130" height="100"/>
+<text class="h" x="222" y="56">one region</text>
+<rect class="box" x="222" y="66" width="110" height="24"/>
+<text class="f" x="230" y="82">ring: to the UI</text>
+<rect class="box" x="222" y="104" width="110" height="24"/>
+<text class="f" x="230" y="120">ring: to the web</text>
+<line class="wire" x1="158" y1="72" x2="220" y2="72" marker-end="url(#wk-h)"/>
+<text class="f" x="191" y="66" text-anchor="middle">writes</text>
+<line class="wire-r" x1="332" y1="84" x2="394" y2="84" marker-end="url(#wk-r)"/>
+<text class="f r" x="369" y="78" text-anchor="middle">pulse</text>
+<line class="wire" x1="396" y1="110" x2="334" y2="110" marker-end="url(#wk-h)"/>
+<text class="f" x="369" y="104" text-anchor="middle">writes</text>
+<line class="wire-r" x1="222" y1="122" x2="160" y2="122" marker-end="url(#wk-r)"/>
+<text class="f r" x="191" y="138" text-anchor="middle">pulse</text>
+<text class="f" x="277" y="158" text-anchor="middle">capabilities: a call each, first</text>
+<rect class="box" x="396" y="30" width="160" height="120"/>
+<text class="t" x="406" y="47">UI process</text>
+<text class="tag" x="550" y="45" text-anchor="end">C++</text>
+<text class="n" x="406" y="64">JetSki itself</text>
+<text class="f" x="406" y="86">the window and its tabs</text>
+<text class="f" x="406" y="99">keeps each page's</text>
+<text class="f" x="406" y="112">last picture</text>
+<text class="f" x="406" y="130">starts the others</text>
+<rect class="box" x="576" y="40" width="104" height="52"/>
+<text class="t" x="586" y="57">wm</text>
+<text class="f" x="586" y="74">the window's</text>
+<text class="f" x="586" y="86">pictures</text>
+<line class="wire" x1="556" y1="66" x2="574" y2="66" marker-end="url(#wk-h)"/>
+<line class="ln" x1="476" y1="150" x2="476" y2="186"/>
+<rect class="box" x="401" y="186" width="150" height="40"/>
+<text class="h" x="411" y="201">a connection</text>
+<text class="f" x="411" y="217">rings and pulses again</text>
+<line class="ln" x1="476" y1="226" x2="476" y2="250"/>
+<rect class="box" x="396" y="250" width="160" height="62"/>
+<text class="t" x="406" y="267">network process</text>
+<text class="f" x="406" y="285">curl, cookies, the cache</text>
+<text class="f" x="406" y="299">on the Network Kit</text>
+<rect class="box" x="576" y="256" width="104" height="48"/>
+<text class="t" x="586" y="273">net</text>
+<text class="tag" x="674" y="271" text-anchor="end">C</text>
+<text class="n" x="586" y="292">the network stack</text>
+<line class="wire" x1="556" y1="280" x2="574" y2="280" marker-end="url(#wk-h)"/>
+<text class="n" x="0" y="190">one image, jetski.elf,</text>
+<text class="n" x="0" y="204">started three ways;</text>
+<text class="n" x="0" y="218">each handed only what</text>
+<text class="n" x="0" y="232">its role may reach</text>
+<line class="ln" x1="0" y1="330" x2="680" y2="330"/>
+<text class="h" x="0" y="344">WebKit's processes</text>
+<text class="f" x="680" y="344" text-anchor="end">from ConnectionKosmos.cpp and KosmosLaunch.h</text>
+</svg>
+</div>
+<figcaption><b>WebKit's processes.</b> A web process for each tab, the UI process, which is JetSki, and one network process, all one image started three ways. Between two of them is a connection: one region with a ring each way, drawn heavy. A side writes its message straight into the ring and pulses the other only when the ring was empty before it wrote, so a reader that is already busy reading is not interrupted. A capability that goes with a message is sent first, by a call of its own, so it is waiting when the message is read. The network process talks to the UI over a connection of the same kind, and reaches the network through the Network Kit and the network stack. Drawn from WebKit's <code>ConnectionKosmos.cpp</code> and <code>KosmosLaunch.h</code>, November 2026.</figcaption>
+</figure>
+
+
+<p>A region shared between processes can be handed on read only
+(<code>SYS_MEM_READONLY</code>), which is how a web process is given bytes
+it may look at and not change.</p>
+
+<h2>POSIX inside one process</h2>
+
+<p>WebKit and the libraries under it call <code>open</code>,
+<code>pthread_create</code>, <code>mmap</code>, <code>socket</code> and
+<code>poll</code>. Kosmos gives them those names in
+<code>runtime/posix/</code>, linked only by ported code, and every one of them
+is private to the process: a descriptor table that belongs to that process
+alone, an <code>open</code> that resolves against its own namespace, sockets
+built on the Network Kit, threads on Nebula's threads and futexes.</p>
+
+<p class="why">What stays forbidden is what POSIX would bring with the names:
+<code>fork</code>, <code>exec</code>, signals, a path tree reachable without
+a namespace, <code>ioctl</code>, descriptors that cross from one process to
+another, authority a process has without being handed it. A port that needs
+one of those is patched. And Kosmos's own kits, servers and applications
+never include the layer, so POSIX cannot become the easy path, as it did on
+Haiku.</p>
+
+<p>Files go through the Storage Kit to the disk server, which groups a ported
+program's small writes and commits them once (<a href="storage.html">Storage</a>).</p>
+
+<h2>The engine underneath</h2>
+
+<p><b>JavaScriptCore</b>, WebKit's JavaScript engine, runs with two of its
+compilers, Baseline and DFG. A JIT has to write code and then
+run it, and Kosmos never maps memory writable and executable at once. So the
+code pool is mapped twice. Code is written through one mapping and run from
+the other, and the writable one is kept apart from the rest of the heap
+(<code>MEM_MAP_RX</code>). JavaScriptCore is held to the ECMAScript
+conformance suite, test262, by <code>make test262</code>.</p>
+
+<p><b>The libraries</b> WebCore stands on are ported, each held to its own
+tests: zlib as the system's one deflate, libpng, libjpeg-turbo, libwebp,
+libavif and dav1d for pictures; FreeType and HarfBuzz for text; SQLite;
+libxml2; libpsl; Brotli and woff2 for fonts; Skia for drawing; curl and
+OpenSSL for the network. Video comes from the Media Kit (<a href="media.html">Sound
+and pictures</a>), so YouTube plays.</p>
+
+<p>Cookies are kept by SQLite in
+<code>/Home/Settings/JetSki/cookies.db</code>; certificates are Mozilla's
+roots, and any you add in <code>/Home/Settings/JetSki/Certificates</code>.
+The standard JetSki is held to is that every site loads within five seconds
+on any of Kosmos's computers; a site slower than that is a browser fault to
+find.</p>
+
+<h2>Blocking and private windows</h2>
+
+<p><b>Blocking.</b> Adverts and trackers are kept out by WebKit's own
+content blocker, which compiles rules into a fast matcher. The public filter
+lists are converted to its rules by a Lua library and carried in
+<code>/Kosmos/Filters</code>. Third-party cookies are refused.</p>
+
+<p><b>Private windows.</b> A private window is a JetSki process of its own
+on a data store in memory, so it writes no cookies, cache, history or tabs to
+the disk, and its network process is not handed <code>/Home</code> at all,
+so the private window has no way to write there. Downloads are the one
+thing it keeps, into <code>/Home/Downloads</code>. It does not hide your
+address from the sites you visit.</p>
+
+<h2>What else JetSki keeps</h2>
+
+<p>JetSki saves a page, and keeps favourites and history. Mail draws an
+HTML message with a kit of its own, the <a href="../kits/web.html">Web
+Kit</a>, which lays a message out and runs no scripts.</p>
+
+<p>JetSki needs a window, a disk and the network, so nothing here is tried at
+the prompt.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="media.html">Previous: Sound and pictures</a>
+  <a class="next" href="sandboxes.html">Next: Sandboxes</a></nav>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silicon Graphics and 3D - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Prologue</span>
+  <a class="next" href="ones-that-got-away.html">Next: The ones that got away</a></nav>
+
+<p class="part">Prologue</p>
+<h1>Silicon Graphics and 3D</h1>
+<p class="lead">Silicon Graphics built computers to get pictures and sound out on time, and their operating system felt like it. Later the same ideas went into a card a hobbyist could buy, then into game consoles, and then into every chip. This chapter is that story. My wish for a media operating system comes from here.</p>
+
+<h2>Jurassic Park</h2>
+
+<p>There is a scene in <i>Jurassic Park</i>, in 1993, where a girl sits down at a computer, recognises that it is a Unix system, and flies through a 3D view of the park's files to find the one that locks the doors again. For years people laughed at it as Hollywood nonsense. It was real. The program was FSN, SGI's File System Navigator, which ran on IRIX and drew a directory tree as a city of blocks you could fly over. The computer on screen was showing what the computer on the set could actually do.</p>
+
+<p>That <i>Jurassic Park</i> Unix scene lives in my head rent free! It is the moment I started to investigate Silicon Graphics and everything it made possible, and it started my obsession with SGI's computers and with IRIX. I am a fan! I was never able to buy one where I live, so I have always run IRIX emulated, in virtualised environments, and worked with it there. For somebody who likes to know how a machine works underneath, that is a good way to learn it.</p>
+
+<h2>Silicon Graphics and the Geometry Engine</h2>
+
+<p>Silicon Graphics began at the start of the 1980s with Jim Clark and a chip he and his students had designed at Stanford, the Geometry Engine. Drawing a 3D scene means doing the same arithmetic to every corner of every triangle: you rotate it, move it and project it onto the screen. The Geometry Engine did that arithmetic in hardware, as a pipeline, much faster than a general processor could. Everything SGI made for the next twenty years was built on that idea.</p>
+
+<p>Its workstations were called IRIS, its graphics library IRIS GL, and its Unix IRIX. Through the late eighties and the nineties they were what serious 3D was done on: film, engineering, flight simulators, medicine and science. Industrial Light &amp; Magic made the dinosaurs of <i>Jurassic Park</i> on them. SGI designed the graphics of the Nintendo 64. In those years, if you saw impressive 3D, there was a good chance an SGI machine had drawn it.</p>
+
+<h2>SGI's workstations</h2>
+
+<p>Part of the charm is the names. There was the Personal IRIS, the Indigo in 1991, the Indy and the Indigo2 in 1993, the O2 in 1996, the Octane in 1997, and at the top the Onyx, a machine the size of a refrigerator whose RealityEngine and later InfiniteReality graphics drove flight simulators and virtual reality rooms. They came in purple, blue and teal cases at a time when every other computer was beige.</p>
+
+<p>The Indy came with a small camera, the IndyCam, years before a camera on a computer was ordinary. The O2 was built around one pool of memory shared by the processor, the graphics and the video hardware, so a frame of video never had to be copied from one to another. That idea went away for twenty years and came back as the unified memory in Apple's own chips. A lot of what looks new in computers today was already in one of those machines.</p>
+
+<h2>Using IRIX</h2>
+
+<p>IRIX is Unix, and anybody who knows Solaris or the BSDs can find their way around it. It still feels different from them, and it took me a long time to say why.</p>
+
+<p>What I came to is that IRIX was built around timing. SGI's customers needed a frame on the screen every sixtieth of a second, sound to the speaker without a gap, and video off the disk at a guaranteed rate. A machine that managed all that on average and missed now and then was useless to them. So IRIX had real-time scheduling built in, ways to give a process a processor of its own, and a filesystem, XFS, that could guarantee a stream a reading rate and hold to it. The desktop on top, the Indigo Magic Desktop, was drawn by the same graphics pipeline as everything else, and it was just as smooth.</p>
+
+<p>You won't find that in a list of features. You notice it when you use it. The pointer keeps moving, the window follows your hand, and the sound doesn't stop while the disk is busy. Engineers call this latency, the time between asking for something and getting it. It is a different goal from throughput, the most work finished per hour, which is what servers want and what benchmarks measure. Most systems end up tuned for throughput without anybody deciding it, because throughput is what gets measured. IRIX was tuned for latency on purpose, and you can tell, even through an emulator.</p>
+
+<p>BeOS made the same choice later, coming from a very different place, for a desktop. Kosmos makes it too, and makes it one of its four goals: responsive, meaning a worst case you can count on. Sound has a band of its own in <a href="../system/scheduler.html">the scheduler</a>, above every program, because of machines like these.</p>
+
+<h2>IRIS GL becomes OpenGL</h2>
+
+<p>The thing SGI left that lasted longest was a standard. By the early nineties IRIS GL was the most widely used 3D programming interface there was, and SGI made a decision that lasted longer than the company did. It cleaned the library up, took out the parts tied to its own hardware and windowing, and in 1992 published it as OpenGL, an open standard governed by a board of companies.</p>
+
+<p>OpenGL was a state machine for drawing. You set the colour, set the texture, set the transformation, and then sent the triangles. It was easy to start with and could run on anybody's hardware, so for the next twenty years it was what 3D programming meant for most people. It ran on workstations, then on PCs, and then on phones in a smaller form, OpenGL ES. Kosmos has a GL Kit, and a programmer who uses it from a few lines of Lua is writing in the style SGI published in 1992.</p>
+
+<h2>3dfx and the Voodoo</h2>
+
+<p>Then the workstation's idea ended up on a single card. In 1994 three engineers from SGI, Ross Smith, Gary Tarolli and Scott Sellers, founded 3dfx, and in 1996 they shipped Voodoo Graphics. It was a PCI card that did only one thing, drawing textured, filtered, shaded triangles very fast. It had no 2D at all. You kept your ordinary graphics card, put the Voodoo in beside it and joined the two with a short cable round the back. When a game started in 3D the Voodoo took over the monitor, and you could hear a relay click.</p>
+
+<p>Games talked to it through 3dfx's own interface, Glide, which sat close to the hardware and was fast. Quake had come out in 1996 drawn entirely by the processor. id Software's GLQuake, early in 1997, drew it through OpenGL on cards like the Voodoo, and it looked like a new game, with smooth textures where there had been blocks, coloured lighting, and a frame rate no processor of the time could reach alone. The Voodoo2 in 1998 could be paired with a second card, each one drawing alternate lines of the screen. For a few years 3dfx was the name everybody knew in PC graphics. Then, in 2000, NVIDIA bought its assets.</p>
+
+<p>For somebody who liked hardware, there was nothing better to learn from than a 3D card. It was a separate processor with its own memory, doing one job. A driver sat between it and the game, and a program had to be written to use it. Take the card out and the program fell back to the processor and crawled. Put it back and it flew. Nothing showed me more clearly that a computer is several processors, each good at something different, and that the operating system's job is to let each program get to the one it needs.</p>
+
+<p>Mine was a 3dfx Voodoo 2 from Diamond, with 16 MB and the pass-through VGA cable. I still remember taking a taxi to the store and buying it! A graphics card that got its own taxi ride home. My priorities were very clear. It was surreal when I installed it and ran Quake. That is a moment I always remember.</p>
+
+<p class="note"><b>Doom and Quake, of course.</b> There is a running joke that every operating system has to be able to run Doom. I take it seriously, so Doom runs on Kosmos. What Kosmos has is a port of Doom's engine, which id Software released as free software, the same for Quake, and a Super Nintendo emulator beside them. The games themselves belong to their owners, so each one plays the data you bring: your own copy of Doom's WAD or Quake's pak, or the shareware episode id let people share, and the Super Nintendo plays your own cartridges' ROMs. I wanted them there because a game has to draw every frame on time, read its files and get its keys straight away, and that is a good test of an operating system. Also, Quake is the game that sold a generation of 3D cards.</p>
+
+<h2>Game consoles</h2>
+
+<p>The same years put 3D hardware into game consoles, and those are on my shelf too: a Super Nintendo, a Nintendo 64, a PlayStation, a Dreamcast, an Xbox and a PSP. I keep them mostly for the hardware. Each one was designed for a single job, by people who knew exactly what it had to draw and how fast, and each one solved the same problem in a different way.</p>
+
+<ul>
+<li><b>Super Nintendo.</b> No 3D at all, but its Mode 7 could rotate and scale a whole background layer every frame, which was enough to fake a racetrack stretching to the horizon. Kosmos runs a Super Nintendo emulator, which is a nice way to see that hardware again.</li>
+<li><b>PlayStation.</b> A MIPS processor with a coprocessor beside it that did the geometry maths for 3D. That is the same job as SGI's Geometry Engine, made small enough for a console.</li>
+<li><b>Nintendo 64.</b> SGI's work directly: its graphics chip was designed by Silicon Graphics, and its processor was a MIPS, the architecture SGI's own workstations ran on. It was a bit of an SGI workstation under the television.</li>
+<li><b>Dreamcast.</b> A Hitachi SH-4 and a PowerVR graphics chip that drew only what was visible, sorting the scene into tiles first. That idea came back later in the GPUs of phones.</li>
+<li><b>Xbox.</b> Basically a PC in a box, with an NVIDIA GPU from the GeForce line. With it, the PC's graphics card and the console became the same thing.</li>
+<li><b>PSP.</b> The same ideas again, small enough to hold in your hand and running on a battery.</li>
+</ul>
+
+<h2>The first GPUs</h2>
+
+<p>The Voodoo drew triangles, but something else still had to work out where they went. Every frame, the processor transformed every corner of every triangle into screen coordinates and worked out how each was lit. That was the work SGI's Geometry Engine had done in hardware in the eighties. In 1999 NVIDIA's GeForce 256 moved that work, transform and lighting, onto the card, and NVIDIA called the result a GPU, a graphics processing unit. It started as a marketing word. It stuck because it was true, since the card really had become a processor of its own.</p>
+
+<p>Meanwhile Microsoft had built its own 3D interface, Direct3D, first shipped in DirectX in 1996, and for a few years PC developers argued about which one to use. id Software's John Carmack argued in public for OpenGL. On Windows Direct3D won, mostly because it was the one Microsoft cared about. Games moved to Direct3D, and workstations, the Mac and Linux stayed with OpenGL.</p>
+
+<h2>Shaders</h2>
+
+<p>The next step let programmers change what the GPU did. NVIDIA's GeForce 3, in 2001, ran small programs, called shaders, for every corner and every pixel. Within a few years shaders had languages of their own and the fixed pipeline was gone. By 2006, with the Xbox 360 first and NVIDIA's GeForce 8800 on the PC, the GPU had become a large array of identical processors that could run any shader, and in 2007 NVIDIA's CUDA opened it up for work that had nothing to do with pictures.</p>
+
+<p>That is where today's GPU comes from. It has thousands of small processors that draw pictures, and they also run physics, video, and the machine-learning models behind every assistant. SGI's pipeline turned into a general-purpose computer that still has the word "graphics" in its name.</p>
+
+<h2>Vulkan and Metal</h2>
+
+<p>OpenGL being simple had a cost. Its driver did a lot of work the programmer never saw: tracking state, checking errors, managing memory, and compiling shaders at awkward moments. On a modern GPU that work, done on one processor core, became the bottleneck. A game had no way to know when the driver would stop to compile something, and in a game a stop is a dropped frame.</p>
+
+<p>In the mid-2010s a new generation of interfaces gave that work to the programmer: Apple's Metal in 2014, Microsoft's Direct3D 12 in 2015, and Vulkan in February 2016. Vulkan is the open standard from the same board that governs OpenGL, and it grew out of AMD's Mantle. These interfaces take much more code to use. In exchange, the program decides when memory is allocated and when shaders are compiled, the work can be spread over every core, and the driver does only what it is asked. It reminds me of the argument for microkernels. You take the complicated parts out of the privileged layer in the middle, and each program pays for what it uses, when it decides to.</p>
+
+<h2>3D in Kosmos</h2>
+
+<p>Kosmos draws 3D in two ways. On the processor, in C, there is TinyGL behind the GL Kit, a rasteriser in the Game Kit, and the 3D Kit's own rasteriser and path tracer, which are Cafesa3D's engine. On the GPU it goes through Vulkan and Mesa. On a machine without a GPU Kosmos drives, that is lavapipe, which is Vulkan running on the processor. On an Intel Gen9 GPU it is Intel's own Vulkan driver, over a Kosmos driver that gives each program its own hardware context. Flight, the flight simulator being built over a real city, draws with the 3D Kit's Vulkan half. <a href="../system/media.html">Sound and pictures</a> explains how, and <a href="../kits/vulkan.html">the Vulkan Kit</a> has the details.</p>
+
+<p>What Kosmos took from all this is more than an interface. It took the attitude of the machines at the start of this chapter: an operating system is there to get a picture and a sound out on time. SGI's machines were built that way and felt like it. BeOS called itself the Media OS and felt like it too. In the words I used the day I wrote it down, I want Kosmos to be "a multimedia monster". That wish goes straight back to SGI and IRIX, and to that scene in a film in 1993.</p>
+
+<p class="note"><b>What became of SGI.</b> SGI's ideas won, and the company lost. Cheap PC graphics cards caught up with workstations that cost many times as much. SGI moved towards Windows NT machines and Intel's Itanium, and neither saved it. IRIX's last release came in 2006, the year of the first of SGI's two bankruptcies. The name passed to another company and finally ended up in Hewlett Packard Enterprise in 2016. Its engineers built 3dfx, its library became OpenGL, its filesystem XFS is still in Linux, its chips were inside the Nintendo 64, and its unified memory came back in Apple's chips.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="kernels.html">Previous: Kernels and microkernels</a>
+  <a class="next" href="ones-that-got-away.html">Next: The ones that got away</a></nav>
+</body>
+</html>

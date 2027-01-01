@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The UI kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="drawing.html">Next: Drawing</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>The UI kit</h1>
+<p class="lead">The window, its hooks, every widget and what each takes: a reference to <code>/Kosmos/Libraries/ui.lua</code>, in the order a window is built.</p>
+
+<pre class="code">local ui = use("/Kosmos/Libraries/ui.lua")</pre>
+
+<p>The UI kit is Lua, and one file: <code>user/lib/ui.lua</code>. Every Kosmos application with a window is built from it, so an application gets what Tracker, Preferences and the IDE are made of: the same controls and sizes, and the same response to a change of look. Where this chapter and that file disagree, the file is right; its comments say why each thing is the way it is.</p>
+
+<p>A widget's drawing becomes a list of commands, which the kit runs with the C drawing primitives into the window's own picture, in the application's own process. The application never computes a pixel and never waits for the window manager to draw. <a href="drawing.html">Drawing</a> is about that layer.</p>
+
+<h2>The window</h2>
+
+<dl>
+<dt>ui.window(spec) &rarr; window, or nil and why</dt>
+<dd>Opens a window with the window manager, <code>/Running/wm</code>, and a region holding two pictures of it. <code>nil</code> and a reason when there is no desktop, or no memory for the pictures.</dd>
+</dl>
+
+<table>
+<tr><th>Field of <code>spec</code></th><th>What it does</th></tr>
+<tr><td><code>title</code></td><td>The words in the title bar and on the Deskbar's button. Also the window's name under <code>/Running</code>.</td></tr>
+<tr><td><code>w</code>, <code>h</code></td><td>The size of the inside, under the title bar. 400 by 240 when not given.</td></tr>
+<tr><td><code>x</code>, <code>y</code></td><td>Where on the screen. Left out, the window manager places it.</td></tr>
+<tr><td><code>centre</code></td><td>In the middle of the screen.</td></tr>
+<tr><td><code>resizable</code></td><td>It may be resized from its edges; <code>on_resize</code> is then called.</td></tr>
+<tr><td><code>maximised</code>, <code>fullscreen</code></td><td>Opens filling the desktop, or the whole screen.</td></tr>
+<tr><td><code>header</code></td><td>A <code>ui.header</code> of the window's own in place of the plain title bar - the toolbar look Tracker and Preferences have.</td></tr>
+<tr><td><code>menubar</code></td><td>A list of <code>{ title, items }</code>: the window's menus, drawn in the window.</td></tr>
+<tr><td><code>background</code></td><td>The colour of the inside; a palette name or <code>0xAARRGGBB</code>.</td></tr>
+<tr><td><code>direct</code></td><td>The window draws its own pixels and uses no views: <code>win:surface()</code> and <code>win:commit</code> (<a href="drawing.html">Drawing</a>).</td></tr>
+<tr><td><code>tick_every</code></td><td>Wake the window at this period, in counter units, even when nothing happened - for a clock.</td></tr>
+<tr><td><code>properties</code></td><td><code>{ name = { get = fn, set = fn } }</code>: values published under <code>/Running/<i>title</i></code>, which automations read and set.</td></tr>
+<tr><td><code>drops</code></td><td>The window accepts things dropped on it; <code>on_drop</code> is called.</td></tr>
+<tr><td><code>popup</code>, <code>floating</code>, <code>keeps_front</code>, <code>strip</code>, <code>banner</code>, <code>tip</code>, <code>backdrop</code>, <code>blend</code></td><td>Kinds of window the system's own parts use: a menu, a palette that floats, one kept in front, the Deskbar, a notification's banner, a tooltip, the desktop behind everything, one drawn with transparency.</td></tr>
+</table>
+
+<h3>Its fields</h3>
+
+<p><code>win.w</code> and <code>win.h</code> are its inside's size as it really is, which may differ from what was asked. <code>win.origin_x</code> and <code>win.origin_y</code> are where the inside starts on the screen. <code>win.root</code> is the view everything is added to, <code>win.focus</code> the view with the focus, <code>win.handle</code> the window manager's number for it. <b><code>win.dirty = true</code></b> asks for it to be drawn again at the end of this pass; <code>win.running = false</code> ends <code>run</code>.</p>
+
+<h3>Its methods</h3>
+
+<dl>
+<dt>win:add(view), win:remove(view)</dt>
+<dd>A widget into the window, or out of it. Focus moves among focusable widgets in the order they were added.</dd>
+<dt>win:run()</dt>
+<dd>Draws, then answers events until the window is closed, then returns. Between events it is blocked and uses no processor time.</dd>
+<dt>win:paint()</dt>
+<dd>Draws now, without waiting for the end of the pass.</dd>
+<dt>win:focus_on(view)</dt>
+<dd>Gives the focus to a widget.</dd>
+<dt>win:move(x, y), win:resize(w, h), win:retitle(text)</dt>
+<dd>As they say.</dd>
+<dt>win:close()</dt>
+<dd>Closes the window; <code>run</code> returns.</dd>
+<dt>win:soon(fn)</dt>
+<dd>Calls <code>fn</code> at the start of the next pass - after this event has been answered and the window drawn.</dd>
+<dt>win:open_menu(x, y, items [, above])</dt>
+<dd>A menu at a point on the <em>screen</em> - <code>win.origin_x + x</code> for a point in the window. <code>win:close_menus()</code> puts it away.</dd>
+<dt>win:watch_folder(path, fn), win:unwatch_folder(path)</dt>
+<dd><code>fn</code> is called when something in the folder changes, and the window repaints after it.</dd>
+<dt>win:publish(name, get, set)</dt>
+<dd>A value published under the window's name in <code>/Running</code>, as <code>properties</code> does.</dd>
+<dt>win:dispatch_edit(kind)</dt>
+<dd>Sends an edit - <code>"copy"</code>, <code>"cut"</code>, <code>"paste"</code>, <code>"selectall"</code> - to the focused widget, as the desktop's own keys do. For a menu bar's Edit menu.</dd>
+<dt>win:surface(), win:commit(damage)</dt>
+<dd>For a <code>direct</code> window: the picture to draw into now, and the call that shows it, with the rectangle that changed.</dd>
+</dl>
+
+<h3>Its hooks</h3>
+
+<p>A hook is a function put in a field of the window. Each is optional.</p>
+
+<table>
+<tr><th>Hook</th><th>When it is called</th></tr>
+<tr><td><code>on_key(win, c)</code></td><td>A key the focused widget did not want. Return <code>true</code> when used. Keys are numbers: <code>keys.lua</code> names them.</td></tr>
+<tr><td><code>on_frame(win)</code></td><td>Every pass, after events. Return <code>true</code> to be drawn again - an animation.</td></tr>
+<tr><td><code>on_context(win, x, y)</code></td><td>A right click that no widget under it answered.</td></tr>
+<tr><td><code>on_wheel(win, n, x, y)</code></td><td>The wheel, <code>n</code> notches, over no widget that scrolls.</td></tr>
+<tr><td><code>on_edit(win, kind)</code></td><td>An edit the focused widget did not take.</td></tr>
+<tr><td><code>on_drop(win, kind, payload, x, y)</code></td><td>Something dropped on the window: files from Tracker, text.</td></tr>
+<tr><td><code>on_hover(win, x, y)</code></td><td>The pointer moving over the window, when the window asked to track it.</td></tr>
+<tr><td><code>on_resize(win, w, h)</code>, <code>on_moved(win, x, y)</code></td><td>After the window manager resized or moved it.</td></tr>
+<tr><td><code>on_close(win)</code></td><td>The desktop asking the window to close - its close button, or the application ended from the Deskbar. The window closes after it returns; an application that never reads its events is ended instead.</td></tr>
+<tr><td><code>on_event(win, ev)</code></td><td>An event the kit does not handle itself - something the window manager posts that the kit was never taught. Return <code>true</code> to be drawn again.</td></tr>
+<tr><td><code>on_paint(win)</code></td><td>After the widgets are drawn.</td></tr>
+</table>
+
+<h2>Views</h2>
+
+<p>Every widget is a <em>view</em>, and so is anything you draw yourself.</p>
+
+<dl>
+<dt>ui.view(spec) &rarr; view</dt>
+<dd>A rectangle, <code>x</code>, <code>y</code>, <code>w</code>, <code>h</code>, relative to its parent. What it does is its handlers: <code>draw(self, g)</code>, <code>mouse(self, action, x, y)</code>, <code>key(self, c)</code>, <code>wheel(self, n, x, y)</code>, <code>edit(self, kind)</code>. <code>focusable = true</code> lets it take the focus; <code>hidden = true</code> takes it off the screen; <code>on_click(self, x, y)</code> on a plain view is a click.</dd>
+</dl>
+
+<p><code>follow</code> says which edges of its parent a view keeps its distance to when the window is resized: <code>{ "left", "top" }</code> by default, <code>{ "left", "right", "top", "bottom" }</code> to grow with it, <code>{ "right", "bottom" }</code> for a button in a corner. <code>view:add(child)</code> puts a view inside another, and the child's <code>x</code> and <code>y</code> are then from the parent's corner.</p>
+
+<p>Inside <code>draw(self, g)</code>, <code>g</code> is the drawing context, in the view's coordinates:</p>
+
+<pre class="code">box.draw = function(self, g)
+  g:fill_round(0, 0, self.w, self.h, "raised", 10)
+  g:text(14, 12, "Signal", "text", nil, "heading")
+  g:fill(14, 44, self.level * (self.w - 28) // 100, 6, "accent")
+end</pre>
+
+<p><code>fill</code>, <code>fill_round</code>, <code>frame_round</code>, <code>wash</code> (alpha over), <code>text(x, y, s, colour, background, role, px)</code>, <code>icon(x, y, name, size)</code>, <code>line_icon</code>, <code>triangle</code>, <code>polyline</code>, <code>polygon</code>, <code>picture</code>, and <code>push</code> / <code>pop</code> for a clip. A colour is <code>0xAARRGGBB</code> or a name from the look's palette, resolved when it is drawn - so a view that says <code>"accent"</code> follows a change of look and one that says <code>0xff3366cc</code> does not.</p>
+
+<h2>Widgets</h2>
+
+<p>Each constructor takes one table and returns it as the widget, so every option is a field afterwards and setting one changes the widget at its next draw. All take <code>x</code>, <code>y</code>, <code>w</code>, <code>h</code> and <code>follow</code>; heights default to the look's.</p>
+
+<h3>Words</h3>
+<dl>
+<dt>ui.label{ text, color, bg, role }</dt>
+<dd>Words. <code>role</code> is the face: <code>text</code> (the default), <code>ui</code>, <code>label</code>, <code>heading</code>, <code>title</code>, <code>mono</code>. <code>color</code> a palette name such as <code>"text_dim"</code>, or a number.</dd>
+<dt>ui.text{ blocks = { { style, text }, ... } }</dt>
+<dd>Paragraphs that wrap inside the box, each in a style: <code>title</code> (underlined), <code>head</code>, <code>body</code> (the default, dimmer) or <code>accent</code>.</dd>
+<dt>ui.header{ title, sub, left, after, right }</dt>
+<dd>A window's head: its title and a line under it, with lists of widgets at the left, after the title and at the right. Given to <code>ui.window</code> as <code>header</code>.</dd>
+</dl>
+
+<h3>Pressing</h3>
+<dl>
+<dt>ui.button{ text, go, icon, disabled, hint, menu } &middot; on_click(self)</dt>
+<dd>Fires on release over it. <code>go = true</code> makes it the accent-filled button, and a window has one at most. <code>menu</code> makes it a menu button.</dd>
+<dt>ui.tool{ text, icon, on, go, disabled } &middot; on_click(self)</dt>
+<dd>A toolbar's button: an icon over a word, 48 tall. <code>on</code> shows it held.</dd>
+<dt>ui.iconbutton{ icon, disabled } &middot; on_click(self)</dt>
+<dd>An icon alone.</dd>
+</dl>
+
+<h3>Choosing</h3>
+<dl>
+<dt>ui.checkbox{ text, checked, disabled } &middot; on_change(self, checked)</dt>
+<dt>ui.switch{ on, disabled } &middot; on_change(self, on)</dt>
+<dd>A setting that is on or off. A switch is the Preferences look: a pill 40 by 23.</dd>
+<dt>ui.dropdown{ choices = { { value, words }, ... }, value } &middot; on_change(self, value)</dt>
+<dd>The value in force, and a menu of the others. It is as wide as its longest choice.</dd>
+<dt>ui.stepper{ choices, value } &middot; on_change(self, value)</dt>
+<dd>A choice among many in order, stepped with its two ends or the arrows. It stops at the ends.</dd>
+<dt>ui.segments{ items = { "Text", "Markdown" }, on } &middot; on_change(self, i)</dt>
+<dd>Two or three words in one box, one chosen.</dd>
+<dt>ui.slider{ value, max } &middot; on_change(self, value)</dt>
+<dd>0 to <code>max</code>, 100 when not said. The arrows step by a twentieth.</dd>
+<dt>ui.tabs{ items = { { text, changed, count, close }, ... }, on } &middot; on_choose(self, i, item), on_close(self, i, item)</dt>
+<dd>A strip of names. The items are read at every draw, so marking a tab changed is a field set.</dd>
+<dt>ui.sidebar{ items = { { id, name, icon }, { gap = true }, ... }, selected } &middot; on_select(self, id)</dt>
+<dd>A window's navigation, Preferences' column. The arrows choose.</dd>
+</dl>
+
+<h3>Typing</h3>
+<dl>
+<dt>ui.field{ text, hint, secret, icon } &middot; on_change(self, text), on_enter(self, text)</dt>
+<dd>One line. <code>hint</code> is shown while it is empty, <code>secret</code> shows dots. Escape empties it. <code>set_text(text)</code>, <code>selection()</code>.</dd>
+<dt>ui.suggestions{ ... } &middot; on_choose(self, row)</dt>
+<dd>A list under a field, of what the field might become.</dd>
+<dt>ui.editor{ text, code, read_only, gutter } </dt>
+<dd>Many lines: the IDE's and Text Editor's. <code>code = true</code> colours Lua. <code>content()</code> the text, <code>set(text)</code> replaces it, <code>append(text, colour)</code> adds to the end - an output pane - <code>go_to(line)</code>, <code>mark(line, kind)</code>, <code>undo()</code>, <code>redo()</code>. It takes Tab for itself.</dd>
+</dl>
+
+<h3>Lists and pages</h3>
+<dl>
+<dt>ui.list{ items, selected, checks, arrows_choose, draw_item } &middot; on_select(self, item, n), on_open(self, item, n), on_toggle(self, key, on)</dt>
+<dd>Rows of <code>tostring(item)</code>, 32 tall, one selected; <code>on_open</code> on a double click or Return. <code>checks</code> gives every row a box. <code>draw_item(self, g, item, x, y, w, on)</code> draws a row of your own.</dd>
+<dt>ui.tree{ roots } &middot; on_select(self, node)</dt>
+<dd>A hierarchy that opens and closes. A node has <code>text</code> and a <code>children</code> function, called the first time it is opened, so a tree of a disk reads one folder at a time.</dd>
+<dt>ui.columns{ columns = { { key, title, w, hidden }, ... }, widest } &middot; on_change(cols)</dt>
+<dd>Headings for a list's columns - Tracker's and System Monitor's: laid out, dragged wider, fitted on a double click, shown and hidden from their menu. The rows, the selection and the sorting stay the list's; <code>cols:text()</code> says the arrangement as a line to keep.</dd>
+<dt>ui.cards{ groups = { { name, rows = { { label, control, note, value, fill } } } }, foot, width }</dt>
+<dd>The settings page: groups of rows on rounded cards, each a name with a control, a note under it or a value on the right. <code>set(groups, foot)</code> rebuilds it.</dd>
+<dt>ui.carousel{ cards, card_w, card_h, chosen } &middot; on_choose</dt>
+<dd>Large cards in a row, one chosen - the looks in Appearance.</dd>
+<dt>ui.trail{ ... } &middot; on_visit(path)</dt>
+<dd>A path as pressable parts: Tracker's.</dd>
+</dl>
+
+<h3>Pictures, panels and the rest</h3>
+<dl>
+<dt>ui.image{ asset, fit, contain, centre } &middot; set(asset)</dt>
+<dd>A picture: a name compiled into the image, or a path to a PNG or JPEG.</dd>
+<dt>ui.sheet{ title, w, h } &middot; on_close(self)</dt>
+<dd>A panel over the middle of the window, with the rest dimmed, for a question. <code>s:put(widget)</code> adds to it; <code>s:close()</code> puts it away.</dd>
+<dt>ui.menubar{ menus }</dt>
+<dd>A menu bar inside a window.</dd>
+<dt>ui.replicant{ source, state }</dt>
+<dd>A small program shown inside the window - a clock in the Deskbar.</dd>
+</dl>
+
+<h2>Menus</h2>
+
+<p>A menu is a list of items, opened with <code>win:open_menu</code>, given to a button as <code>menu</code>, or put in the window's <code>menubar</code>. An item is a table:</p>
+
+<pre class="code">{ text = "Save", hint = "Ctrl+S", on_choose = save }
+{ text = "Wrap lines", mark = wrapping, on_choose = toggle_wrap }
+{ separator = true }
+{ text = "Recent", submenu = { ... } }
+{ text = "Nothing to undo", disabled = true }</pre>
+
+<p><code>mark</code> ticks it, <code>heading</code> makes it a title over the items below, <code>icon</code> puts a picture beside it. A list may be a function returning items, called each time it opens, so a menu shows what is true when it is opened.</p>
+
+<h2>Focus, keys and editing</h2>
+
+<p>One widget has the focus, and keys go to it first. Tab moves the focus to the next focusable widget and Shift+Tab back; a widget that wants Tab for itself - the editor - takes it, and Control+Tab still moves on. The ring that shows the focus is drawn only once the keyboard has been used, so a window used with the pointer does not show one.</p>
+
+<p>A key is one number, named by <code>keys.lua</code>: a character is its own code, and <code>keys.UP</code>, <code>keys.DOWN</code>, <code>keys.LEFT</code>, <code>keys.RIGHT</code>, <code>keys.HOME</code>, <code>keys.END</code>, <code>keys.PAGEUP</code>, <code>keys.PAGEDOWN</code>, <code>keys.DELETE</code> and <code>keys.F[1]</code> to <code>keys.F[12]</code> are the rest. <code>keys.parts(c)</code> answers the key and its modifiers - <code>keys.SHIFT</code>, <code>keys.ALT</code>, <code>keys.CTRL</code>, <code>keys.SUPER</code> - and <code>keys.with(key, mods)</code> puts them together.</p>
+
+<p>Copy, cut, paste and select-all are not keys. The window manager decides which keys mean them, so they are the same in every application and can be changed in one place, and sends an <em>edit</em>: the focused widget's <code>edit(self, kind)</code> answers it, or else the window's <code>on_edit</code>. A field and an editor answer all four already.</p>
+
+<h2>Sizes and looks</h2>
+
+<p>The look a person chose in Appearance decides colours, faces and corners; the sizes are the kit's. <code>ui.metrics</code> holds the heights - <code>row</code> 32, <code>button</code> 31, <code>field</code> 31, <code>tab</code> 26, <code>gap</code> 12 - and <code>ui.layout</code> the drawings' spacing: <code>head</code> 46 for a title bar, <code>page_side</code> 26 and <code>page_top</code> 22 for a page's margins, <code>between</code> 20, <code>card_r</code> 10 and more. A window built on these looks like the rest of the system without measuring anything.</p>
+
+<pre class="try" data-expect="head 46 row 32|window nil"><kbd>kosmos&gt; fs.write("/Temporary/sizes.lua", 'local ui = use("/Kosmos/Libraries/ui.lua") print("head " .. ui.layout.head .. " row " .. ui.metrics.row) print("window " .. tostring(ui.window{ title = "x" }))')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/sizes.lua</kbd>
+head 46 row 32
+window nil</pre>
+
+<p>With no desktop running, <code>ui.window</code> returns <code>nil</code>; the sizes are known all the same.</p>
+
+<p>When the look changes, the palette is changed in place and every window is drawn again, so a widget that names its colours follows it with no code. The looks are files in <code>/Kosmos/Themes</code>, one each: Starlight (the default), Endeavour, Plex, Plex Night, Classic, Studio, Night, Aurora, Amethyst, Ember, Sakura, Meadow, Liquid Glass and Liquid Glass Night. The palette's names are the same in all of them: <code>window</code>, <code>raised</code>, <code>sunken</code>, <code>line</code>, <code>line_soft</code>, <code>track</code>, <code>text</code>, <code>text_dim</code>, <code>text_on</code>, <code>accent</code>, <code>good</code>, <code>bad</code>, <code>ring</code> and the rest in <code>user/lib/theme.lua</code>.</p>
+
+<h2>Helpers</h2>
+
+<dl>
+<dt>ui.fitted(text, room, role) &rarr; text</dt>
+<dd>Words cut with an ellipsis to fit <code>room</code> pixels.</dd>
+<dt>ui.wrapped(text, room, role) &rarr; lines</dt>
+<dd>Words broken into lines that fit.</dd>
+<dt>ui.sized(role, px)</dt>
+<dd>A face at another size.</dd>
+<dt>ui.drag(win, kind, payload, label)</dt>
+<dd>Starts dragging something out of the window, to another one or to Tracker.</dd>
+<dt>ui.double_click_ticks()</dt>
+<dd>How close two clicks must be, as the person set it.</dd>
+<dt>ui.click(self, action, x, y)</dt>
+<dd>A view's <code>mouse</code> handler that turns press and release into <code>on_click</code>, for a view of your own.</dd>
+</dl>
+
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="namespace.html">Previous: Names and files</a>
+  <a class="next" href="drawing.html">Next: Drawing</a></nav>
+</body>
+</html>

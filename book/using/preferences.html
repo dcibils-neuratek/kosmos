@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preferences - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="security.html">Next: Security</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>Preferences</h1>
+<p class="lead">Preferences is one window for configuring Kosmos: its looks, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop and which application opens which file. This chapter also covers where every choice is kept, as text you can read.</p>
+
+<h2>The window</h2>
+
+<p><b>Preferences</b> is in the Kosmos menu's Preferences section and in the dock. The parts of the system are listed down its side. On the right is the chosen part, as cards of rows, each with a name, a line saying what it does, and its control. A change takes effect the moment it is made: the look changes, the dock moves, the window manager is told. There is no Apply button and no restart. <code>wm preferences:sound</code> opens it on one part.</p>
+
+<p>A setting that belongs to one window is kept in that window. A Terminal's text size is set in its own View menu, and Preferences only says what a new Terminal starts with.</p>
+
+<h2>The parts</h2>
+
+<h3>Appearance</h3>
+
+<ul>
+<li><b>Theme</b>: the look, meaning the colours and faces every window uses. Fourteen come with Kosmos: Starlight (the default), Endeavour, Plex, Plex Night, Classic, Studio, Night, Aurora, Amethyst, Ember, Sakura, Meadow, Liquid Glass and Liquid Glass Night. Choosing one changes every window at once without moving any control, because every look keeps the same layout.</li>
+<li><b>The bar</b>: a dock at the bottom of the screen (the default) or one bar across the top. For the dock, whether it floats above the edge (the default) or runs the whole width, its size (Small, Medium, Large, Larger), how much shows through it, and how much its icons grow under the pointer.</li>
+<li><b>Wallpaper</b>: one of the pictures Kosmos carries, or one of yours in <code>/Home/Wallpapers</code>, filling the screen or centred.</li>
+<li><b>Scale</b>: 100, 125, 150 or 200 per cent, making everything larger together, for a small screen at a high resolution.</li>
+<li><b>Windows</b>: rounded corners; drop shadows (off by default, because they are expensive on a slow machine); <b>Glass shows what is behind</b>, which under a glass look makes the dock and menus blur the windows under them as well as the wallpaper (also off by default, for the same reason); and <b>Focus follows the pointer</b>, with how long the pointer must rest, from no time at all to two seconds.</li>
+<li><b>Icons</b>: small, normal or large, on the desktop and in Tracker's windows.</li>
+</ul>
+
+<h3>Magnet</h3>
+
+<p>Window snapping. It can be on or off, and the settings are snapping when a window is dragged to an edge or corner, the outline showing where it will land, going back to its old size when dragged out, the space between snapped windows, and the keys: <kbd>Super</kbd> with the arrows, and <kbd>Super</kbd> <kbd>Alt</kbd> for quarters and thirds.</p>
+
+<h3>Displays</h3>
+
+<p>The resolution is shown but can't be changed here, because it is decided at boot: it is the largest the firmware offers, or what <code>video=WxH</code> on the boot line asks for. Then the scale again, the brightness where the machine has a backlight Kosmos can drive, and <b>Rendering</b>, which is how the desktop is drawn.</p>
+
+<p><b>Rendering modes</b> exist because there is more than one way to put a frame on the screen, and on a machine with an Intel GPU each step of using the GPU is a choice. Each mode adds to the one before it:</p>
+
+<table>
+<tr><th>Mode</th><th>What it does</th></tr>
+<tr><td><b>Framebuffer</b></td><td>The processor composes every frame and copies it into the screen the firmware lit, the pointer drawn into each frame. No GPU at all. What every machine without an Intel GPU Kosmos drives does, a virtual machine included.</td></tr>
+<tr><td><b>Cursor plane</b></td><td>The same, and the display draws the pointer over the screen, so moving the mouse composes nothing.</td></tr>
+<tr><td><b>Page flips</b></td><td>Two screens: the processor copies into the hidden one and the display switches to it at its vertical blank. No tearing, a frame each refresh. The default, and on the machines measured, the smoothest.</td></tr>
+<tr><td><b>Blitter copy</b></td><td>As Page flips, and the GPU's blit engine does the copy, so the processor only composes. The least processor time.</td></tr>
+<tr><td><b>Blitter composing</b></td><td>Experimental: windows' opaque insides copied by the blitter from their own buffers. Less processor, and on the GPU it was measured on, fewer frames.</td></tr>
+</table>
+
+<p>Each row shows what the mode needs, a strip of the six stages a frame goes through coloured by who does each one (the processor, a GPU engine or the display), and what it costs in GPU memory. A mode the machine can't use says why. When you choose one, the desktop switches at once and shows a bar with <b>Keep it</b> and <b>Go back</b>. If nobody answers within fifteen seconds it goes back by itself, so a mode that breaks the screen undoes itself. Under the list are the chosen mode's numbers, updated every second: frames a second, the processor's time per frame, and the GPU's memory. At the prompt, <code>rendering</code> lists the modes, and <code>rendering 2</code> asks a running desktop for one until it next starts:</p>
+
+<pre class="try" data-expect="Framebuffer|Cursor plane|Page flips|Blitter copy"><kbd>kosmos&gt; rendering</kbd>
+0  Framebuffer        The processor composes each frame ...
+1  Cursor plane       As Framebuffer, and the display draws the pointer ...
+2  Page flips         (smoothest) Two screens: ...
+3  Blitter copy       (least processor) As Page flips, ...
+4  Blitter composing  (experimental) As Blitter copy, ...
+...</pre>
+
+<h3>Notifications</h3>
+
+<p><b>Do Not Disturb</b> holds back every banner and alert, while the history still keeps them. The other settings are how long a banner stays (3, 5 or 10 seconds), how many are kept in the history, and a switch for every application that has posted a notification. An application's switch appears here by itself the first time it posts one.</p>
+
+<h3>Sound</h3>
+
+<p>The output device, the volume and mute for everything. The <b>Sound Mixer</b> application has a fader and a meter for every program making a sound; a muted stream still shows its meter moving, so you can find the one making the noise.</p>
+
+<h3>Power</h3>
+
+<p>What the power button does: shut down (the default), open the menu, or nothing.</p>
+
+<h3>Network</h3>
+
+<p>The card, the address and the gateway this machine has, shown for reading. Addresses set by hand, and the VPN, are in the <b>Network</b> application (<a href="network.html">The network</a>).</p>
+
+<h3>Keyboard</h3>
+
+<p>Whether <kbd>Super</kbd> pressed alone opens the Kosmos menu or does nothing, and <b>Every shortcut</b>, which opens Shortcuts, where keys are made and changed (<a href="desktop.html">The desktop</a>). Kosmos has one keyboard layout, US.</p>
+
+<h3>Mouse</h3>
+
+<p>How far the pointer goes when a mouse, a TrackPoint or a touchpad moves, and how soon a second click has to come to count as a double click, with a folder to try it on.</p>
+
+<h3>Startup</h3>
+
+<p>The applications that open when the desktop starts, kept in <code>/Home/Preferences/startup</code>.</p>
+
+<h3>File types</h3>
+
+<p>Which application opens which kind of file. Every kind of file that some application says it opens is listed, with the applications that can open it and the one chosen. The rows come from the applications themselves, since each declares in its header what it opens, so a new application adds its own. A search field finds a type, and <code>wm preferences:filetypes --find mp4</code> opens the part with the search already done. Tracker's <b>Open with</b> uses another application just once. This setting changes it for good, as Info on a file does.</p>
+
+<h3>Date &amp; Time</h3>
+
+<p>The time now, and the time zone. The machine's clock keeps universal time, and the zone is an offset from it.</p>
+
+<h3>System</h3>
+
+<p>How many processors are in use (the boot option <code>opt/kosmos/smp=N</code> narrows it), the Kosmos version, the machine, the memory, and <b>Licences</b>: what is in this image and under what terms, in About Kosmos.</p>
+
+<h2>Looks of your own</h2>
+
+<p>A look is a text file. The ones that come with Kosmos are in <code>/Kosmos/Themes</code>, which nobody edits. Yours go in <code>/Home/Preferences/Themes</code>, in the same format, read by the same parser. A file there with the same name as one of Kosmos's, such as <code>Night.theme</code>, replaces that look in its place and under its name. So copying <code>/Kosmos/Themes/Night.theme</code> there and changing a colour changes Night, and deleting the copy gives Night back. A file with any other name adds one more look to the list. A look names colours by what they are for (the desktop, a window, what is raised on it, text, the accent) and gives the faces for each role of text:</p>
+
+<pre class="try" data-expect="Night.theme|LiquidGlass.theme|Endeavour.theme|#a8c7fa|font.mono"><kbd>kosmos&gt; ls /Kosmos/Themes</kbd>
+  Amethyst.theme  ...
+  ...
+  Endeavour.theme  ...
+  ...
+  LiquidGlass.theme  ...
+  ...
+  Night.theme  ...
+  ...
+<kbd>kosmos&gt; cat /Kosmos/Themes/Night.theme</kbd>
+...
+name       = night
+
+desktop    = #0b1220
+window     = #1e2636
+...
+accent     = #a8c7fa
+...
+font.mono    = ibmplexmono 16
+...</pre>
+
+<p>A look is a different thing from the desktop's own file, <code>/Kosmos/Desktops/Astra.desktop</code>, which says which programs make up the desktop and its style: flat bevels, title bars and how far a shadow reaches (<a href="desktop.html">The desktop</a>). A look only changes colours and faces.</p>
+
+<h2>Where choices are kept</h2>
+
+<p>Every choice is a file in <code>/Home/Preferences</code>, one for each part or application: <code>appearance</code>, <code>keyboard</code>, <code>mouse</code>, <code>magnet</code>, <code>startup</code>, <code>notifications</code>, <code>dock</code>, <code>shortcuts</code>, <code>servers</code>, and each application's own. Preferences only shows and edits those files, and the applications own them. An application reads and writes its own file exactly as it would without Preferences, through one settings kit (<code>/Kosmos/Libraries/prefs.lua</code>). The kit writes a change into the file and keeps every other key in it, so Preferences and the application never lose each other's changes.</p>
+
+<p>Every file is text, a Lua table under a first line that says it is one. Only values are read back (strings, numbers, true and false, and tables of them, never a call), so a settings file cannot carry a program. A file broken by hand is refused with the line where reading stopped, and whatever was reading it carries on. A setting nobody changed is not written at all, so the file holds only what you chose, and if a default changes in a later version you still get the new one. An <code>appearance</code> file might read:</p>
+
+<pre class="code">-- kosmos: table
+{
+  bar = "dock",
+  palette = "night",
+  scale = 125,
+}</pre>
+
+<p>Because the files are in <code>/Home</code>, they go wherever it goes. Copy your home to another Kosmos machine and that machine looks and behaves as yours did.</p>
+
+<p class="note">Every row in the window comes from one list, <code>user/lib/settings.lua</code>, which says what settings there are, which file and key each lives in, and what control it wants. <code>user/bin/apps/preferences.lua</code> only draws it. Adding a setting to the system is a line in that list. The looks are <code>user/themes/</code>, listed by <code>user/lib/themes.lua</code>, and the rendering modes <code>user/lib/rendering.lua</code>.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="network.html">Previous: The network</a>
+  <a class="next" href="security.html">Next: Security</a></nav>
+</body>
+</html>

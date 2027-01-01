@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The architecture - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="boot.html">Next: The boot</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>The architecture</h1>
+<p class="lead">Kosmos has four layers: Nebula, the microkernel; the servers and drivers; the kits and libraries; and the applications. Everything above Nebula runs as ordinary processes, and each can reach only what it was handed. This chapter describes the layers and follows one command from the key that was pressed to the disk and back.</p>
+
+<h2>Three names</h2>
+
+<p><b>Kosmos</b> is the operating system: the servers, the namespace, the desktop, the applications, everything a person uses. <b>Nebula</b> is the microkernel it runs on - threads, address spaces, IPC and capabilities, and nothing else. <b>Astra</b> is the desktop: the window manager and its compositor, the Deskbar, the dock, the launcher pad, notifications' banners, the looks, and the UI kit every application is drawn with. Tracker, the IDE and the other applications that run on Astra are Kosmos's.</p>
+
+<h2>The layers</h2>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 508" role="img" aria-labelledby="layers-title layers-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="layers-title">The layers of Kosmos</title>
+<desc id="layers-desc">From the bottom: the machine; arch/ and hal/; Nebula, the microkernel, at EL1, drawn heavy; then, above the red system-call line, ordinary processes at EL0: init, the servers and the drivers, in C; the kits (C) and libraries (Lua) that run inside a program's own process; and the applications and programs, in Lua, on top. A bracket marks the top three rows as one process. Astra, the desktop, is a column on the right with a piece in three layers: the Deskbar, the UI kit, and wm with the window server.</desc>
+<defs>
+<marker id="layers-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="layers-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="layers-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<path class="dim" d="M 556 20 V 14 H 676 V 20"/>
+<text class="h" x="676" y="9" text-anchor="end">ASTRA, THE DESKTOP</text>
+<rect class="box" x="104" y="28" width="232" height="82"/>
+<text class="t" x="114" y="45">Applications</text>
+<text class="tag" x="330" y="43" text-anchor="end">Lua</text>
+<text class="n" x="114" y="63">a window each:</text>
+<text x="114" y="79">Tracker  Write  Mail  Music</text>
+<text x="114" y="93">the IDE  JetSki  System Monitor</text>
+<text class="f" x="114" y="105">/Kosmos/Apps  /Home/Apps</text>
+<rect class="box" x="344" y="28" width="176" height="82"/>
+<text class="t" x="354" y="45">Programs</text>
+<text class="tag" x="514" y="43" text-anchor="end">Lua</text>
+<text class="n" x="354" y="63">print at a prompt:</text>
+<text x="354" y="79">ls cat htop</text>
+<text x="354" y="93">service pkg vpn ...</text>
+<text class="f" x="354" y="105">/Kosmos/Programs</text>
+<rect class="box" x="556" y="28" width="120" height="82"/>
+<text class="t" x="564" y="45">Deskbar</text>
+<text class="tag" x="670" y="43" text-anchor="end">Lua</text>
+<text class="n" x="564" y="63">the dock,</text>
+<text class="n" x="564" y="78">the launcher pad,</text>
+<text class="n" x="564" y="93">notifications'</text>
+<text class="n" x="564" y="106">banners</text>
+<rect class="box" x="104" y="118" width="416" height="38"/>
+<text class="t" x="114" y="134">Libraries</text>
+<text class="tag" x="514" y="133" text-anchor="end">Lua</text>
+<text class="n" x="194" y="134">run inside the caller</text>
+<text class="m" x="114" y="149">files.lua zip.lua http.lua markdown.lua ...</text>
+<rect class="box" x="556" y="118" width="120" height="38"/>
+<text class="t" x="564" y="134">UI kit</text>
+<text class="tag" x="670" y="133" text-anchor="end">Lua</text>
+<text class="m" x="564" y="149">ui.lua theme.lua</text>
+<rect class="box" x="104" y="164" width="416" height="38"/>
+<text class="t" x="114" y="180">Kits</text>
+<text class="tag" x="514" y="179" text-anchor="end">C</text>
+<text class="n" x="154" y="180">the byte loops, inside the caller</text>
+<text class="m" x="114" y="195">gfx pdf crypto tls media compress network ...</text>
+<path class="dim" d="M 536 28 H 530 V 202 H 536"/>
+<text class="h" transform="translate(544 115) rotate(-90)" text-anchor="middle">one process</text>
+<rect class="box" x="104" y="214" width="96" height="74"/>
+<text class="t" x="112" y="231">init</text>
+<text class="tag" x="194" y="229" text-anchor="end">C+Lua</text>
+<text class="n" x="112" y="249">the first</text>
+<text class="n" x="112" y="263">process; hands</text>
+<text class="n" x="112" y="277">out the doors</text>
+<rect class="box" x="208" y="214" width="190" height="74"/>
+<text class="t" x="216" y="231">Servers</text>
+<text class="tag" x="392" y="229" text-anchor="end">C</text>
+<text x="216" y="249">diskfs ramfs binfs devices</text>
+<text x="216" y="263">appfs console audio net</text>
+<text x="216" y="277">drives notify wgd ...</text>
+<rect class="box" x="406" y="214" width="114" height="74"/>
+<text class="t" x="414" y="231">Drivers</text>
+<text class="tag" x="514" y="229" text-anchor="end">C</text>
+<text x="414" y="249">xhci ahci</text>
+<text x="414" y="263">e1000 tg3</text>
+<text x="414" y="277">intelgpu amdgpu</text>
+<rect class="box" x="556" y="214" width="120" height="34"/>
+<text class="t" x="564" y="229">wm</text>
+<text class="tag" x="670" y="228" text-anchor="end">Lua</text>
+<text class="n" x="564" y="242">what goes where</text>
+<rect class="box" x="556" y="254" width="120" height="34"/>
+<text class="t" x="564" y="269">windowserver</text>
+<text class="tag" x="670" y="268" text-anchor="end">C</text>
+<text class="n" x="564" y="282">composes</text>
+<line class="cut" x1="0" y1="308" x2="676" y2="308"/>
+<text class="n r" x="104" y="303">system calls: a call and its reply, a region mapped, a capability by index</text>
+<rect class="box k tint" x="104" y="320" width="572" height="52"/>
+<text class="t" x="114" y="338">Nebula</text>
+<text class="tag" x="670" y="336" text-anchor="end">C</text>
+<text x="174" y="338">threads and the scheduler · address spaces · IPC · capabilities</text>
+<text class="n" x="114" y="359">pages, and pools for its own objects. No files, no network, no pixels.</text>
+<rect class="box" x="104" y="382" width="280" height="52"/>
+<text class="t" x="114" y="399">arch/</text>
+<text class="n" x="158" y="399">which processor</text>
+<text class="tag" x="378" y="398" text-anchor="end">C+asm</text>
+<text x="114" y="414">page tables, exceptions, the switch</text>
+<text class="m" x="114" y="427">aarch64  x86_64</text>
+<rect class="box" x="392" y="382" width="284" height="52"/>
+<text class="t" x="402" y="399">hal/</text>
+<text class="n" x="440" y="399">which board</text>
+<text class="tag" x="670" y="398" text-anchor="end">C</text>
+<text class="m" x="402" y="414">qemu-virt  pc  virtio  fwcfg</text>
+<text class="n" x="402" y="427">and the drivers linked into the kernel</text>
+<rect class="ground" x="104" y="448" width="572" height="9" fill="url(#layers-x)"/>
+<line class="ln k" x1="104" y1="448" x2="676" y2="448"/>
+<text class="h" x="104" y="473">THE MACHINE</text>
+<text class="n" x="196" y="473">AArch64 and x86-64 machines, real or virtual</text>
+<text class="t r" x="0" y="44">EL0</text>
+<text class="h" x="0" y="58">user</text>
+<text class="h" x="0" y="70">space</text>
+<text class="n" x="0" y="86">a process</text>
+<text class="n" x="0" y="100">each, or</text>
+<text class="n" x="0" y="114">inside one</text>
+<path class="dim" d="M 98 28 H 92 V 288 H 98"/>
+<text class="t r" x="0" y="336">EL1</text>
+<text class="h" x="0" y="350">kernel</text>
+<text class="n" x="0" y="366">privileged</text>
+<path class="dim" d="M 98 320 H 92 V 434 H 98"/>
+<line class="ln" x1="0" y1="488" x2="680" y2="488"/>
+<text class="h" x="0" y="502">The layers of Kosmos</text>
+<text class="f" x="680" y="502" text-anchor="end">checked against the tree, 29.11.2026</text>
+</svg>
+</div>
+<figcaption><b>The layers.</b> Everything above the red line of system calls is an ordinary process at EL0, and reaches another process only through Nebula, below the line at EL1. The top three rows are one process: a program, the Lua libraries it uses and the C kits it loads. The small tag in each box's corner says what that part is written in. Astra, the column on the right, has a piece in three of the layers. Drawn from the tree, November 2026.</figcaption>
+</figure>
+
+<table>
+<tr><th>Layer</th><th>What is there</th><th>Language</th><th>Where it runs</th></tr>
+<tr><td>Applications and programs</td><td>An <b>application</b> opens a window (<code>/Kosmos/Apps</code>, and <code>/Home/Apps</code> for what was installed); a <b>program</b> prints at the prompt (<code>/Kosmos/Programs</code>: <code>ls</code>, <code>cat</code>, <code>htop</code>, <code>service</code> and a hundred more)</td><td>Lua</td><td>EL0, a process each</td></tr>
+<tr><td>Libraries and kits</td><td>Code a program runs inside its own process. A <b>library</b> is Lua (<code>/Kosmos/Libraries/ui.lua</code>); a <b>kit</b> is C (<code>/Kosmos/Kits/gfx</code>, <code>pdf</code>, <code>crypto</code>, <code>tls</code>, <code>media</code>...) - the byte loops: pixels, samples, ciphers. Both are reached with <code>use()</code>, the same way</td><td>Lua and C</td><td>EL0, inside the caller</td></tr>
+<tr><td>init and the window manager</td><td><b>init</b>, the first process, starts everything else and holds the capabilities nobody else is given. The <b>window manager</b> composes every window's picture onto the screen</td><td>Lua, with C beneath</td><td>EL0</td></tr>
+<tr><td>Servers</td><td>Each owns something and rents it out under a name: <code>diskfs</code> (<code>/Home</code>), <code>ramfs</code> (<code>/Temporary</code>), <code>binfs</code> (<code>/Kosmos</code>), <code>devices</code> (<code>/Devices</code>), <code>appfs</code> (<code>/Running</code>), <code>console</code>, <code>audio</code>, <code>net</code> (<code>/Network</code>), <code>notify</code>, <code>drives</code> (<code>/Drives</code>), the keyring, the VPN and more, in <code>user/servers/</code></td><td>C</td><td>EL0, a process each</td></tr>
+<tr><td>Drivers</td><td>Hardware driven from a process: USB, Intel and Broadcom Ethernet, SATA, the backlight, Intel and AMD GPUs, Bluetooth, the power key, in <code>user/drivers/</code></td><td>C</td><td>EL0, a process each</td></tr>
+<tr><td colspan="4"><i>The system-call boundary: a call and its reply, a region mapped or shared, a capability always by index, an interrupt claimed. 85 calls (<code>kernel/syscall.h</code>).</i></td></tr>
+<tr><td>Nebula</td><td>Threads and their scheduler (seven strict priority bands, a runqueue per processor), physical pages and pools of kernel objects, processes and their capability tables, IPC, interrupt lines, entropy, the profile - in <code>kernel/</code></td><td>C</td><td>EL1</td></tr>
+<tr><td><code>arch/</code> and <code>boot/</code></td><td>"Which processor": page tables, the exception vector, the context switch, lazy floating point - written once for AArch64 and once for x86-64. <code>boot/efi/</code> is Kosmos's own UEFI loader for PCs</td><td>C and assembly</td><td>EL1</td></tr>
+<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for the generic ARM virtual board (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, a PS/2 keyboard) and for virtio, which both use in a virtual machine</td><td>C</td><td>EL1</td></tr>
+<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: on x86-64 a PC that boots by UEFI and describes itself through ACPI and PCI, real or virtual; on AArch64, a board with a <code>hal/</code> of its own, such as the generic ARM virtual board</td><td></td><td></td></tr>
+</table>
+
+<h2>What makes it a microkernel</h2>
+
+<p><b>Nebula does not know what a file is.</b> There is no <code>open</code> among its calls, because there is nothing for it to open. <code>/Temporary</code> is a process and <code>/Kosmos</code> is another. When <code>cat</code> reads a file it sends a message to a program and waits for the answer, exactly as it would over a network.</p>
+
+<p><b>The shell is not above the servers.</b> In a classical system the shell sits on the kernel and the kernel provides the filesystem. Here the shell and the filesystem are both processes at EL0 sending each other messages, and neither is underneath the other. The shell can do nothing <code>cat</code> cannot; it was simply handed more capabilities.</p>
+
+<p><b>There is no global namespace.</b> A process has a table of capabilities, by index, and a mount table mapping names onto them, which it builds itself with the namespace kit. A program that was not given <code>/Devices</code> does not get "permission denied": the path does not exist for it.</p>
+
+<p><b>A process is Lua and C in one address space.</b> A program is Lua source, and beneath it, in the same process at EL0, are the interpreter, the kits it loaded, the serialiser and a small libc. That C is not privileged. A bug in <code>gfx</code>'s pixel loop can damage the process it is in and nothing else - the same reach as a bug in the Lua above it, only faster.</p>
+
+<h3>What it costs</h3>
+
+<p>On a system with one large kernel, the filesystem asking the disk driver for a block is a function call. Here it is a message: a switch into Nebula, a switch to the server, and the same again on the way back. Isolation is paid for in communication, and the cost never goes to zero. When a random read from the disk server was taken apart, almost half its time was the request's round trip (<a href="storage.html">Storage</a>). That is why every server speaks a declared shape packed in C, and why streams travel in shared regions (<a href="servers.html">Servers and protocols</a>). How the argument over that cost went between Mach, QNX and L4 is in the Prologue, <a href="../prologue/kernels.html">Kernels and microkernels</a>.</p>
+
+<h3>Where the lines are drawn</h3>
+
+<table>
+<tr><th>Line</th><th>The rule</th></tr>
+<tr><td><code>arch/</code> and <code>hal/</code></td><td>which processor, and which peripheral. Two different questions</td></tr>
+<tr><td>Nebula and everything else</td><td>threads, address spaces, IPC and capabilities - if it is not one of those four it does not go in</td></tr>
+<tr><td>C and Lua</td><td>C is what runs on behalf of another process: Nebula, drivers, servers, kits. Lua is what runs for a person: applications, programs and their libraries. If another process's correctness or timing depends on you, you do not get a garbage collector</td></tr>
+<tr><td>a system call and a message</td><td>a call is for what only Nebula can do; everything else is a message to a process</td></tr>
+<tr><td>a message and a region</td><td>a message says what to do; a region holds what to do it to. A frame, a sound period, a packet or a disk block never travels as a message</td></tr>
+<tr><td>inside a process and the system</td><td>a libc inside a ported program is fine; a POSIX personality - <code>fork</code>, signals, global descriptors, a tree reachable without a namespace - is not</td></tr>
+</table>
+
+<h2>How <code>cat /Home/notes.txt</code> runs</h2>
+
+<p>Follow one command from the keyboard to the disk and back to the screen. Each step names the file where it happens. This is the prompt as <code>make x86</code> starts it - the text console, before any desktop.</p>
+
+<h3>1. The key</h3>
+
+<p>A key is pressed. On a PC the PS/2 keyboard controller raises an interrupt; on the ARM virtual board it is virtio-input, and over the serial line it is the PL011 or the PC's UART. Nebula's handler in <code>hal/</code> turns the scancode into a character and puts it on the kernel's input ring. That is all the kernel does with it.</p>
+
+<h3>2. The console server</h3>
+
+<p>The shell asked for a line some time ago: a <code>CON_OP_READ</code> request to the console server (<code>user/servers/console.c</code>), which <b>does not answer it</b>. It keeps the shell's reply capability and goes on serving others, collecting characters as they arrive (<code>kosmos_getchar</code>), echoing them and editing the line. On Enter it replies with the whole line, and the shell's call returns. Until then the shell was blocked in one call, and nothing else on the machine waited with it.</p>
+
+<h3>3. The shell finds the program</h3>
+
+<p>The shell splits the line. <code>cat</code> is not a Lua name, so it asks the namespace for a program of that name: a <code>getattr</code> to <code>binfs</code>, which serves <code>/Kosmos</code>, for <code>/Kosmos/Programs/cat.lua</code>. It asks whether the file exists, and does not read it.</p>
+
+<h3>4. A process for the program</h3>
+
+<p>The shell makes an endpoint for one exchange and spawns a <b>runner</b> in a new address space (every process starts as a copy of one image, given a role, as <a href="boot.html">The boot</a> explains), handing it exactly the capabilities it chose: the console, <code>/Kosmos</code>, <code>/Temporary</code>, <code>/Home</code> and the rest of what a program at the prompt has. Then it calls the runner with the program's path, its arguments and the working directory. The runner builds a namespace from those capabilities and nothing else, fetches <code>cat.lua</code> through it from <code>binfs</code>, and runs it.</p>
+
+<p class="why">The shell never sent the source. It handed over a <i>name</i>, so the bytes crossed a boundary once, and only into the process that runs them. And nothing in this chain has ambient authority: <code>cat</code> can read <code>/Home</code> because the shell handed it that capability. Had it not, the path would not exist for <code>cat</code>.</p>
+
+<h3>5. <code>fs.read</code> reaches the disk server</h3>
+
+<p><code>cat</code> calls <code>fs.read("/Home/notes.txt")</code>. The namespace finds the longest mount that matches, <code>/Home</code>, and its capability: <code>diskfs</code>'s endpoint. The request is a declared shape, <code>struct disk_request</code> from <code>user/include/diskproto.h</code> with <code>DISK_OP_READ</code>, packed in C (<code>diskask.c</code>); no Lua table crosses. A small file comes back in the reply's pages; a large one in a shared region (<code>DISK_REGION</code>), because file contents are bytes the size of the file and a message is 2048 bytes.</p>
+
+<h3>6. The disk server reads the blocks</h3>
+
+<p><code>diskfs</code> (<code>user/servers/diskfs.c</code>) walks the path through the filesystem's format (<code>kfs.c</code>), finds the file's blocks, takes those it has from its cache (<code>diskcache.c</code>) and asks for the rest. Where the blocks come from depends on the machine:</p>
+
+<ul>
+<li>from a disk the loader carried, an NVMe drive or a virtio disk, through <code>SYS_DISK_READ</code> into Nebula, whose <code>hal_blk_read</code> tries them in that order (<code>hal/pc/blk_bind.c</code>);</li>
+<li>from a USB stick, from the xHCI driver - a process - over its blocks endpoint;</li>
+<li>from a SATA drive, from the AHCI driver, another process.</li>
+</ul>
+
+<p class="note">The first case is the old shape: a disk read by the kernel on behalf of a server. It is there because it came first, and it is the largest piece of driver work inside Nebula.</p>
+
+<h3>7. The way back</h3>
+
+<p><code>diskfs</code> replies; <code>cat</code>'s <code>fs.read</code> returns the bytes as a Lua string; <code>cat</code> writes them. Writing is a <code>CON_OP_WRITE</code> message to the console server, which calls <code>SYS_WRITE</code>, and Nebula's console puts each byte on the serial line and draws its glyph into the framebuffer. When <code>cat</code> ends, the runner replies to the shell, the shell prints its prompt, and asks the console for the next line.</p>
+
+<p>Six processes take part: the shell, the console server, <code>binfs</code>, the runner that became <code>cat</code>, <code>diskfs</code>, and the driver if the disk is a stick or a SATA drive. None of them could reach anything it was not handed. Under the desktop the path is the same except at its two ends: the key arrives through the window manager, and the program's console is a Terminal window.</p>
+
+<h3>Try it</h3>
+
+<p>A machine with no disk has its <code>/Home</code> in memory, served by the same <code>ramfs</code> as <code>/Temporary</code>, so the path through step 6 is shorter there. The commands are the same:</p>
+
+<pre class="try" data-expect="hello from the book"><kbd>kosmos&gt; fs.write("/Temporary/notes.txt", "hello from " .. "the book\n")</kbd>
+<kbd>kosmos&gt; cat /Temporary/notes.txt</kbd>
+hello from the book</pre>
+
+<p>A server can also answer with a table. <code>/Devices/cpu</code> is the devices server describing the processor, and <code>cat</code> prints the table it returns:</p>
+
+<pre class="try" data-expect="counter_hz|cores"><kbd>kosmos&gt; cat /Devices/cpu</kbd>
+{
+  ...
+  cores = ...
+  ...
+  counter_hz = ...
+  ...
+}</pre>
+
+<h2>What the design gives you</h2>
+
+<ul>
+<li><b>A bug in a driver kills that driver's process and leaves the machine running</b>, and init starts many servers again when they die (<a href="servers.html#dies">Servers and protocols</a>).</li>
+<li><b>A hung application does not hang the screen.</b> Its window still shows what it drew and still moves, because its pixels are in a surface it shared with the compositor, and nothing in the compositor waits for it.</li>
+<li><b>What you were not handed, you cannot reach.</b> There is no configuration that grants a path and no check that denies one: the capability is in the table or it is not.</li>
+<li><b>The boundaries can be tested from outside</b>: a message is a declared shape, so a server can be asked anything and must answer correctly (<a href="../programming/testing.html">Testing</a>).</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="boot.html">Next: The boot</a></nav>
+</body>
+</html>

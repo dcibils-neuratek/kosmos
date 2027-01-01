@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Record Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="series.html">Next: The Series Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The Record Kit</h1>
+<p class="lead">A camera's frames, taken from its ring as they arrive, encoded as H.264 and put together as an MP4 file that any player opens.</p>
+
+<h2>What it is for</h2>
+
+<p>The Camera application records with it, through <code>/Kosmos/Libraries/camera.lua</code>'s <code>record_start</code>, <code>record_take</code> and <code>record_stop</code>. The kit takes each frame straight from the camera driver's ring, encodes it, and adds it to a file it is putting together in memory; when the recording stops, the whole file is written to the disk in one write.</p>
+
+<p><b>Frames are timed by the clock.</b> Each frame is stamped with the counter at the moment it was taken, and shown until the next one's time. A machine that encodes more slowly than the camera sends makes a recording with fewer frames that still plays at the speed things happened. A recording is never mirrored. The kit takes the camera's own bytes, and the mirrored picture a person sees is drawn by the window.</p>
+
+<p>H.264 was chosen because every player reads it. The recording has pictures only.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local record = use("/Kosmos/Kits/record")
+local regions = use("/Kosmos/Libraries/regions.lua")</pre>
+
+<pre class="try" data-expect="/Kosmos/Kits/record|open|work_bytes"><kbd>kosmos&gt; kits record</kbd>
+/Kosmos/Kits/record
+  open             function
+  work_bytes       function
+</pre>
+
+<h2>An example</h2>
+
+<p>Five seconds from the first camera, recorded at 640 by 480 (or the largest size inside it the camera sends) and written as <code>/Home/clip.mp4</code>, which Video - or any player on another computer - then opens. It needs a camera: a USB webcam, on a real machine or passed through to a virtual one. Save it as <code>/Home/rec.lua</code> and type <code>cd /Home</code> and <code>./rec.lua</code>; the prompt says how many frames it took and how large the file is:</p>
+
+<pre class="code">-- kosmos: needs camera
+local record  = use("/Kosmos/Kits/record")
+local regions = use("/Kosmos/Libraries/regions.lua")
+local camera  = use("/Kosmos/Libraries/camera.lua")
+
+local cameras, why = camera.all()
+assert(cameras[1], why or "there is no camera")
+local size = assert(camera.pick(cameras[1], 640, 480), "no size this records")
+local cam  = assert(camera.open(cameras[1].index, size))
+
+local n    = assert(record.work_bytes(cam.width, cam.height))
+local work = assert(regions.make(n))
+local out  = assert(regions.make(64 * 1024 * 1024))
+local r = assert(record.open{ work = work.at, work_bytes = n,
+                              out = out.at, out_bytes = out.size,
+                              width = cam.width, height = cam.height, fps = 30 })
+
+local hz = fs.read("/Devices/cpu").counter_hz
+local stop_at, last = sys.ticks() + 5 * hz, 0
+while sys.ticks() &lt; stop_at do
+  local got, word = r:camera(cam.at, last)
+  if got then last = got
+  elseif word ~= "same" and word ~= "waiting" then error(word) end
+  sys.sleep(1)
+end
+
+local frames = r:frames()
+local length = assert(r:close())
+fs.write_from("/Home/clip.mp4", out.cap, length)
+print(("%d frames, %d bytes, in /Home/clip.mp4"):format(frames, length))
+
+cam:close()
+regions.free(work, out)</pre>
+
+<p>At a plain prompt, with no camera, the kit says whether a size can be recorded and how much memory it needs:</p>
+
+<pre class="try" data-expect="number|a recording is an even width and height"><kbd>kosmos&gt; fs.write("/Temporary/rec.lua", [[local record = use("/Kosmos/Kits/record") print(type(record.work_bytes(640, 480))) print(record.work_bytes(641, 480))]])</kbd>
+<kbd>kosmos&gt; /Temporary/rec.lua</kbd>
+number
+nil	a recording is an even width and height, 4096 at most
+</pre>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>record.work_bytes(width, height) &rarr; bytes | nil, why</dt>
+<dd>How much working memory a recording of that size needs. Nil and <i>a recording is an even width and height, 4096 at most</i> when it cannot be recorded.</dd>
+
+<dt>record.open{ work, work_bytes, out, out_bytes, width, height, fps } &rarr; recording | nil, why</dt>
+<dd>Begins a recording. <b>Both pieces of memory are the caller's regions</b>, mapped, by address and size: <code>work</code> for the encoder's frames and the file's tables, at least <code>work_bytes(width, height)</code>; and <code>out</code>, where the file is put together. A process's heap is 2 MB and the encoder alone wants more than that at 640 by 480, which is why they are regions. <code>fps</code> is 30 unless said. Nil and <i>a recording wants its two regions and a size</i> when one is missing.</dd>
+</dl>
+
+<h3>A recording</h3>
+
+<dl>
+<dt>r:camera(ring [, last]) &rarr; number | false, why</dt>
+<dd>Takes the camera's newest frame and records it. <code>ring</code> is the address of the camera's ring (the stream <code>camera.open</code> gives has it); <code>last</code> the number of the frame taken before. Returns the frame's number, or false and a word: <code>"same"</code> (no new frame since <code>last</code>), <code>"waiting"</code>, <code>"stopped"</code> (the camera has stopped), <code>"mjpeg"</code> (the camera is sending Motion JPEG, which this does not record; only YUY2 is), or why the encoder refused it. An address that is not a camera's ring is an error.</dd>
+<dt>r:bytes(), r:frames() &rarr; number</dt>
+<dd>How far it has got: the file's bytes so far, and the frames in it.</dd>
+<dt>r:close() &rarr; length | nil, why</dt>
+<dd>Finishes the file - its index is written after its frames - and returns its length in <code>out</code>, ready to be written with <code>fs.write_from(path, out.cap, length)</code>.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>C with no Lua in it</b>, <code>user/kits/record/record_core.c</code>, so <code>tools/test_record.c</code> runs the same code on the development host; <code>record_kosmos.c</code> is its Lua face.</li>
+<li><b>lieff's <code>minih264e</code> encodes and his <code>minimp4</code> writes the file</b>, both CC0 and vendored unchanged in <code>runtime/upstream/</code>; <code>record_config.h</code> says how they are built (one thread, plain H.264, little-endian).</li>
+<li><b>Regions for everything large</b>: the camera's frames are read where the driver wrote them in its ring, the encoder works in the caller's region, and the finished file goes from a region to the disk. No frame becomes a Lua string.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="playback.html">Previous: The Playback Kit</a>
+  <a class="next" href="series.html">Next: The Series Kit</a></nav>
+</body>
+</html>

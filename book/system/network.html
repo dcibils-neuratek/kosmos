@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The network stack - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="media.html">Next: Sound and pictures</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>The network stack</h1>
+
+<p class="lead">Kosmos's TCP/IP is one process, <code>net</code>, mounted at
+<code>/Network</code>. A network card's driver hands it frames, and programs
+ask it for connections. HTTPS, SMB shares, discovery, the VPN and the browser
+are all built on it. The kernel knows nothing about networking at all.</p>
+
+<h2>One process for every layer</h2>
+
+<p><code>user/servers/net.c</code> holds every layer: Ethernet, ARP, IPv4,
+ICMP, UDP, TCP, DHCP for the machine's address, DNS for names, and IGMP for
+multicast. It is the only process given the right to talk to the card
+(<code>SPAWN_NET</code>). Its TCP opens and accepts connections and slows
+down when the network does (RFC 5681's congestion window). It does not do
+simultaneous opens. Its tables of connections and ports grow as they fill,
+with no compiled-in number to stop at.</p>
+
+<p>The card underneath is a virtio-net card, driven inside the kernel, or an
+Intel gigabit card of the e1000 family, the I219 among them, driven by a
+process (<code>user/drivers/net/e1000.c</code>), which hands frames over through a declared protocol
+(<code>ethproto.h</code>).</p>
+
+<p class="why">The bytes travel in a region. A connection's data crosses
+between a program and the stack in rings in shared memory
+(<code>tcpring.h</code>), with one side writing, the other reading, and only
+the indices shared. A message says "there is more" or "send what is there",
+and the stream itself is never put in a message. Sound and windows follow the
+same rule: what recurs because the hardware says so lives in a region.</p>
+
+<p>A program waiting on several connections does not ask each in turn. It
+asks the stack once (<code>NET_OP_POLL</code>), with which connections it
+wants to read and which to write, and the stack holds the reply until one is
+ready. The stack itself never waits, so one slow peer cannot hold up anybody
+else.</p>
+
+<p>A timeout sent to the stack is in scheduler ticks, and its name says so
+(<code>wait_ticks</code>). The stack turns it into its own counter in one
+function, <code>in_counter</code>. That rule came partly from a silent bug
+in this stack's name lookups (<a href="../design/principles.html#clocks">The
+principles</a>).</p>
+
+<h2>Trying it</h2>
+
+<p>In a virtual machine, the emulator's own small network answers at
+<code>10.0.2.2</code>, the gateway, without a packet leaving the computer, so an echo there tests the whole path: ARP,
+routing, building the packet, checksums, and matching the reply to the
+caller.</p>
+
+<pre class="try" data-expect="2 sent, 2 received|round trip min/avg/max"><kbd>kosmos&gt; ping 10.0.2.2 2</kbd>
+...
+2 sent, 2 received, 0% lost
+round trip min/avg/max = ... ms</pre>
+
+<p><code>ping</code> takes only an address. <code>host</code> turns a name
+into one, and keeping the two apart lets you tell a name that will not
+resolve from a machine that will not answer. <code>netstat</code> says what
+the stack has carried:</p>
+
+<pre class="try" data-expect="netstat: in"><kbd>kosmos&gt; netstat</kbd>
+...
+netstat: in ... bytes in ... frames, out ... bytes ...</pre>
+
+<h2>What is built on it</h2>
+
+<dl>
+<dt>The Network Kit</dt>
+<dd>What a program uses for connections, HTTP and downloads, in the
+program's own process. Ported code's <code>socket()</code>, <code>connect()</code> and
+<code>poll()</code> are built on the same kit, private to that one process,
+so a port gets the POSIX names without any POSIX authority
+(<a href="web.html">The web</a>).</dd>
+<dt>TLS</dt>
+<dd>The TLS Kit is BearSSL, non-blocking, with the certificate authorities
+from <code>assets/ca/cacert.pem</code>. JetSki uses curl and OpenSSL. Every cipher is C, in the Crypto Kit, held to its
+specification's test vectors.</dd>
+<dt>Discovery</dt>
+<dd><code>mdnsd</code> answers and asks multicast DNS (RFC 6762 and 6763),
+so other computers are found by name and this one announces itself.
+<code>/Discovery</code> lists who is there.</dd>
+<dt>Shared folders</dt>
+<dd><code>smbfs</code> reads other computers' shares over SMB 2 and 3 and
+shows them under <code>/Network/&lt;computer&gt;/&lt;share&gt;</code>.
+<code>smbd</code> shares folders of yours, read only.</dd>
+<dt>Servers of your own</dt>
+<dd>A Web server, a command line by Telnet and the screen by VNC, started
+from the Servers application.</dd>
+</dl>
+
+<h2>The VPN</h2>
+
+<p>The VPN is WireGuard, in a process of its own, <code>wgd</code>
+(<code>user/servers/wgd.c</code>, <code>/Network/VPN</code>). To the stack it
+is a second interface, <code>tun0</code>: a packet routed to it is handed to
+<code>wgd</code>, which encrypts it with ChaCha20 and Poly1305 under keys
+agreed by X25519 and sends it out through the stack again as UDP. Two
+threads keep sending and receiving apart. A kill switch, when on, lets
+nothing out except through the tunnel. The keys are kept in the keyring.
+If <code>wgd</code> dies it comes back by itself, and turns the tunnel on
+again if it was on.</p>
+
+<p>The stack itself comes back too. Every connection is
+reported lost, but the address, the ports the system's own servers listen on and
+the VPN's hold are kept by init and given to the new stack.</p>
+
+<p><a href="../using/network.html">The network</a> is how to use it from the
+desktop.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="storage.html">Previous: Storage</a>
+  <a class="next" href="media.html">Next: Sound and pictures</a></nav>
+</body>
+</html>

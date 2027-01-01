@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automations - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="monitoring.html">Next: Watching the machine</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>Automations</h1>
+<p class="lead">An automation is a list of steps that runs when something happens: open an application, press one of its buttons, send a mail, look at a web page, copy a file. Every application can be driven this way, because every control it shows has a name.</p>
+
+<h2>Controls and their names</h2>
+
+<p>This is what makes automations possible. Every window built with the UI kit publishes itself under <code>/Running</code>, by the name in its title: Calculator's window is <code>/Running/Calculator</code>, and a second Calculator window is <code>/Running/Calculator2</code>. Inside that, <code>controls</code> lists every control the window is showing, by what kind it is and what it says:</p>
+
+<pre>button/7          a button, by its words
+button/more       an icon button, by its name
+menu/more/Find and replace   an item of that button's menu
+field/Find        a text field, by its label
+switch/Wi-Fi      a switch; checkbox/... a checkbox
+dropdown/Theme    a dropdown, chosen by an item's words
+tab/Rendered      a tab; segment/... one part of a segmented control
+slider/Volume     a slider, a number
+display/Result    anything else a window chooses to publish</pre>
+
+<p>You can read a control (what it shows now), write it (type into a field, turn a switch on), or press it. Pressing a control runs the same code a click on it runs. If two controls have the same address, the second is <code>button/OK#2</code>.</p>
+
+<p>The application's author writes nothing to make this happen. The kit publishes every control that has a label, and leaves out the ones that are hidden (<code>window:control_reply</code> in <code>user/lib/ui.lua</code>). A window that draws its own controls, without the kit's widgets, says what they are with <code>win:publish_controls</code>. Mail, its message composer, Tracker, the PDF viewer and Automations itself do this. In Groove, Paint, Cafesa3D and Maps only the kit-made controls can be driven.</p>
+
+<p>Any program can press any control in any window, and nothing asks the person first.</p>
+
+<p>This is the idea BeOS had. Its applications were all built from the same kits, the kits named their parts, and so every application could be scripted the day it was written. In Kosmos the names live in the <a href="../appendix/glossary.html#namespace">namespace</a>, so anything that can read a file can find them.</p>
+
+<h2>The automate program</h2>
+
+<p>The <code>automate</code> program runs one step at the prompt, exactly as an automation would run it. It is the best way to learn what a step does, and to find a control's name before you put it in an automation. On its own, it lists its verbs:</p>
+
+<pre class="try" data-expect="usage: automate|press &lt;app&gt; &lt;label&gt;|automations"><kbd>kosmos&gt; automate</kbd>
+usage: automate &lt;verb&gt; ...   one step, as an automation runs it
+  controls &lt;app&gt;             open &lt;app&gt; [file]
+  press &lt;app&gt; &lt;label&gt;        menu &lt;app&gt; &lt;menu&gt; &lt;item&gt;
+  read &lt;app&gt; &lt;label&gt;         type &lt;app&gt; &lt;label&gt; &lt;text&gt;
+  set &lt;app&gt; &lt;label&gt; &lt;value&gt;  choose &lt;app&gt; &lt;label&gt; [item]
+  mail &lt;to&gt; &lt;subject&gt; &lt;text&gt; check &lt;url&gt; [words]
+  copy &lt;from&gt; &lt;to&gt;           move &lt;from&gt; &lt;to&gt;
+  notify &lt;title&gt; [line]      wait &lt;seconds&gt;
+  run &lt;program&gt; [words]
+  automation &lt;name&gt;          run an automation now, by autod
+  automations                each one: its trigger, its next time, its last run</pre>
+
+<p>Some of the verbs need no window at all:</p>
+
+<pre class="try" data-expect="/Temporary/copied.txt|from a step|waited|ran hello|is not open"><kbd>kosmos&gt; echo from a step &gt; /Temporary/step.txt</kbd>
+<kbd>kosmos&gt; automate copy /Temporary/step.txt /Temporary/copied.txt</kbd>
+/Temporary/copied.txt
+<kbd>kosmos&gt; cat /Temporary/copied.txt</kbd>
+from a step
+<kbd>kosmos&gt; automate wait 1</kbd>
+waited
+<kbd>kosmos&gt; automate run hello</kbd>
+Hello from a process of my own.
+...
+ran hello
+<kbd>kosmos&gt; automate press Calculator 7</kbd>
+automate: Calculator is not open</pre>
+
+<p>With the desktop running, this is how to drive Calculator from the prompt:</p>
+
+<pre>kosmos&gt; automate open Calculator
+open as Calculator
+kosmos&gt; automate press Calculator C
+button/C
+kosmos&gt; automate press Calculator 7
+button/7
+kosmos&gt; automate press Calculator ×
+button/×
+kosmos&gt; automate press Calculator 6
+button/6
+kosmos&gt; automate press Calculator =
+button/=
+kosmos&gt; automate read Calculator Result
+42
+kosmos&gt; automate controls Calculator
+button/7                                 press
+...
+display/Result                           read</pre>
+
+<p>A label can be given in full (<code>button/7</code>, <code>field/Find</code>) or as just the words after the kind (<code>7</code>, <code>Find</code>), when only one control has those words. If more than one does, the step fails and names them: <code>History names 2 controls: ...</code>. A control that is not there yet is waited for for up to five seconds. If it never appears, the step says <code>no control called Launch</code>. A control that is greyed out refuses, with <code>disabled</code>.</p>
+
+<p>Words with spaces go in quotes: <code>automate open "Text Editor" /Temporary/notes.md</code>, then <code>automate menu "Text Editor" more "Find and replace"</code> and <code>automate type "Text Editor" Find "a line"</code>.</p>
+
+<h2>The verbs</h2>
+
+<p>Each step of an automation is one of these. The same verbs, with the same names, appear in <code>automate</code>, in the Automations window and in an automation's file.</p>
+
+<table>
+<tr><th>Verb</th><th>Needs</th><th>What it does</th></tr>
+<tr><td><code>open</code></td><td>app, and a file if wanted</td><td>Finds the application open, or starts it by its name and waits up to 20 seconds for its window</td></tr>
+<tr><td><code>press</code></td><td>app, control</td><td>Presses a button, a key or a menu item, by its label</td></tr>
+<tr><td><code>menu</code></td><td>app, menu, item</td><td>Chooses an item from a menu</td></tr>
+<tr><td><code>type</code></td><td>app, control, text</td><td>Puts text into a field</td></tr>
+<tr><td><code>choose</code></td><td>app, control, and an item for a dropdown</td><td>Picks a tab, a segment, or a dropdown's item</td></tr>
+<tr><td><code>set</code></td><td>app, control, value</td><td>Turns a switch or a checkbox on or off, or moves a slider</td></tr>
+<tr><td><code>read</code></td><td>app, control, and a name for it (<code>as</code>)</td><td>Reads what a control shows, for later steps as <code>{value}</code> or the name given</td></tr>
+<tr><td><code>mail</code></td><td>to, and subject, text, cc, files, account</td><td>Sends a mail through Mail's Outbox. Finds <code>{mail}</code>.</td></tr>
+<tr><td><code>check</code></td><td>url, and words it has, lacks, or <code>changed</code></td><td>Fetches a web page. If it does not say what was asked, the run stops there, as a success. Finds <code>{page title}</code> and <code>{page url}</code>.</td></tr>
+<tr><td><code>copy</code>, <code>move</code></td><td>from, to</td><td>Copies or moves a file. A folder as <code>to</code> means into it. Finds <code>{file}</code>, where it went.</td></tr>
+<tr><td><code>notify</code></td><td>title, and a line under it (<code>body</code>)</td><td>Shows a banner</td></tr>
+<tr><td><code>wait</code></td><td>seconds</td><td>Waits</td></tr>
+<tr><td><code>wait_for</code></td><td>app, and seconds</td><td>Waits for an application's window to open</td></tr>
+<tr><td><code>run</code></td><td>program, and its words (<code>args</code>)</td><td>Runs a program to its end</td></tr>
+<tr><td><code>stop_unless</code></td><td>text, has</td><td>Stops the run, as a success, unless the text has those words</td></tr>
+</table>
+
+<p>A step can use what an earlier step found, by name in braces. After <code>read Calculator Result as answer</code>, the title <code>The answer is {answer}</code> becomes <code>The answer is 42</code>. A name nothing found is left as written. The trigger finds things too, listed below. A step that acts on an application waits up to five seconds for it before it gives up.</p>
+
+<h2>What starts an automation</h2>
+
+<table>
+<tr><th>Trigger</th><th>Written</th><th>It runs</th><th>It finds</th></tr>
+<tr><td>At a time</td><td><code>kind = "at", time = "8:00", days = { "mon", "fri" }</code></td><td>At that time on those days, or every day if no days are given. Days are <code>sun mon tue wed thu fri sat</code>.</td><td></td></tr>
+<tr><td>Every so many minutes</td><td><code>kind = "every", minutes = 15</code></td><td>That many minutes after its last run. Only minutes exist, not hours.</td><td></td></tr>
+<tr><td>When Kosmos starts</td><td><code>kind = "start"</code></td><td>Once, when <code>autod</code> first reads the folder after a boot</td><td></td></tr>
+<tr><td>A file in a folder</td><td><code>kind = "folder", path = "/Home/Inbox"</code></td><td>When a new name appears there</td><td><code>{file}</code></td></tr>
+<tr><td>A drive appears</td><td><code>kind = "drive", name = "STICK"</code></td><td>When that drive, or any drive if no name is given, appears in <code>/Drives</code></td><td><code>{drive}</code></td></tr>
+<tr><td>A mail arrives</td><td><code>kind = "mail", from = "Bob", subject = "digest"</code></td><td>When a message arrives whose sender and subject contain those words (ignoring case); with neither, any message</td><td><code>{sender}</code>, <code>{subject}</code>, <code>{message}</code></td></tr>
+<tr><td>By hand</td><td><code>kind = "hand"</code></td><td>Only when you ask: <b>Run now</b>, opening its file, or <code>automate automation name</code></td><td></td></tr>
+</table>
+
+<h2>The Automations window</h2>
+
+<p>Open <b>Automations</b> from the Deskbar's menu or the launcher pad, or type <code>wm automations</code>. The list on the left is in three groups: <b>On a schedule</b>, <b>When something happens</b> and <b>By hand</b>. Each row shows the automation's name, its trigger in words (<i>Weekdays at 8:00</i>, <i>A file in /Home/Inbox</i>), how its last run went (<i>not run yet</i>, <i>ran 8:00, done</i>, <i>failed ...</i>), and a switch that turns it on or off. An automation whose file is wrong shows the reason in red, and has no switch.</p>
+
+<p>To make one:</p>
+
+<ol>
+<li>Press <b>+ New</b>. A new automation, <i>New automation</i>, appears. It runs by hand and has no steps.</li>
+<li>Under <b>When</b>, press <b>Change</b>. In the sheet, choose <b>What starts it</b> (<i>At a time</i>, <i>Every so many minutes</i>, <i>When Kosmos starts</i>, <i>When a file appears in a folder</i>, <i>When a drive appears</i>, <i>When a mail arrives</i> or <i>By hand</i>), then fill in its fields (<b>Time</b> and the days, <b>Minutes</b>, <b>Folder</b>, <b>Drive</b>, <b>From</b>, <b>Subject</b>) and press <b>Keep</b>.</li>
+<li>Press <b>+ Add a step</b> and choose what it does, such as <i>Open an application</i>, <i>Press a control</i>, <i>Send a mail</i>, <i>Check a page</i> or <i>Notify</i>. A sheet asks for the step's words: <b>Application</b>, <b>Control</b>, <b>Text</b> and so on.</li>
+<li>For a control, press <b>Pick…</b> beside the field instead of typing its name. The picker shows every open window and the controls each one publishes, and you choose one.</li>
+<li>Press <b>Run now</b> to try it. Each step's card then shows how long it took and whether it worked.</li>
+</ol>
+
+<p>Each step is a card under <b>Do</b>, written as a sentence: <i>Press Get Mail in Mail</i>. Click a card to change it or <b>Remove</b> it. The dots menu holds <b>Rename…</b>, <b>Duplicate</b>, <b>History</b> and <b>Delete</b>. Delete removes the file at once and does not ask first. <b>History</b> shows the last fifty runs, each with every step's sentence, whether it worked, and how long it took.</p>
+
+<p>Opening an automation's file, from Tracker for example, runs it.</p>
+
+<h2>Automation files</h2>
+
+<p>Each automation is one file, <code>/Home/Automations/<i>name</i>.automation</code>. It holds a Lua table written as text, and nothing in it runs as code: it is read as data and checked before anything is done. The Automations window writes these files, but you can write one yourself. Here is one:</p>
+
+<pre class="code">{ name = "Answer", when = { kind = "hand" },
+  steps = {
+    { verb = "open", app = "Calculator" },
+    { verb = "press", app = "Calculator", control = "C" },
+    { verb = "press", app = "Calculator", control = "7" },
+    { verb = "press", app = "Calculator", control = "×" },
+    { verb = "press", app = "Calculator", control = "6" },
+    { verb = "press", app = "Calculator", control = "=" },
+    { verb = "read", app = "Calculator", control = "Result", as = "answer" },
+    { verb = "notify", title = "The answer is {answer}" },
+  } }</pre>
+
+<p>And one that runs on weekday mornings:</p>
+
+<pre class="code">{ name = "Good morning", on = true,
+  when = { kind = "at", time = "8:00", days = { "mon", "tue", "wed", "thu", "fri" } },
+  steps = {
+    { verb = "open", app = "Mail" },
+    { verb = "press", app = "Mail", control = "Get Mail" },
+    { verb = "check", url = "https://example.com/builds", has = "-stable" },
+    { verb = "notify", title = "Good morning - {page title}" },
+  } }</pre>
+
+<p>And one that copies every new file in a folder somewhere else:</p>
+
+<pre class="code">{ name = "Inbox", when = { kind = "folder", path = "/Home/Inbox" },
+  steps = { { verb = "copy", from = "{file}", to = "/Home/Inbox copies" } } }</pre>
+
+<p>The fields are:</p>
+
+<ul>
+<li><code>name</code>: required. It may not contain a <code>/</code>.</li>
+<li><code>on = false</code>: switches the automation off. Anything else leaves it on.</li>
+<li><code>when</code>: the trigger, from the table above.</li>
+<li><code>steps</code>: the list of steps, each a <code>verb</code> with the fields it needs.</li>
+</ul>
+
+<p>A file that is wrong is not run, and the reason is said in words. <code>step 1 does nothing Automations knows</code> means a verb that does not exist. <code>step 2, press, needs its control</code> means a missing field. <code>the time is not hours:minutes</code> is a bad time. The window shows the reason on the automation's row.</p>
+
+<h2>autod</h2>
+
+<p><code>autod</code> is the program that watches the triggers and runs the steps. When you log in, the window manager starts it if <code>/Home/Automations</code> holds any automation. <b>Run now</b> starts it if it is not running. It registers itself as <code>/Running/autod</code> and answers three requests: run an automation, report the status of each one, and read the folder again.</p>
+
+<ul>
+<li><b>Times</b>: it sleeps until the next automation is due, but never longer than five seconds, and reads the folder again each time it wakes.</li>
+<li><b>Folders</b>: a folder whose server can report changes tells <code>autod</code> when a name appears, by a <a href="../appendix/glossary.html#pulse">pulse</a> (<a href="../system/servers.html">Servers and protocols</a>). Any other folder, and <code>/Drives</code>, is looked at every five seconds.</li>
+<li><b>Mail</b>: Mail's background program, <code>maild</code>, tells <code>autod</code> by a pulse when a message arrives.</li>
+</ul>
+
+<p>Only one automation runs at a time. Anything else that comes due waits in a queue. Every run is written to <code>/Home/Automations/History/<i>name</i></code>, which keeps the last fifty runs. The first time an automation fails, a banner says so, with the reason. <code>autod</code> also reports what it does on the console, one line each, which is where to look when something did not happen:</p>
+
+<pre>autod: watching /Home/Automations
+autod: 2 automations - Answer, Good morning
+autod: Answer runs, by hand
+autod: Answer step 7 Read Result in Calculator - ok
+autod: Answer done in 2140 ms</pre>
+
+<p>At the prompt, <code>automate automations</code> asks <code>autod</code> for the status of each automation: its trigger, and how its last run went. <code>automate automation "Good morning"</code> runs one now. When <code>autod</code> is not running, both say so:</p>
+
+<pre class="try" data-expect="autod is not running"><kbd>kosmos&gt; automate automations</kbd>
+automate: autod is not running</pre>
+
+<h2>From a program</h2>
+
+<p>The verbs are a library, <code>/Kosmos/Libraries/automate.lua</code>, which a program can use directly. <code>automate</code> and <code>autod</code> are both built on it:</p>
+
+<pre class="code">local auto = use("/Kosmos/Libraries/automate.lua")
+
+local calc = assert(auto.open("Calculator"))   -- found open, or started
+calc:press("7")
+calc:press("×")
+calc:press("6")
+calc:press("=")
+print(calc:read("Result"))                     -- 42
+
+auto.notify("Done", "Calculator says " .. calc:read("Result"))</pre>
+
+<p>An application handle has <code>controls()</code>, <code>press(label)</code>, <code>menu(menu, item)</code>, <code>read(label)</code>, <code>type(label, text)</code>, <code>set(label, value)</code>, <code>choose(label [, item])</code>, <code>wait(label, seconds)</code> and <code>find(label, kinds)</code>. The library also has <code>auto.app(name)</code>, which returns the application only if it is already open, <code>auto.windows(name)</code>, <code>auto.wait_for(name, seconds)</code>, and the system's verbs: <code>auto.mail{...}</code>, <code>auto.check(url, {has=...})</code>, <code>auto.copy</code>, <code>auto.move</code>, <code>auto.notify</code>, <code>auto.wait</code> and <code>auto.run</code>. Each returns a result, or nil and a sentence saying why it could not. The model for files and runs is <code>/Kosmos/Libraries/automations.lua</code>: <code>list</code>, <code>read</code>, <code>check</code>, <code>write</code>, <code>run</code> and <code>history</code>.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="shell.html">Previous: The shell</a>
+  <a class="next" href="monitoring.html">Next: Watching the machine</a></nav>
+</body>
+</html>

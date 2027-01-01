@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Debug Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="display.html">Next: The Display Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The Debug Kit</h1>
+<p class="lead">A function's name from an address: given an image and a place in its code, the kit says which function holds it and how far into it the place is.</p>
+
+<h2>What it is for</h2>
+
+<p>When a program stops on a fault, the system can say what fault it was, at which address and on which thread. What an address does not say on its own is <b>which function</b> it was in, and that is the question a person asks first. The Debug Kit answers it from the image the program was linked into: <code>0x43131296</code> becomes <code>JSC::Parser&lt;JSC::Lexer&lt;char16_t&gt;&gt;::parseMemberExpression&lt;JSC::ASTBuilder&gt;(JSC::ASTBuilder&amp;) + 0x...</code>.</p>
+
+<p>Its first user is JetSki's <i>What happened</i> page, shown when a tab's page stops. It is a kit of its own because the system log's fault lines and a crash report for any application want the same answer.</p>
+
+<p>It reads an ELF image's <code>.symtab</code>, which every image the build links keeps. An installed application is stripped of its debug information and keeps its symbol table. The kit does not read DWARF, so it names a function and an offset and cannot give a source file and a line. Lines would need <code>.debug_line</code>, which a stick does not carry.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local debug = use("/Kosmos/Kits/debug")</pre>
+
+<p>Note the name: the kit's table shadows Lua's own <code>debug</code> library in whatever local it is assigned to. Call the local something else if the program also uses Lua's.</p>
+
+<h2>An example</h2>
+
+<p>The question a fault line in the system log leaves open, answered: given an image and the addresses a program stopped at, which function each one is in. JetSki's <i>What happened</i> page does exactly this for <code>webkit.elf</code>.</p>
+
+<pre class="code">-- whereis.lua image address...: which function holds each address.
+--
+--   ./whereis.lua /Home/System/WebKit/webkit.elf 0x43131296 0x40001000
+
+local dk = use("/Kosmos/Kits/debug")       -- not "debug": that is Lua's own
+local files = use("/Kosmos/Libraries/files.lua")
+
+local words = files.words(args)
+if #words &lt; 2 then print("usage: whereis.lua image address...") return end
+
+local image = files.abs(words[1], cwd)
+
+for i = 2, #words do
+  local address = math.tointeger(tonumber(words[i]))   -- 0x... or decimal
+
+  if not address then
+    print(words[i] .. ": not an address")
+  else
+    local name, offset = dk.name(image, address)
+
+    if name then
+      print(("0x%x  %s + 0x%x"):format(address, name, offset))
+    else
+      print(("0x%x  %s"):format(address, offset))     -- offset is why, here
+    end
+  end
+end
+
+dk.forget()                                -- the image's table given back</pre>
+
+<p>Save it as <code>/Home/whereis.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./whereis.lua</kbd>, an image and one or more addresses. The first address costs reading the image's symbol table, which takes a moment for a small program and longer for JetSki's. Every later one in the same image is a binary search, which is why the loop asks for them all before <code>forget</code>.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>debug.name(path, address) &rarr; name, offset; or nil and why</dt>
+<dd>The function in the image at <code>path</code> that holds <code>address</code>, and how many bytes into it the address is. The image is read through the Storage Kit, as any of the program's own files are. Nil and why when the file is not a 64-bit ELF, has no symbol table, or memory ran out; nil and <code>"no function holds that address"</code> when the address is in none of them. C++ names are demangled when the program's image links a demangler (every C++ image has libc++abi's <code>__cxa_demangle</code>), and otherwise come back as the file spells them.</dd>
+
+<dt>debug.forget()</dt>
+<dd>Gives back the image kept open. The last image asked about stays open, about 4 MB for JetSki's, so a second address in it is a search and one small read, until this is called.</dd>
+</dl>
+
+<pre class="try" data-expect="nil"><kbd>kosmos&gt; local dk = use("/Kosmos/Kits/debug") print(dk.name("/Temporary/no-such-image", 4096))</kbd>
+nil	...
+</pre>
+
+<h2>From C</h2>
+
+<p><code>user/kits/debug/debug.h</code> is the door. The kit never opens a file itself: the caller hands it a function that reads <code>length</code> bytes at <code>offset</code> of the image, however that caller reads files: JetSki's POSIX layer, the Storage Kit in a Lua program's runtime, or <code>stdio</code> on the development host in the host test.</p>
+
+<pre class="code">typedef long (*debug_read_fn)(void *ctx, uint64_t offset, void *into, size_t length);
+
+struct debug_image *debug_open(debug_read_fn read, void *ctx, const char **why);
+int    debug_name(struct debug_image *image, uint64_t addr, char *name,
+                  size_t room, uint64_t *offset);     /* 0 found, -1 none */
+size_t debug_functions(const struct debug_image *image);
+void   debug_close(struct debug_image *image);</pre>
+
+<h2>How it is built</h2>
+
+<p>C, because it is a loop over a few hundred thousand records and the bytes of a file. <b>Opening reads only what it must</b>: the ELF header, the section headers, and <code>.symtab</code> whole, which is 7.1 MB for JetSki. From that it keeps each function as an address, a size and where its name is, sorted by address. For JetSki that is 252,000 functions and about 4 MB. It does not read <code>.strtab</code>, 28 MB for JetSki; a name is read from the file at its offset when it is asked for. A lookup is a binary search and one small read. When two functions share an address, as an alias or identical code folded together does, the one with a size wins.</p>
+
+<p>Nothing is kept between crashes: on a desktop where nothing has stopped, nothing is read. The files are <code>debug.c</code> and <code>debug_kosmos.c</code>, the Lua door; <code>tools/test_debug</code> holds the kit on the development host.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="crypto.html">Previous: The Crypto Kit</a>
+  <a class="next" href="display.html">Next: The Display Kit</a></nav>
+</body>
+</html>

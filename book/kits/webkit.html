@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The WebKit Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="window.html">Next: The Window Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The WebKit Kit</h1>
+<p class="lead">WebKit - the engine Safari is built on - as views a Lua program loads pages into, paints into its window and hands its keys and clicks to. JetSki is written on it.</p>
+
+<h2>What it is for</h2>
+
+<p><b>JetSki</b>, Kosmos's browser, is a window and a few thousand lines of Lua around this kit: its tabs are views, its address bar calls <code>load</code>, its page is <code>paint</code>, and Back is <code>back</code>. Mail is moving its HTML onto the same kit, so that one WebKit image serves both.</p>
+
+<p>A view is a page in <b>WebKit2's processes</b>: the program that holds the view is the UI process, and each page runs in a web process of its own, with a network process beside them - each a Kosmos process with only the capabilities it was handed. When a page crashes, only its own process goes down, and <code>v:crash()</code> says where it stopped.</p>
+
+<h2>Reaching it</h2>
+
+<p><b>Only from a program in the WebKit image.</b> WebKit is large, so it is not in the system's image; it is <code>webkit.elf</code>, installed in <code>/Home/System/WebKit</code> and seen read-only as <code>/Kosmos/WebKit</code>, built for x86-64 only. A program runs there by its header:</p>
+
+<pre class="code">-- kosmos: image webkit
+local webkit = use("/Kosmos/Kits/webkit")</pre>
+
+<p>Anywhere else - the prompt included - there is no kit by that name:</p>
+
+<pre class="try" data-expect="there is no kit called webkit"><kbd>kosmos&gt; kits webkit</kbd>
+kits: there is no kit called webkit
+</pre>
+
+<h2>An example</h2>
+
+<p>The smallest browser: a window, one view in it, a page loaded, and WebKit pumped while the program paints each new picture of the page into the window. When the page has finished, its address and title are printed. Look at the window: the page appears as it loads, scripts and all. Save it as <code>/Home/browse.lua</code> and type <code>cd /Home</code> and <code>./browse.lua</code> in a Terminal on the x86-64 desktop:</p>
+
+<pre class="code">-- kosmos: image webkit
+local webkit  = use("/Kosmos/Kits/webkit")
+local ui      = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+
+local W, H = 900, 600
+local address = "https://example.com/"
+
+local win = assert(ui.window{ title = address, w = W, h = H, direct = true })
+local v = assert(webkit.view(W, H))
+v:show(true)
+v:load(address)
+
+local events, st, told = {}, {}, false
+while win.running do
+  webkit.pump(16, events)                     -- WebKit for at most 16 ms
+  v:state(st)                                 -- what happened since last asked
+  if st.picture then                          -- a new picture of the page
+    v:paint(win:surface(), 0, 0, W, H)
+    win:commit{ x = 0, y = 0, w = W, h = H }
+  end
+  if st.finished and not told then
+    told = true
+    print(("%s: %s"):format(st.address, st.title))
+  elseif st.failed then
+    print(("%s did not load, error %d"):format(address, st.error))
+  end
+  local reply = wmproto.poll(win.handle, 0)
+  for _, ev in ipairs(reply and reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end
+v:close()</pre>
+
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
+<p>What it leaves out is what JetSki adds: clicks and keys handed to the view with <code>v:mouse</code> and <code>v:key</code>, the address bar, tabs, downloads. <code>pump</code> and <code>state</code> fill tables the caller keeps and make no new one on each pass, so the loop makes no garbage.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>webkit.view(w, h [, { scripts, follow }]) &rarr; view | nil, why</dt>
+<dd>A view of that size, dark until shown. <code>scripts = false</code> runs no JavaScript, so the page is a document and never a program; <code>follow = false</code> makes the view report a link it is asked to follow (<code>asked</code> and <code>going</code> in its state) and leave it unfollowed. Both are on unless said.</dd>
+<dt>webkit.adopt(id) &rarr; view</dt>
+<dd>A view a page opened - <code>pump</code>'s <code>opened</code> - taken as the program's own.</dd>
+<dt>webkit.pump(ms, into)</dt>
+<dd>WebKit run for at most <code>ms</code> (0 to 1000), or until a view shown has news. Into <code>into</code>: <code>opened</code> (a view a page opened, or 0) and its <code>opener</code>, <code>closing</code> (one whose page asked to close), <code>others</code> (views not shown that began, finished or ended), <code>downloads</code> and <code>downloading</code>.</dd>
+<dt>webkit.views(list) &rarr; count</dt>
+<dd>Every view, into <code>list</code>: <code>{ id, shown, loading, pid, title, address }</code>.</dd>
+<dt>webkit.frame(x, y, w, h)</dt>
+<dd>Where the window is on the screen, and its whole size, for a page that asks.</dd>
+<dt>webkit.settings{ scripts, images }, webkit.zoom(percent)</dt>
+<dd>Scripts and pictures on or off; a zoom of 25 to 500 per cent.</dd>
+<dt>webkit.private()</dt>
+<dd>Before the first view: this process a private window's, its data store kept in memory. True before the first view; false after one, when it is too late.</dd>
+<dt>webkit.allow(list), webkit.allow_cookies(list)</dt>
+<dd>The sites allowed past blocking, and the sites allowed cross-site cookies - each a string, one site a line. Cookies are refused in a private window.</dd>
+<dt>webkit.downloads(list), webkit.download_cancel(id), webkit.download_forget(id)</dt>
+<dd>Every download, into <code>list</code>: <code>id</code>, <code>view</code>, <code>state</code> (<code>"downloading"</code>, <code>"done"</code>, <code>"failed"</code>, <code>"cancelled"</code>), <code>received</code>, <code>expected</code>, <code>seconds</code>, <code>error</code>, <code>name</code>, <code>path</code>, <code>address</code>, <code>reason</code>.</dd>
+<dt>webkit.developer(on), webkit.inspector_files(folder), webkit.inspector_size(w, h)</dt>
+<dd>Web Inspector allowed, where its own files are, and its size.</dd>
+<dt>webkit.wake(door, code), webkit.trace(on), webkit.said()</dt>
+<dd>The window manager's door and the window's code from its <code>watch</code>, so WebKit's news wakes the window's poll; the kit's tracing; and what it has said since last asked, as lines for the log.</dd>
+</dl>
+
+<h3>A view</h3>
+
+<dl>
+<dt>v:id(), v:show(on), v:close(), v:resize(w, h)</dt>
+<dd>Which view; shown in the window or dark; closed; a new size.</dd>
+<dt>v:load(address), v:back(), v:forward(), v:reload(), v:stop()</dt>
+<dd>As a browser's buttons.</dd>
+<dt>v:state(into) &rarr; into | nil</dt>
+<dd>What happened since it was last asked, as flags - <code>started</code>, <code>committed</code>, <code>finished</code>, <code>failed</code>, <code>picture</code>, <code>crashed</code>, <code>asked</code>, <code>inspector</code>, <code>hover</code>, <code>found</code>, <code>saved</code> - and how it stands: <code>loading</code>, <code>can_back</code>, <code>can_forward</code>, <code>error</code> (a number), <code>blocked</code> and <code>cookies_blocked</code> (counts), <code>progress</code>, <code>title</code>, <code>address</code>, <code>going</code>, <code>unblocked</code>, and <code>refused</code> - with <code>certificate_error</code>, <code>refused_reason</code> and <code>refused_address</code> when a certificate was refused.</dd>
+<dt>v:paint(surface, x, y, w, h [, px, py, pw, ph])</dt>
+<dd>The page's picture drawn into a surface at <code>x, y</code>, <code>w</code> by <code>h</code> - all of it, or only the part of the page given.</dd>
+<dt>v:damage(), v:shown([generation [, everything]])</dt>
+<dd>The rectangle of the page's picture that changed since last asked, or nothing; and, when the page changed, the buffer just finished (1 or 2), what changed in it, the store's generation, width and height - and, when the generation is not the one given, a read-only capability to the store's region for the window manager, which the caller lets go once handed over.</dd>
+<dt>v:mouse(action, button, x, y [, mods]), v:wheel(x, y, notches [, mods]), v:key(code), v:focus(on)</dt>
+<dd>Input to the page.</dd>
+<dt>v:crash() &rarr; table | nil</dt>
+<dd>Why its page stopped: <code>pid</code>, whether the cause is <code>known</code>, the <code>address</code>, the <code>code</code>, and where - <code>fault</code>, <code>kind</code>, <code>thread</code>, <code>pc</code>, <code>addr</code>, <code>sp</code> and a <code>detail</code> in words.</dd>
+<dt>v:security() &rarr; table</dt>
+<dd>How the page came - <code>came</code>, one of <code>"none"</code>, <code>"secure"</code>, <code>"plain"</code>, <code>"mixed"</code>, <code>"anyway"</code>, <code>"file"</code> - and its certificate: <code>subject</code>, <code>issuer</code>, <code>names</code>, <code>valid_from</code> and <code>valid_until</code> in seconds since 1970, <code>error</code> and <code>chain</code>. <code>v:anyway()</code> opens a refused page anyway.</dd>
+<dt>v:under() &rarr; table</dt>
+<dd>What is under the pointer, for a right click: <code>link</code>, <code>label</code>, <code>image</code>, <code>editable</code>, <code>selected</code>.</dd>
+<dt>v:find(words, case, backwards, fresh), v:found()</dt>
+<dd>Find in the page, and what was found.</dd>
+<dt>v:save(path, complete), v:saved()</dt>
+<dd>Save page as - its HTML alone, or complete - and how that went.</dd>
+<dt>v:session(), v:restore(bytes)</dt>
+<dd>The view's history as bytes, and given back to a view.</dd>
+<dt>v:kept([room]) &rarr; list, hosts</dt>
+<dd>What blocking kept out of its page, by host, the most first - <code>{ host, count }</code> each, 16 unless said - and how many hosts in all.</dd>
+<dt>v:inspect(show), v:inspecting(), v:paint_inspector(surface, x, y, w, h), v:target(inspector)</dt>
+<dd>Web Inspector for the page: shown, asked about, painted, and sent the keys and clicks.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>WebKit's own source</b>, fetched and built, and not committed to the tree: JavaScriptCore with its JIT, WebCore, WebKit2 - on the ported libraries WebCore needs and the POSIX layer inside the process, whose files are the <a href="storage.html">Storage Kit</a>'s and sockets the <a href="network.html">Network Kit</a>'s.</li>
+<li><b><code>user/kits/webkit/</code></b>: <code>webkit.cpp</code> the C++ that drives WebKit2, <code>webkit.h</code> its C face, and <code>webkit_kit.c</code> the Lua door.</li>
+<li><b>A page's picture is a region</b>, shared by the web process; <code>paint</code> copies from it, and <code>shown</code> hands it on without a copy. Only control crosses as messages.</li>
+<li><b>Content blocking</b> is WebKit's own content blocker, fed filter lists converted by a Lua library; third-party cookies are refused.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="web.html">Previous: The Web Kit</a>
+  <a class="next" href="window.html">Next: The Window Kit</a></nav>
+</body>
+</html>

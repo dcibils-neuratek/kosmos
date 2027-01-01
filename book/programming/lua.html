@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lua - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="first-app.html">Next: Your first application</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>Lua</h1>
+<p class="lead">Applications on Kosmos are written in Lua, with C for the loops that need it (<a href="c.html">C in an application</a>). This chapter teaches the language to somebody who already programs in another one, says where it came from and what its authors were after, and what Kosmos leaves out of it. It ends with a small application that uses all of it.</p>
+
+<p>Kosmos runs Lua 5.4.8, exactly as its authors released it. The source is in <code>lua/upstream/</code>, and <code>lua.h</code> there says <code>LUA_RELEASE</code> is <code>"Lua 5.4.8"</code>. Everything in this chapter is true of that version.</p>
+
+<h2>Where Lua comes from</h2>
+
+<p>Lua was made in 1993 at Tecgraf, the computer graphics group of the Pontifical Catholic University of Rio de Janeiro (PUC-Rio), in Brazil, by Roberto Ierusalimschy, Luiz Henrique de Figueiredo and Waldemar Celes. It is still developed there. It grew out of two small languages Tecgraf had written for engineering programs for Petrobras, the Brazilian oil company: DEL, a data-entry language, and Sol, the Simple Object Language. <i>Sol</i> is Portuguese for sun, and <i>Lua</i> is the Portuguese word for moon, which is why lua.org asks that it be spelt with one capital letter, as a name.</p>
+
+<p>From the start it was a language meant to live inside a program written in C. The host program creates a Lua state, hands it functions written in C, and runs Lua code that calls them. The language assumes almost nothing about the machine underneath: the host supplies the memory allocator, and errors are handled without any help from an operating system.</p>
+
+<p>lua.org describes the central idea of the design as providing "meta-mechanisms for implementing features" in place of a long list of features built into the language. Lua has no classes, but it has tables and metatables, and classes are a dozen lines on top of them. It has no threads, but it has coroutines. It has one data structure, the table, and arrays, records, modules and objects are all tables.</p>
+
+<p>The interpreter is about thirty thousand lines of C and is free under the MIT licence. The authors' own account of how it got this way is <i>The Evolution of Lua</i> (Ierusalimschy, de Figueiredo and Celes, History of Programming Languages conference, 2007), and the reference for the language is the <i>Lua 5.4 Reference Manual</i> on lua.org.</p>
+
+<h2>Values and types</h2>
+
+<p>Variables have no types; values do. There are eight: <code>nil</code>, <code>boolean</code>, <code>number</code>, <code>string</code>, <code>function</code>, <code>table</code>, <code>userdata</code> (a block of memory owned by C, such as a <code>gfx</code> surface) and <code>thread</code> (a coroutine). <code>type(v)</code> says which.</p>
+
+<pre class="code">local n = 42              -- a number
+local s = "forty-two"     -- a string
+local t = { 4, 2 }        -- a table
+local f = print           -- a function, like any other value
+print(type(n), type(s), type(t), type(f))
+--&gt; number  string  table  function</pre>
+
+<h3>Numbers</h3>
+
+<p>A number is either a 64-bit integer or a 64-bit float, and Lua 5.4 keeps track of which. <code>/</code> always gives a float and <code>//</code> divides and rounds down. Integers matter in Kosmos: the protocols, a file's dates and the processor's counter are all 64-bit integers, and they stay exact.</p>
+
+<pre class="code">print(7 / 2, 7 // 2, 7 % 2)      --&gt; 3.5  3  1
+print(math.type(3), math.type(3.0))  --&gt; integer  float
+print(2^10)                      --&gt; 1024.0   (^ is always a float)</pre>
+
+<h3>Strings</h3>
+
+<p>Strings are immutable byte sequences, and they may hold any byte, zero included. <code>..</code> joins two strings into a new one, <code>#s</code> is the length in bytes, and the string library's functions can be called as methods. Changing a string means making another one, and each new string is memory the collector has to take back later. That becomes important further down this chapter.</p>
+
+<pre class="code">local name = "kosmos"
+print(#name, name:upper(), name:sub(1, 3))   --&gt; 6  KOSMOS  kos
+print(("%d windows, %.1f%%"):format(3, 12.5)) --&gt; 3 windows, 12.5%</pre>
+
+<h3>nil and false</h3>
+
+<p>Only <code>nil</code> and <code>false</code> count as false in a condition. Zero and the empty string are true. <code>nil</code> is also what you get for a variable never assigned and a table field never set, so "not there" and "nil" are the same thing. <code>and</code> and <code>or</code> return one of their operands, which gives the usual way to supply a default:</p>
+
+<pre class="code">local width = spec.w or 320          -- 320 when spec.w is nil
+local label = count == 1 and "file" or "files"</pre>
+
+<p>You can ask a Kosmos prompt about the version and the arithmetic. The last line shows two libraries this system leaves out, explained further down:</p>
+
+<pre class="try" data-expect="Lua 5.4|integer|3.5|nil"><kbd>kosmos&gt; print(_VERSION)</kbd>
+Lua 5.4
+<kbd>kosmos&gt; print(math.type(7 // 2), 7 / 2)</kbd>
+integer	3.5
+<kbd>kosmos&gt; print(io, os)</kbd>
+nil	nil</pre>
+
+<h2>Local and global</h2>
+
+<p>A variable is global unless it is declared <code>local</code>. A local belongs to the block it is declared in, is faster to reach, and cannot be changed by anything outside that block. Kosmos code uses <code>local</code> for nearly everything, and you should too. A misspelt name becomes a new global silently, and reading one gives <code>nil</code>.</p>
+
+<pre class="code">local count = 0        -- this file's own
+total = 0              -- a global: avoid
+
+local LIMIT &lt;const&gt; = 10   -- Lua 5.4: a local that cannot be assigned again</pre>
+
+<p>In Kosmos the globals of a program are a table of its own, made for it when it starts. It holds <code>fs</code>, <code>use</code>, <code>print</code>, <code>args</code>, <code>cwd</code> and the rest of what the program was handed (<code>user/init/init.lua</code>), and falls back to Lua's own globals for <code>string</code>, <code>table</code> and the like. A library loaded with <code>use</code> runs in that same table, so a global it sets is one the program sees.</p>
+
+<h2>Tables</h2>
+
+<p>A table maps keys to values, and any value except <code>nil</code> can be a key. It is the only data structure in the language, and it is used for everything.</p>
+
+<h3>Arrays</h3>
+
+<p>An array is a table whose keys are 1, 2, 3 and on. Lua counts from 1, and the standard library expects it. <code>#t</code> is the length of an array with no holes in it, and <code>ipairs</code> walks one in order.</p>
+
+<pre class="code">local laps = { 61.2, 59.8 }
+laps[#laps + 1] = 60.4               -- append
+table.insert(laps, 1, 58.0)          -- insert at the front
+for i, seconds in ipairs(laps) do
+  print(i, seconds)                  --&gt; 1 58.0, 2 61.2, 3 59.8, 4 60.4
+end</pre>
+
+<h3>Records and modules</h3>
+
+<p>A record is a table with names for keys, and <code>t.name</code> is short for <code>t["name"]</code>. <code>pairs</code> walks every key, in no particular order. A module is a record of functions: a library file returns one table, and <code>use</code> hands that table back to whoever asked for it.</p>
+
+<pre class="code">local window = { title = "Tally", w = 320, h = 170 }
+window.centre = true
+for key, value in pairs(window) do print(key, value) end
+
+-- A library file, mathx.lua, is a table of functions it returns:
+local mathx = {}
+function mathx.clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+return mathx</pre>
+
+<p>Calling a function with one table needs no parentheses, which is why Kosmos's widgets look like declarations: <code>ui.button{ text = "Add one" }</code> is <code>ui.button({ text = "Add one" })</code>.</p>
+
+<h3>Objects and metatables</h3>
+
+<p>A <em>metatable</em> is a second table attached to a table, whose fields say what happens when the first one is used in a way it cannot answer by itself. The important one is <code>__index</code>: when a key is missing, Lua looks it up there. That is enough for objects. The methods live in one table, each object is a small table of its own data, and <code>__index</code> joins them. <code>obj:method(x)</code> is short for <code>obj.method(obj, x)</code>, and inside a function defined with a colon the object is called <code>self</code>.</p>
+
+<pre class="code">local Point = {}
+Point.__index = Point
+
+function Point.new(x, y)
+  return setmetatable({ x = x, y = y }, Point)
+end
+
+function Point:length()
+  return math.sqrt(self.x ^ 2 + self.y ^ 2)
+end
+
+local p = Point.new(3, 4)
+print(p:length())          --&gt; 5.0</pre>
+
+<p>Kosmos's UI kit works this way. <code>ui.view(spec)</code> in <code>user/lib/ui.lua</code> starts with <code>setmetatable(spec or {}, view)</code>, so the table you pass to a constructor becomes the widget, and its methods come from the kit. Other metamethods, such as <code>__add</code>, <code>__eq</code>, <code>__call</code>, <code>__close</code> and <code>__gc</code>, give a table arithmetic, comparison, calls and clean-up.</p>
+
+<h2>Functions</h2>
+
+<p>Functions are values. They can be stored in tables, passed to other functions and returned from them. <code>function name(...)</code> is short for assigning a function to <code>name</code>.</p>
+
+<h3>Closures</h3>
+
+<p>A function can use the local variables of the function it was made in, and it keeps them after that function has returned. Each call of the outer function makes a fresh set. That is how Lua code keeps private state without a class:</p>
+
+<pre class="code">local function counter()
+  local n = 0                  -- only the function below can reach this
+  return function()
+    n = n + 1
+    return n
+  end
+end
+
+local next_id = counter()
+print(next_id())   --&gt; 1
+print(next_id())   --&gt; 2</pre>
+
+<p>Every <code>on_click</code> in a Kosmos application is a closure: a small function that remembers the widgets and counters around it.</p>
+
+<h3>Multiple results and varargs</h3>
+
+<p>A function can return several values, and the caller takes as many as it wants. Kosmos uses this everywhere for errors: a call returns its answer, or <code>nil</code> and a sentence saying why.</p>
+
+<pre class="code">local data, why = fs.read("/Home/notes.txt")
+if not data then print("no notes: " .. why) end
+
+local function sum(...)              -- any number of arguments
+  local total = 0
+  for i = 1, select("#", ...) do total = total + select(i, ...) end
+  return total, select("#", ...)
+end
+print(sum(1, 2, 3))                  --&gt; 6  3</pre>
+
+<h2>Errors</h2>
+
+<p><code>error(value)</code> stops the running code and unwinds to the nearest <code>pcall</code>. <code>pcall(f, ...)</code> calls <code>f</code> and returns <code>true</code> and its results, or <code>false</code> and the error. A string error gets the file and line put in front of it. The second argument to <code>error</code> says whose line to blame: 2 means the caller's.</p>
+
+<pre class="code">local function half(n)
+  if math.type(n) ~= "integer" then
+    error("half: wants an integer", 2)
+  end
+  return n // 2
+end
+
+local ok, result = pcall(half, 7)      --&gt; true   3
+local ok, why = pcall(half, "seven")   --&gt; false  half: wants an integer</pre>
+
+<p>Kosmos's own convention is to return <code>nil, why</code> for something that can ordinarily go wrong, such as a missing file or a window that cannot open, and to keep <code>error</code> for a mistake in the program. <code>use</code> raises an error when a library is not there, because a program without its libraries cannot do anything useful.</p>
+
+<h2>Coroutines</h2>
+
+<p>A coroutine is a function that can stop part way, with <code>coroutine.yield</code>, and be continued later from that point with <code>coroutine.resume</code>. Only one runs at a time, and it gives up control only where it says so, so no locks are needed between them. They are part of the language and need nothing from the operating system.</p>
+
+<pre class="code">local function each(list)
+  return coroutine.wrap(function()
+    for _, item in ipairs(list) do
+      coroutine.yield(item)      -- stop here until asked for the next one
+    end
+  end)
+end
+
+for word in each({ "one", "two", "three" }) do
+  print(word)                    --&gt; one, two, three
+end</pre>
+
+<p>Kosmos uses them where one program has several conversations going at once. The web server, <code>user/bin/programs/httpd.lua</code>, runs each connection as a coroutine that yields when it has to wait for the network. Mail fetches the pictures in a message through <code>user/lib/http.lua</code> the same way, a little on every pass of its window, so the window keeps drawing while they arrive.</p>
+
+<h2>The garbage collector</h2>
+
+<p>Lua frees memory by itself. Tables, strings and closures that nothing refers to any more are collected. Lua 5.4 has two collectors, incremental and generational, and starts in incremental mode (<code>lua/upstream/lstate.c</code>). Kosmos leaves it there. The incremental collector works in small steps between pieces of your program. Each step is bounded in how much work it does, but not in how long it takes.</p>
+
+<p>Every Kosmos process has its own Lua state on its own heap (<code>user/init/lua_glue.c</code>), so a collection walks only that program's objects. A busy program never pauses another one.</p>
+
+<h2>What Kosmos leaves out</h2>
+
+<p>A Kosmos process opens six of Lua's standard libraries: the base functions, <code>coroutine</code>, <code>table</code>, <code>string</code>, <code>math</code> and <code>utf8</code>. It does not open <code>io</code> or <code>os</code>, because there is no global file tree and no ambient clock to reach. <code>package</code> and <code>require</code> are missing too, since they search global paths and load C with <code>dlopen</code>, and Kosmos has neither. And there is no <code>debug</code>, which can read and change any function's private variables and would break every boundary a library draws. <code>dofile</code> and <code>loadfile</code> are removed because they take a path from nowhere. The list is in <code>user/init/lua_glue.c</code>. The libraries a process has are part of the security model.</p>
+
+<p>What replaces them comes through the namespace. Files are <code>fs.read</code> and <code>fs.write</code>, the time is the processor's counter through <code>sys.ticks()</code>, and code is <code>use</code>.</p>
+
+<h2>Why Lua suits Kosmos applications</h2>
+
+<p>Lua was chosen at the very start, because it is small and quick to embed and because the author likes how it reads. In Kosmos it is what runs for a person, and C is what other programs depend on: a loop over bytes goes into a kit in C, and the application that uses it stays in Lua. The reasons, the measurements and the rules that keep the collector off a frame are in <a href="../design/lua-and-c.html">Why Lua, and where C</a>.</p>
+
+<h2>An example</h2>
+
+<p><b>Laps</b> is a stopwatch that remembers each lap. It shows the three things this chapter has been about. The stopwatch is a closure that keeps its numbers private, the laps are an array, and the window runs an event loop that asks to be woken twenty times a second while the watch runs. Save it as <code>/Home/laps.lua</code>, and in a Terminal on the desktop:</p>
+
+<pre>kosmos&gt; cd /Home
+kosmos&gt; ./laps.lua</pre>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Laps
+-- kosmos: icon App_Generic
+--
+-- Laps: a stopwatch that remembers each lap.
+
+local ui = use("/Kosmos/Libraries/ui.lua")
+local theme = ui.theme
+
+local W, H = 300, 340
+
+local win, why = ui.window{ title = "Laps", w = W, h = H, centre = true }
+
+if not win then
+  print("laps: no window: " .. tostring(why))
+  return
+end
+
+-- How fast the processor's counter runs, to turn sys.ticks() into time.
+local cpu = fs.read("/Devices/cpu")
+local counter_hz = type(cpu) == "table" and cpu.counter_hz
+
+if not counter_hz then
+  print("laps: /Devices/cpu did not say how fast its counter runs")
+  return
+end
+
+-- Scheduler ticks a second, for how long the window waits between passes.
+local tick_hz = (sys.info() or {}).tick_hz or 250
+
+-- A stopwatch: two private numbers, and the functions that use them.
+local function stopwatch()
+  local started = nil     -- the counter when it was last started
+  local before = 0        -- counter units it ran before that
+
+  local watch = {}
+
+  function watch.running() return started ~= nil end
+
+  function watch.elapsed()
+    return before + (started and sys.ticks() - started or 0)
+  end
+
+  function watch.toggle()
+    if started then
+      before = before + (sys.ticks() - started)
+      started = nil
+    else
+      started = sys.ticks()
+    end
+  end
+
+  function watch.reset() started, before = nil, 0 end
+
+  return watch
+end
+
+local watch = stopwatch()
+local laps = {}           -- laps[1] is the first, in counter units
+
+-- Counter units as minutes, seconds and tenths: 1:05.3
+local function words(units)
+  local tenths = units * 10 // counter_hz
+  return ("%d:%02d.%d"):format(tenths // 600, tenths // 10 % 60, tenths % 10)
+end
+
+-- The time and the laps, newest first, drawn by the view itself.
+local face = ui.view{ x = 0, y = 0, w = W, h = H - 60 }
+
+function face:draw(g)
+  g:fill(0, 0, self.w, self.h, theme.window)
+  g:text(24, 20, words(watch.elapsed()), theme.text, theme.window, "heading")
+
+  local y = 70
+  for i = #laps, 1, -1 do
+    if y &gt; self.h - 24 then break end
+    g:text(24, y, ("Lap %d   %s"):format(i, words(laps[i])),
+           theme.text_dim, theme.window, "mono")
+    y = y + 24
+  end
+end
+
+local start = ui.button{ x = 24, y = H - 46, w = 116, text = "Start", go = true }
+local lap   = ui.button{ x = 160, y = H - 46, w = 116, text = "Reset" }
+
+start.on_click = function()
+  watch.toggle()
+  start.text = watch.running() and "Stop" or "Start"
+  lap.text = watch.running() and "Lap" or "Reset"
+  win.dirty = true
+end
+
+lap.on_click = function()
+  if watch.running() then
+    laps[#laps + 1] = watch.elapsed()
+  else
+    watch.reset()
+    laps = {}
+  end
+  win.dirty = true
+end
+
+-- Called on every pass of the window's loop. While the watch runs, ask
+-- to be woken twenty times a second; stopped, the kit's own wait will do.
+local shown = nil
+
+function win:on_frame()
+  self.poll_wait_ticks = watch.running() and math.max(1, tick_hz // 20) or nil
+
+  local now = words(watch.elapsed())
+
+  if now ~= shown then
+    shown = now
+    return true           -- something changed: paint the window
+  end
+
+  return false
+end
+
+win:add(face)
+win:add(start)
+win:add(lap)
+win:run()</pre>
+
+<p>Things to look at:</p>
+
+<ul>
+<li><strong><code>stopwatch()</code> is a closure.</strong> <code>started</code> and <code>before</code> are locals of the call that made the watch, and only the four functions in <code>watch</code> can reach them. Two calls would make two independent stopwatches.</li>
+<li><strong><code>laps</code> is an array.</strong> <code>laps[#laps + 1] = ...</code> appends, and the view walks it backwards with a numeric <code>for</code>. Reset replaces it with a new empty table, and the old one is left to the collector. The button handlers and <code>face:draw</code> all see the new one, because they look up the variable <code>laps</code> each time they run.</li>
+<li><strong>The widgets are tables with metatables.</strong> <code>ui.view{ ... }</code> turns the table into a view; <code>function face:draw(g)</code> adds a method to that one object. The drawing is done by <code>g:fill</code> and <code>g:text</code>, which are C. The application never touches a pixel.</li>
+<li><strong>The event loop is <code>win:run()</code>.</strong> It asks the window manager for events, waiting up to <code>poll_wait_ticks</code> scheduler ticks, calls <code>on_frame</code>, hands each event to its widget, and paints when something said it changed. When the window closes, <code>run</code> returns and the program ends.</li>
+<li><strong>Two clocks.</strong> <code>sys.ticks()</code> is the counter, for measuring, and its rate comes from <code>/Devices/cpu</code>. A wait is in scheduler ticks, whose rate comes from <code>sys.info()</code>. The names say which is which, because the ratio between them differs from machine to machine.</li>
+<li><strong>What it allocates.</strong> <code>words</code> makes a short string each pass, about twenty a second while the watch runs. That is a few hundred bytes a second and the collector does not notice it. A pass that built thousands of tables would be a different story.</li>
+</ul>
+
+<p>To have Laps in the Deskbar's menu, put it in a folder of its own, <code>/Home/Apps/Laps/laps.lua</code> (<a href="first-app.html">Your first application</a>, <i>Installing it</i>).</p>
+
+<h2>Where to go next</h2>
+
+<ul>
+<li><a href="first-app.html">Your first application</a> reads a whole application line by line, with its header, its widgets and its events.</li>
+<li><a href="programs.html">Programs</a> is the prompt's side: what a process is born with, arguments, input and output.</li>
+<li><a href="namespace.html">Names and files</a> explains <code>fs</code>, <code>use</code> and what a program was handed.</li>
+<li><a href="ui-kit.html">The UI kit</a> lists every widget; <a href="drawing.html">Drawing</a> covers surfaces and <code>gfx</code>.</li>
+<li><a href="libraries.html">The libraries</a> and <a href="../kits/index.html">The kits</a> are what a program can <code>use</code>.</li>
+<li><a href="c.html">C in an application</a> is for the loop that is worth moving.</li>
+<li><a href="../design/lua-and-c.html">Why Lua, and where C</a> is the design behind this chapter, with everything that was measured.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="first-app.html">Next: Your first application</a></nav>
+</body>
+</html>

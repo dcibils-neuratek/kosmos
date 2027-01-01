@@ -1,0 +1,144 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security - Kosmos</title>
+<meta name="description" content="What protects you in Kosmos today: a small kernel, separate programs, apps that reach only their own files, and signed apps. Also what is still missing.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Security - Kosmos">
+<meta property="og:description" content="What protects you in Kosmos today: a small kernel, separate programs, apps that reach only their own files, and signed apps. Also what is still missing.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.573a">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.573a" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="security.html" aria-current="page">Security</a></li>
+        <li><a href="speed.html">Speed</a></li>
+        <li><a href="applications.html">Apps</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="book/index.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <h1>Security</h1>
+    <p>Any program can have a mistake that lets an attacker in. The design of Kosmos aims to keep that attacker inside the one program. This page says what does that today and what is still missing.</p>
+  </div>
+</div>
+
+<section class="section" id="kernel" aria-labelledby="kernel-h">
+  <div class="wrap side">
+    <h2 id="kernel-h">Less to attack in the kernel</h2>
+    <div>
+<div class="text">
+<p>The kernel is the part of a system with full control of the computer. A mistake there can give an attacker everything, so Kosmos keeps its kernel small. Nebula has 15,154 lines of code on ARM and about 24,000 on a PC. It answers 91 kinds of request from programs. The Linux source has more than 40 million lines. Most of those are drivers, and one computer uses only a part of them.</p>
+<p>The bigger difference is what runs inside. In Linux, drivers, file systems and network code have the kernel's full control. In Kosmos, the network, your files, sound, USB, Wi-Fi and the graphics chip each have a program of their own. An attacker who breaks into one gets what that program may use.</p>
+<p>When a driver or system program crashes, the rest of Kosmos keeps running. Kosmos starts many of them again by itself, the network and sound among them.</p>
+<p>Two limits apply. A few drivers still sit inside the kernel: NVMe disks, older keyboards, one sound driver and the devices QEMU imitates. And a device can write to memory by itself, so a driver under an attacker's control could still do harm through its device.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="files" aria-labelledby="files-h">
+  <div class="wrap side">
+    <h2 id="files-h">Apps and your files</h2>
+    <div>
+<div class="text">
+<p>An app with a window reaches three things: its own folder, the folders it names in its first lines, and the files you choose. You choose a file when you open it, save it, drop it on the window or paste it. The Open and Save window is a separate program, so the app never sees the rest of your folders. Preview and a few other apps also read the folder around the file you open, so you can step to the next file.</p>
+<p>Twelve of Kosmos's own programs reach all your files because their work needs it. Tracker, Terminal and the IDE are three of them. A command you type in Terminal reaches what Terminal reaches.</p>
+<p>An app also has to ask in its first lines before it uses the graphics chip, Wi-Fi, a camera or virtual machines. Only Kosmos's own programs may read a disk underneath its files.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="more" aria-labelledby="more-h">
+  <div class="wrap side">
+    <h2 id="more-h">Other protection today</h2>
+    <div>
+<dl class="list">
+  <div><dt>Signed apps</dt><dd>Packages checks a signature on every app it gets from the internet, and refuses a changed one.</dd></div>
+  <div><dt>Firewall</dt><dd>It keeps other computers out of every service until you turn that service on.</dd></div>
+  <div><dt>Web pages</dt><dd>JetSki gives web pages separate programs. Those programs have none of your files and no direct network access.</dd></div>
+  <div><dt>Passwords</dt><dd>A keyring stores your passwords in one place. It gives a program only the kind it needs, such as mail passwords for Mail.</dd></div>
+  <div><dt>Private windows</dt><dd>JetSki forgets their history and cookies when you close them.</dd></div>
+  <div><dt>VPN</dt><dd>Kosmos can send your internet traffic through a WireGuard VPN. Your provider gives you the file it needs.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="tests" aria-labelledby="tests-h">
+  <div class="wrap side">
+    <h2 id="tests-h">How the project tests it</h2>
+    <div>
+<div class="text">
+<p>Kosmos attacks itself in its own tests. One test starts sixty programs that send the kernel random requests. Others send wrong requests to the system programs, and damaged files and network data to the code that reads them. Another attacks a running Kosmos from a second computer.</p>
+<p>These tests found real mistakes, in the kernel too. Most fixes have a test that keeps watch over them.</p>
+<p class="more"><a href="attacks.html">Every kind of attack, and what it found</a></p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="missing" aria-labelledby="missing-h">
+  <div class="wrap side">
+    <h2 id="missing-h">What is missing</h2>
+    <div>
+<div class="text">
+<ul>
+<li>Nobody outside the project has reviewed Kosmos.</li>
+<li>An app can still reach the memory of the screen, where other windows show.</li>
+<li>An app that may use the network can connect to any address.</li>
+<li>Kosmos doesn't ask you before an app gets what its first lines request.</li>
+<li>Kosmos doesn't encrypt the disk.</li>
+<li>The PC doesn't check a signature on Kosmos when it starts.</li>
+<li>Kosmos has no guard against Spectre and Meltdown, and lacks some other protections that Linux, macOS and Windows have.</li>
+</ul>
+<p>So keep nothing on Kosmos that would hurt you if somebody else read it.</p>
+<p class="more"><a href="limits.html">All the known limits</a></p>
+</div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="" width="96" height="26">
+        <p>Written for Kosmos 0.12.573. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+      </div>
+      <ul aria-label="More">
+        <li><a href="limits.html">Known limits</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

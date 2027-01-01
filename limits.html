@@ -1,0 +1,143 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Known limits - Kosmos</title>
+<meta name="description" content="What Kosmos does not do yet: security, updates, laptops, the web and apps.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Known limits - Kosmos">
+<meta property="og:description" content="What Kosmos does not do yet: security, updates, laptops, the web and apps.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.573a">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.573a" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="security.html">Security</a></li>
+        <li><a href="speed.html">Speed</a></li>
+        <li><a href="applications.html">Apps</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="book/index.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <h1>Known limits</h1>
+    <p>Kosmos is young, and few people have used it for long. Read this before you download it, and keep a copy of your work on another computer.</p>
+  </div>
+</div>
+
+<section class="section" id="security" aria-labelledby="security-h">
+  <div class="wrap side">
+    <h2 id="security-h">Security and privacy</h2>
+    <div>
+<div class="text"><ul>
+<li><b>Nobody outside has reviewed it.</b> Only the project's own tests attack Kosmos.</li>
+<li><b>An app can still reach the screen's memory.</b> Other windows show there.</li>
+<li><b>An app can connect to any address.</b> This applies to each app that may use the network.</li>
+<li><b>Kosmos doesn't ask you first.</b> An app gets the folders and devices that its first lines request.</li>
+<li><b>Some programs reach all your files.</b> Twelve of Kosmos's own do, and so does a command you type in Terminal.</li>
+<li><b>Kosmos doesn't encrypt the disk.</b> Somebody who has your stick can read what is on it, even if you set a password.</li>
+<li><b>Kosmos lacks some common protections.</b> It has no guard against the processor flaws Spectre and Meltdown, and it doesn't stop a faulty device from writing to memory.</li>
+<li><b>If you forget your password, you lose your saved passwords.</b> Your files stay.</li>
+<li><b>One person per computer.</b> Kosmos has no separate accounts.</li>
+</ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="updates" aria-labelledby="updates-h">
+  <div class="wrap side">
+    <h2 id="updates-h">Updates</h2>
+    <div>
+<div class="text"><ul>
+<li><b>A stick can't update Kosmos itself yet.</b> Its apps update from the internet. For a new Kosmos, you have to write the stick again. Kosmos Launcher brings new versions on a Mac.</li>
+<li><b>No real PC has started the new stick image yet.</b> It has started in QEMU.</li>
+</ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="pc" aria-labelledby="pc-h">
+  <div class="wrap side">
+    <h2 id="pc-h">PCs and laptops</h2>
+    <div>
+<div class="text"><ul>
+<li><b>Secure Boot has to stay off.</b> Kosmos has no signature that a PC can check when it starts.</li>
+<li><b>Old PCs without UEFI can't start it.</b> </li>
+<li><b>You can't install it on the PC's own disk.</b> It runs from the stick.</li>
+<li><b>You can't change the screen's resolution.</b> Kosmos uses the one the PC starts with.</li>
+<li><b>Closing the lid doesn't put a laptop to sleep.</b> Turn it off when you finish.</li>
+<li><b>Many touchpads and all touch screens don't work.</b> Use a USB mouse, or the pointing stick on a ThinkPad.</li>
+<li><b>Some devices have no driver.</b> Wi-Fi and Ethernet are the likely ones. The <a href="hardware.html">hardware page</a> has the list.</li>
+</ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="apps" aria-labelledby="apps-h">
+  <div class="wrap side">
+    <h2 id="apps-h">The web and apps</h2>
+    <div>
+<div class="text"><ul>
+<li><b>Programs for Windows, Mac and Linux don't run directly.</b> Linux runs in a virtual machine on a PC with Intel VT-x, and you have to build its files from the source.</li>
+<li><b>Netflix, Disney+ and other protected films don't play.</b> </li>
+<li><b>Arabic, Hebrew and Hindi text doesn't show correctly.</b> </li>
+<li><b>You can't print.</b> Save a PDF and print it from another computer.</li>
+<li><b>Bluetooth headphones and microphones don't work.</b> </li>
+</ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="speed" aria-labelledby="speed-h">
+  <div class="wrap side">
+    <h2 id="speed-h">Speed</h2>
+    <div>
+<div class="text"><ul>
+<li><b>Programs start more slowly than on Linux.</b> The <a href="speed.html">speed page</a> has the numbers.</li>
+<li><b>The PC version is slow on an Apple silicon Mac.</b> The Mac has to imitate a PC's processor. Choose the ARM version there.</li>
+<li><b>3D runs on the processor on most computers.</b> Only the Intel HD 530 draws it on the graphics chip today.</li>
+</ul></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="" width="96" height="26">
+        <p>Written for Kosmos 0.12.573. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+      </div>
+      <ul aria-label="More">
+        <li><a href="limits.html">Known limits</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos</title>
+<meta name="description" content="Kosmos is a free operating system for desktop computers, with its own small kernel, desktop and apps. It runs on 64-bit PCs and 64-bit ARM.">
+<meta name="theme-color" content="#070b18">
+<meta property="og:title" content="Kosmos">
+<meta property="og:description" content="Kosmos is a free operating system for desktop computers, with its own small kernel, desktop and apps. It runs on 64-bit PCs and 64-bit ARM.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.573a">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.573a" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head on-night">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="brand/kosmos-lockup-night.svg" alt="Kosmos, home" width="110" height="30"></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="security.html">Security</a></li>
+        <li><a href="speed.html">Speed</a></li>
+        <li><a href="applications.html">Apps</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="book/index.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="night" aria-labelledby="what-h">
+  <canvas class="stars" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div>
+      <h1 id="what-h">Kosmos</h1>
+      <p>Kosmos is an operating system for desktop computers. It has its own kernel, its own desktop and its own apps, and it runs on PCs and on ARM processors, both 64&#8209;bit.</p>
+      <p>It is free, and all of its source is online. Kosmos is still an experiment, so read the <a href="limits.html" style="color:#fff">known limits</a> before you rely on it.</p>
+      <div class="actions">
+        <a class="btn" href="install.html">Download Kosmos</a>
+        <a class="btn ghost" href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a>
+      </div>
+    </div>
+    <figure class="screen">
+      <img src="images/scenes/desktop.jpg" width="1920" height="1080" alt="The Kosmos desktop. The JetSki browser shows a Wikipedia article and Video Player plays a film, above the dock.">
+      <figcaption>The Kosmos desktop with its web browser and Video Player.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="security" aria-labelledby="security-h">
+  <div class="wrap side">
+    <h2 id="security-h">Security</h2>
+    <div>
+<div class="text">
+<p>Security comes first in the design of Kosmos. If somebody breaks into one program, the damage should stay inside that program.</p>
+<p>Each program has its own memory. An app reaches its own files, the folders it names in advance, and the files you open with it. Music sees your songs and never your mail. Packages checks a signature before it installs an app from the internet.</p>
+<p>Some protections are still missing, and nobody outside the project has reviewed the system.</p>
+<p class="more"><a href="security.html">What protects you today, and what is missing</a></p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="kernel" aria-labelledby="kernel-h">
+  <div class="wrap side">
+    <h2 id="kernel-h">A small kernel</h2>
+    <div>
+<div class="text">
+<p>The kernel is the part of a system with full control of the computer. In Linux, the drivers, the file systems and the network code run inside it, so a mistake in any of them can open the whole machine.</p>
+<p>Kosmos has a microkernel, called Nebula. It starts programs, keeps their memory apart, shares out the processor, carries messages and checks permissions. Files, the network and most drivers run outside it, as ordinary programs. An attacker who breaks into one of those still has to get past the kernel.</p>
+<p>Nebula has about 15,000 lines of code on ARM and 24,000 on a PC.</p>
+</div>
+<ul class="layers" aria-label="The layers of Kosmos, from the apps at the top to the kernel at the bottom">
+  <li class="apps"><b>Apps</b><span>JetSki, Music, Kosmos Write, Cafesa3D</span></li>
+  <li class="kits"><b>Shared libraries</b><span>PDF, video, 3D, encryption, windows and buttons</span></li>
+  <li class="servers"><b>System programs</b><span>Files, network, sound, windows, USB, graphics chip, Wi-Fi</span></li>
+  <li class="nebula"><b>Nebula, the kernel</b><span>Programs, memory, processor time, messages, permissions</span></li>
+</ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="speed" aria-labelledby="speed-h">
+  <div class="wrap side">
+    <h2 id="speed-h">Speed against Linux</h2>
+    <div>
+<div class="text">
+<p>One test ran the same small C program on Kosmos and on Linux 6.18, on the same PC. Kosmos passes short messages between programs faster, and that matters because its parts talk by message. Linux starts programs and threads much faster.</p>
+</div>
+<div class="table"><table class="numbers">
+<caption>Microseconds on a ThinkCentre M700. Lower is faster.</caption>
+<thead><tr><th scope="col">Work</th><th scope="col">Kosmos</th><th scope="col">Linux, protections off</th><th scope="col">Linux as it ships</th></tr></thead>
+<tbody>
+<tr><th scope="row">Short message and its answer, one core</th><td class="n win">1.25 to 1.27</td><td class="n">1.46</td><td class="n">2.19</td></tr>
+<tr><th scope="row">Get a page of memory, use it, give it back</th><td class="n win">0.90</td><td class="n">2.15</td><td class="n">2.65</td></tr>
+<tr><th scope="row">2 KB message and its answer, one core</th><td class="n">2.31 to 2.45</td><td class="n win">1.57</td><td class="n">2.29</td></tr>
+<tr><th scope="row">Start a thread and wait for it to end</th><td class="n">29 to 35</td><td class="n win">6.8</td><td class="n">7.7</td></tr>
+<tr><th scope="row">Start a program and wait for it to end</th><td class="n">904 to 999</td><td class="n win">64</td><td class="n">67</td></tr>
+</tbody>
+</table></div>
+<div class="text">
+<p>Bold marks the faster system when neither guards against Spectre and Meltdown, two processor flaws. Kosmos has no guard against them yet. Linux has one, and the last column includes its cost.</p>
+<p class="more"><a href="speed.html">Every result, and how the test worked</a></p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="processors" aria-labelledby="processors-h">
+  <div class="wrap side">
+    <h2 id="processors-h">PCs and ARM</h2>
+    <div>
+<div class="text">
+<p>One source builds Kosmos for 64-bit PCs (x86-64) and for 64-bit ARM. Code for a processor family sits in one folder, and code for a board sits in another. The apps are the same on both, except for a few that need a PC.</p>
+<p>The PC version has run on four real computers. The ARM version runs in QEMU, a program that imitates a computer, and uses the processor of an Apple silicon Mac directly.</p>
+<p class="more"><a href="hardware.html">Hardware that works today</a></p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="graphics" aria-labelledby="graphics-h">
+  <div class="wrap side">
+    <h2 id="graphics-h">Graphics chips</h2>
+    <div>
+<div class="text">
+<p>Kosmos draws its desktop on any PC, with or without a driver for the graphics chip. The processor draws each picture of the screen, called a frame. An Intel HD 530 or Iris Xe chip then shows it between two refreshes, so moving windows don't tear.</p>
+<p>On the HD 530, programs also draw 3D on the chip, through Vulkan, a standard for 3D graphics. The Quake III Arena demo reached 125 frames a second there, the game's own limit. On every other computer, 3D runs on the processor and is slower.</p>
+<p class="more"><a href="hardware.html#graphics">What each graphics chip does</a></p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="apps" aria-labelledby="apps-h">
+  <div class="wrap side">
+    <h2 id="apps-h">The apps</h2>
+    <div>
+<div class="text">
+<p>Kosmos comes with a web browser, mail, music, video, maps, a word processor, a 3D editor and a file manager. It also has an editor for writing your own apps in the Lua language. Doom and Quake run too, with your own game files.</p>
+<p class="more"><a href="applications.html">The full list of apps</a></p>
+</div>
+<div class="tiles">
+  <figure class="tile"><img src="images/scenes/browser-wiki.jpg" width="1248" height="846" loading="lazy" alt="JetSki shows the Wikipedia article about operating systems."><figcaption><b>JetSki</b> browses the web with WebKit, the engine in Safari.</figcaption></figure>
+  <figure class="tile"><img src="images/scenes/work.jpg" width="1920" height="1080" loading="lazy" alt="Kosmos Write shows a page with a table and a chart, beside the Kosmos IDE."><figcaption><b>Kosmos Write</b> and the <b>Kosmos IDE</b>, for documents and for code.</figcaption></figure>
+  <figure class="tile"><img src="images/scenes/render.jpg" width="1920" height="1080" loading="lazy" alt="Cafesa3D shows a scene with a glass ball, a red cube, a blue cylinder and a gold ball."><figcaption><b>Cafesa3D</b> builds 3D scenes and renders them.</figcaption></figure>
+  <figure class="tile"><img src="images/scenes/media.jpg" width="1920" height="1004" loading="lazy" alt="Groove shows eight coloured tracks, a mixer and a drum kit."><figcaption><b>Groove</b> makes songs from drums and synths.</figcaption></figure>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="try" aria-labelledby="try-h">
+  <div class="wrap side">
+    <h2 id="try-h">Try it</h2>
+    <div>
+<div class="text"><p>Kosmos Launcher downloads Kosmos and starts it in a window, so your own system stays as it is. A PC can also start Kosmos from a USB stick.</p></div>
+<div class="ways">
+  <div><h3>On a Mac</h3><p>macOS 14 or newer, with 8 GB of memory. An Apple silicon Mac runs the ARM version on its own processor.</p><p class="more"><a href="install.html#mac">Steps for a Mac</a></p></div>
+  <div><h3>On Windows</h3><p>64-bit Windows 10 or 11, with 8 GB of memory. This is the launcher's first version for Windows.</p><p class="more"><a href="install.html#windows">Steps for Windows</a></p></div>
+  <div><h3>From a USB stick</h3><p>A 64-bit PC and a stick of 4 GB or more. No real PC has started this new stick image yet.</p><p class="more"><a href="install.html#stick">Steps for a stick</a></p></div>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="book" aria-labelledby="book-h">
+  <div class="wrap side">
+    <h2 id="book-h">The book and the author</h2>
+    <div>
+<div class="book">
+  <a href="book/index.html"><img src="images/cover-front.jpg" width="900" height="1371" loading="lazy" alt="The cover of The Kosmos Book"></a>
+  <div class="text">
+    <p>The Kosmos Book explains how to use Kosmos, how to write programs for it and how each part works inside. It gives the reason for each decision, including the ones that turned out wrong. You can read it free online.</p>
+    <p>Diego Cibils designs and builds Kosmos, and writes the code with the help of AI. The ideas come from older systems: the quick desktop from BeOS, the small kernel from QNX, the permissions from seL4.</p>
+    <p class="more"><a href="book/index.html">Read the book</a> · <a href="author.html">About the author</a> · <a href="book/design/lineage.html">Where the ideas came from</a></p>
+  </div>
+</div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="" width="96" height="26">
+        <p>Written for Kosmos 0.12.573. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+      </div>
+      <ul aria-label="More">
+        <li><a href="limits.html">Known limits</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

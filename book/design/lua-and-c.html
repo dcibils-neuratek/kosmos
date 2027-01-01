@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why Lua, and where C - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Design</span>
+  <a class="next" href="lineage.html">Next: Where the ideas came from</a></nav>
+
+<p class="part">Design</p>
+<h1>Why Lua, and where C</h1>
+<p class="lead">Kosmos is written in two languages, and one rule decides which language each part gets. This chapter explains why the part a person uses is Lua, why the part everything else depends on is C, what was measured along the way, and what was tried and left out.</p>
+
+<h2>Why Lua</h2>
+
+<p>Applications, programs and the libraries they use are written in Lua: the shell, Tracker, the editor, the IDE, Mail, and the window manager's placement, focus and menus. They are what a person uses, reads and changes, and Lua was chosen with that in mind.</p>
+
+<p><b>It is small enough to read.</b> The whole interpreter, Lua 5.4.8 as Kosmos vendors it in <code>lua/upstream/</code>, is about thirty thousand lines of clean C. A browser's JavaScript engine is millions. The point of this project is to understand a whole system, and an interpreter you can read from start to finish matters more here than any feature a bigger one would bring.</p>
+
+<p><b>It is built to be embedded with nothing underneath.</b> The program that embeds Lua supplies its allocator, error handling assumes no operating system underneath, and each <code>lua_State</code> is a heap of its own. Kosmos gives every process one, which keeps each heap small and each collection short.</p>
+
+<p><b>It has two things the design depends on.</b> Coroutines are part of the language. They make a synchronous message - send, and wait for the answer - easy to write, and they let every other window keep drawing while one is busy. And a table is Lua's only structured type, so it was the obvious shape for anything that crosses between a program and the parts of the system above the servers.</p>
+
+<p><b>You can change the system while you use it.</b> A line typed at the prompt runs at once, and a program is a source file you can open, read and edit.</p>
+
+<p>Lua was chosen at the very start of the project, before any of the measurements in this chapter existed, because it is small and quick to embed, and because the author likes how it reads. The rest of this chapter is what those measurements later said about the choice.</p>
+
+<h2>Which parts are C</h2>
+
+<p>The rule is one sentence:</p>
+
+<blockquote><p><b>C is what runs on behalf of another process. Lua is what runs for a person.</b></p></blockquote>
+
+<p>So the kernel, <code>arch/</code>, <code>hal/</code>, the drivers, the servers and the kits are C, and so are the Lua interpreter, the system-call bindings, the small libc and the serialiser. Everything a person runs, and the libraries it is made from, is Lua. The reason is part of the rule: <b>if something else's correctness or timing depends on you, you do not get a garbage collector.</b></p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 290" role="img" aria-labelledby="lay-title lay-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="lay-title">Where the line between Lua and C runs</title>
+<desc id="lay-desc">Two rows of boxes with a red dashed line between them. Above the line, Lua, what runs for a person: applications such as Tracker, Mail and the IDE; programs the shell runs; libraries such as ui.lua and files.lua; and the window manager's placement, focus and menus. Below the line, C, what runs on behalf of another process: kits such as pdf, crypto and gfx; servers for the disk, the network and sound; drivers for USB, Ethernet and the GPU; and Nebula with arch/ and hal/, drawn heavy. A wide box under them holds what every Lua program stands on, also in C: the interpreter, the system-call bindings, the small libc and the serialiser. The line is labelled: if something else's correctness or timing depends on you, you get no garbage collector.</desc>
+<text class="h" x="0" y="16">Lua: what runs for a person</text>
+<text class="tag" x="680" y="16" text-anchor="end">a collector, a stack trace on a bug</text>
+<rect class="box" x="16" y="28" width="152" height="46"/>
+<text class="t" x="26" y="46">Applications</text>
+<text class="f" x="26" y="64">Tracker, Mail, the IDE</text>
+<rect class="box" x="180" y="28" width="152" height="46"/>
+<text class="t" x="190" y="46">Programs</text>
+<text class="f" x="190" y="64">what the shell runs</text>
+<rect class="box" x="344" y="28" width="152" height="46"/>
+<text class="t" x="354" y="46">Libraries</text>
+<text class="f" x="354" y="64">ui.lua, files.lua</text>
+<rect class="box" x="508" y="28" width="152" height="46"/>
+<text class="t" x="518" y="46">The window manager</text>
+<text class="f" x="518" y="64">placement, focus, menus</text>
+<rect class="box" x="16" y="136" width="152" height="46"/>
+<text class="t" x="26" y="154">Kits</text>
+<text class="f" x="26" y="172">pdf, crypto, gfx</text>
+<rect class="box" x="180" y="136" width="152" height="46"/>
+<text class="t" x="190" y="154">Servers</text>
+<text class="f" x="190" y="172">disk, network, audio</text>
+<rect class="box" x="344" y="136" width="152" height="46"/>
+<text class="t" x="354" y="154">Drivers</text>
+<text class="f" x="354" y="172">USB, Ethernet, GPU</text>
+<rect class="box k" x="508" y="136" width="152" height="46"/>
+<text class="t" x="518" y="154">Nebula</text>
+<text class="f" x="518" y="172">with arch/ and hal/</text>
+<line class="cut" x1="0" y1="102" x2="680" y2="102"/>
+<text class="n r" x="0" y="96">if something else's correctness or timing depends on you, you get no garbage collector</text>
+<text class="h" x="0" y="124">C: what runs on behalf of another process</text>
+<text class="tag" x="680" y="124" text-anchor="end">no collector, no pause</text>
+<rect class="box tint" x="16" y="196" width="648" height="42"/>
+<text class="t" x="26" y="214">Under every Lua program, also C</text>
+<text class="f" x="26" y="230">the Lua interpreter, the system-call bindings, the small libc, the serialiser</text>
+<text class="n" x="16" y="258">A kit is C that runs inside the program's own process, reached with use() like a Lua library.</text>
+<line class="ln" x1="0" y1="270" x2="680" y2="270"/>
+<text class="h" x="0" y="284">One rule, drawn by layer</text>
+<text class="f" x="680" y="284" text-anchor="end">from the language split in the project's rules</text>
+</svg>
+</div>
+<figcaption><b>The line is a layer.</b> Everything above the red dashed line runs for a person and is Lua. Everything below it runs on behalf of some other process, which depends on its timing or its correctness, and is C, so no garbage collector sits under anyone else's deadline. The shaded box is the C that every Lua program stands on. Kits sit below the line though they run inside the program that loads them, because what they do is a loop over bytes.</figcaption>
+</figure>
+
+<p>It used to be a judgement call. The rule once named "any server on the frame or the packet path", and somebody has to remember to make that judgement again every time a new subsystem arrives. The audio server sits on the period path - the frame path with another clock - and the rule had named two paths, so the third went unnoticed. Written in Lua, it produced in one day:</p>
+
+<ul>
+<li>a spin, because a <code>return true</code> was wrong in a way nothing could catch;</li>
+<li>two Lua strings allocated for every period, inside a 5.8 ms deadline;</li>
+<li>no way to print a diagnostic, because a server is started with a single capability;</li>
+<li>and no way to read the counter's frequency, because it had no namespace to read <code>/Devices/cpu</code> from.</li>
+</ul>
+
+<p>None of those had anything to do with sound. Each came from being a Lua process. A rule that asks you to recognise a third case will miss the fourth, so now the layer decides. The servers then moved to C one at a time: audio first, then the small ones, then the program and library stores, the console, the RAM filesystem, and the disk filesystem last, on 29 September 2026. Each one was used for a while before the next was started, and that is how the bugs were found.</p>
+
+<p class="note"><b>The namespace stayed Lua.</b> It was once listed among "the policy servers", and an argument for converting four thousand lines to C was built on that label. The namespace is run inside the caller's own process, with no endpoint and no thread; nobody asks it anything. That makes it a kit, and a kit for a person's program is Lua. The wrong label had gone unchecked for months. <a href="../system/namespace.html">The namespace</a> has the rest.</p>
+
+<h2>Collector pauses</h2>
+
+<p>Speed alone would not have moved the servers. Structure-shaped code - decisions, dispatch, protocol, state, layout - costs about 2% more in Lua than in C, measured, which is too little to matter.</p>
+
+<p>What decides is the collector's worst pause, read as <code>gc_pause_max</code>: about 1.25 ms, arriving whenever the collector chooses, against a frame of 16 ms. Optimising the Lua does not remove it, and responsiveness is measured by the worst case. The audio server is the example: written in Lua, it jittered until its samples moved into a shared ring (<a href="principles.html#regions">The principles</a> has the numbers).</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 262" role="img" aria-labelledby="gc-title gc-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="gc-title">A collector pause against the deadlines it falls inside</title>
+<desc id="gc-desc">Bars on one scale of milliseconds, 0 to 16. A frame is 16 ms. A sound period is 5.8 ms. A collector pause, hatched with a red outline, is about 1.25 ms and arrives whenever the collector chooses. Below a gap, the desktop's worst collecting pass: 5.75 ms before its per-pass garbage was cut, more than a third of a frame, and 1.40 ms after.</desc>
+<defs>
+<pattern id="gc-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<text class="h" x="0" y="16">The deadlines, and the pause</text>
+<text class="h" x="0" y="128">The desktop's worst collecting pass</text>
+<rect class="box" x="120" y="28" width="544.0" height="18"/>
+<text class="m" x="112" y="41" text-anchor="end">a frame</text>
+<text class="f" x="656.0" y="41" text-anchor="end">16 ms</text>
+<rect class="box" x="120" y="58" width="197.2" height="18"/>
+<text class="m" x="112" y="71" text-anchor="end">a sound period</text>
+<text class="f" x="325.2" y="71">5.8 ms</text>
+<rect class="ground" x="120" y="88" width="42.5" height="18" fill="url(#gc-x)"/>
+<rect class="box red fill-none" x="120" y="88" width="42.5" height="18"/>
+<text class="m" x="112" y="101" text-anchor="end">a collector pause</text>
+<text class="f" x="170.5" y="101">about 1.25 ms</text>
+<rect class="ground" x="120" y="138" width="195.5" height="18" fill="url(#gc-x)"/>
+<rect class="box fill-none" x="120" y="138" width="195.5" height="18"/>
+<text class="m" x="112" y="151" text-anchor="end">before</text>
+<text class="f" x="323.5" y="151">5.75 ms</text>
+<rect class="ground" x="120" y="168" width="47.6" height="18" fill="url(#gc-x)"/>
+<rect class="box fill-none" x="120" y="168" width="47.6" height="18"/>
+<text class="m" x="112" y="181" text-anchor="end">after</text>
+<text class="f" x="175.6" y="181">1.40 ms</text>
+<line class="ln" x1="120" y1="196" x2="664.0" y2="196"/>
+<line class="dim" x1="120.0" y1="196" x2="120.0" y2="201"/>
+<text class="f" x="120.0" y="213" text-anchor="middle">0</text>
+<line class="dim" x1="188.0" y1="196" x2="188.0" y2="201"/>
+<text class="f" x="188.0" y="213" text-anchor="middle">2</text>
+<line class="dim" x1="256.0" y1="196" x2="256.0" y2="201"/>
+<text class="f" x="256.0" y="213" text-anchor="middle">4</text>
+<line class="dim" x1="324.0" y1="196" x2="324.0" y2="201"/>
+<text class="f" x="324.0" y="213" text-anchor="middle">6</text>
+<line class="dim" x1="392.0" y1="196" x2="392.0" y2="201"/>
+<text class="f" x="392.0" y="213" text-anchor="middle">8</text>
+<line class="dim" x1="460.0" y1="196" x2="460.0" y2="201"/>
+<text class="f" x="460.0" y="213" text-anchor="middle">10</text>
+<line class="dim" x1="528.0" y1="196" x2="528.0" y2="201"/>
+<text class="f" x="528.0" y="213" text-anchor="middle">12</text>
+<line class="dim" x1="596.0" y1="196" x2="596.0" y2="201"/>
+<text class="f" x="596.0" y="213" text-anchor="middle">14</text>
+<line class="dim" x1="664.0" y1="196" x2="664.0" y2="201"/>
+<text class="f" x="664.0" y="213" text-anchor="middle">16</text>
+<text class="f" x="664.0" y="226" text-anchor="end">milliseconds</text>
+<line class="ln" x1="0" y1="240" x2="680" y2="240"/>
+<text class="h" x="0" y="254">Collector pauses</text>
+<text class="f" x="680" y="254" text-anchor="end">gc_pause_max, and the window manager's frames profile</text>
+</svg>
+</div>
+<figcaption><b>Why a deadline gets C.</b> A collector pause of about 1.25 ms fits in a frame many times over, and it still decides, because nobody chooses when it comes. Inside a 5.8 ms sound period it is a fifth of the time there is. The lower pair is the desktop before and after its per-pass garbage was cut, which the next section explains: the worst collecting pass went from 5.75 ms to 1.40 ms.</figcaption>
+</figure>
+
+<p>So every piece of code gets the same question:</p>
+
+<blockquote><p><b>Is it a loop over bytes, or does it sit where a collector pause would be felt?</b></p></blockquote>
+
+<p>If neither, it stays in Lua. Nothing is pushed down to C "because it is faster" without a profile that says so; without a number there is no way to know whether it helped.</p>
+
+<h2 id="allocation">Allocation in the window manager</h2>
+
+<p>Nobody had settled whether the window manager should be C, so it was measured. Its frame profile, two windows going from idle to animating:</p>
+
+<table>
+<tr><th>Stage</th><th>Share of a busy pass</th></tr>
+<tr><td>composing</td><td>84.7% - already C, 42 ns a pixel under emulation</td></tr>
+<tr><td>application requests</td><td>10.2%</td></tr>
+<tr><td>answering polls</td><td>3.5%</td></tr>
+<tr><td>keys, pointer, reaping</td><td>about 1.3%</td></tr>
+</table>
+
+<p>About a ninth of a busy pass was Lua, against seven eighths in pixels that were already C. Rewriting it would have been thousands of lines for a fraction of that ninth.</p>
+
+<p>The same profile found what was worth fixing. It also reports what each stage allocates, and the desktop was making 4.2 KB of garbage a pass - 254 KB a second - of which 3.63 KB came from <code>wait_input</code>, the call it makes on every pass whether anything happened or not. Composing allocated 0.02 KB. The cause was marshalling: a console request is 1036 bytes and a reply about 1400, and each went through a Lua string and five tables, sixty times a second. <code>con.wait</code> now does the whole exchange in C into a table it reuses: <b>0.6 KB a pass, one collection where there had been four, and the worst collecting pass down from 5.75 ms to 1.40 ms</b> against a 16 ms frame.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 300" role="img" aria-labelledby="prof-title prof-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="prof-title">The window manager's busy pass, by time and by garbage</title>
+<desc id="prof-desc">Top: one bar for a busy pass of the window manager, two windows going from idle to animating. Composing, in C, is 84.7 percent, drawn shaded. Then three short pieces in Lua: application requests 10.2 percent, answering polls 3.5 percent, and keys, pointer and reaping about 1.3 percent; a bracket over them says Lua is about a ninth of the pass. Bottom: garbage made per pass. Before, 4.2 KB, of which 3.63 KB, hatched, came from wait_input; after, 0.6 KB. Notes give one collection where there had been four, and the worst collecting pass going from 5.75 ms to 1.40 ms.</desc>
+<defs>
+<pattern id="prof-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<text class="h" x="0" y="14">Where a busy pass goes</text>
+<rect class="box tint" x="16" y="40" width="548.9" height="28"/>
+<text class="t" x="26" y="58">composing</text>
+<text class="tag" x="110" y="58">C</text>
+<text class="m" x="556.9" y="58" text-anchor="end">84.7%</text>
+<rect class="box" x="564.9" y="40" width="66.1" height="28"/>
+<rect class="ground" x="631.0" y="40" width="22.7" height="28" fill="url(#prof-x)"/>
+<rect class="box fill-none" x="631.0" y="40" width="22.7" height="28"/>
+<rect class="box" x="653.6" y="40" width="10.4" height="28"/>
+<path class="dim" d="M 564.9 34 V 28 H 664 V 34"/>
+<text class="f" x="664" y="24" text-anchor="end">Lua: about a ninth</text>
+<path class="lead" d="M 597.9 68 V 86 H 460"/>
+<text class="f" x="456" y="90" text-anchor="end">application requests 10.2%</text>
+<path class="lead" d="M 642.3 68 V 104 H 460"/>
+<text class="f" x="456" y="108" text-anchor="end">answering polls 3.5% (hatched)</text>
+<path class="lead" d="M 658.8 68 V 122 H 460"/>
+<text class="f" x="456" y="126" text-anchor="end">keys, pointer, reaping about 1.3%</text>
+<text class="h" x="0" y="160">Garbage made in one pass</text>
+<text class="m" x="72" y="187" text-anchor="end">before</text>
+<rect class="ground" x="80" y="174" width="363.0" height="18" fill="url(#prof-x)"/>
+<rect class="box fill-none" x="80" y="174" width="363.0" height="18"/>
+<rect class="box" x="443.0" y="174" width="57.0" height="18"/>
+<text class="f" x="508.0" y="187">4.2 KB</text>
+<text class="f" x="88" y="208">hatched: 3.63 KB from wait_input, a call made every pass</text>
+<text class="m" x="72" y="235" text-anchor="end">after</text>
+<rect class="box" x="80" y="222" width="60.0" height="18"/>
+<text class="f" x="148.0" y="235">0.6 KB: con.wait does the exchange in C, into a table it reuses</text>
+<text class="n" x="16" y="264">one collection where there had been four; the worst collecting pass from 5.75 ms to 1.40 ms</text>
+<line class="ln" x1="0" y1="278" x2="680" y2="278"/>
+<text class="h" x="0" y="292">The window manager, measured</text>
+<text class="f" x="680" y="292" text-anchor="end">from the frames profile</text>
+</svg>
+</div>
+<figcaption><b>A ninth of the time, and most of the garbage.</b> Above, a busy pass of the window manager: composing, already C, is the shaded seven eighths, and the three Lua pieces together are about a ninth. Rewriting them in C could save at most that ninth. Below, what the same pass allocated. Almost all of it came from one call made on every pass, and once that call stopped allocating, the worst pause was four times shorter.</figcaption>
+</figure>
+
+<p>Rewriting it in C could have saved at most about a ninth of the pass. Fixing the allocation made the worst pause four times shorter. So when a Lua process is on a deadline, the first thing to ask is what it allocates.</p>
+
+<h2>Where C is faster</h2>
+
+<p>For a loop over bytes, C is much faster. Measured on a page of a real PDF, the scanner took 538 ms in Lua and takes 4.7 ms in C, for identical output. That is 110 times faster, and nothing was given up for it. The same was found in the filesystem's journal, written first in Lua: creating a file went from 21 a second to 14.4 when the journal arrived. The journal's transactions, ordering and recovery cost about 2% of that, and one checksum computed a byte at a time through the interpreter cost about 30%.</p>
+
+<p>Where the bytes are matters as much as the language. C writing into a Lua table was measured slower than the interpreter, 0.56 times its speed, because every element is still a Lua value; into a surface the same loop was 18.7 times faster. So the data moves before the loop does.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 230" role="img" aria-labelledby="spd-title spd-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="spd-title">How much faster C is, by where the bytes are</title>
+<desc id="spd-desc">Bars on a logarithmic scale of speed, measured against the Lua interpreter doing the same work, which is the line marked 1. C writing into a Lua table is 0.56 times, slower than Lua, and its bar runs to the left of the line. C writing into a surface is 18.7 times. A PDF content-stream scanner in C is 110 times, 538 ms in Lua against 4.7 ms in C, for identical output.</desc>
+<text class="h" x="0" y="16">The same loop, against the Lua interpreter</text>
+<rect class="box" x="198.9" y="40" width="45.3" height="20"/>
+<text class="m" x="190.9" y="54" text-anchor="end">C into a Lua table</text>
+<text class="f" x="252.2" y="54">0.56x: slower than Lua</text>
+<rect class="box tint" x="244.2" y="74" width="228.9" height="20"/>
+<text class="m" x="236.2" y="88" text-anchor="end">C into a surface</text>
+<text class="f" x="481.1" y="88">18.7x</text>
+<rect class="box tint" x="244.2" y="108" width="367.5" height="20"/>
+<text class="m" x="236.2" y="122" text-anchor="end">PDF scanner in C</text>
+<text class="f" x="603.6" y="122" text-anchor="end">110x: 538 ms to 4.7 ms</text>
+<line class="ln k" x1="244.2" y1="30" x2="244.2" y2="146"/>
+<text class="f" x="244.2" y="30" text-anchor="middle">Lua = 1</text>
+<line class="ln" x1="190.0" y1="146" x2="658.4" y2="146"/>
+<line class="dim" x1="190.0" y1="146" x2="190.0" y2="151"/>
+<text class="f" x="190.0" y="163" text-anchor="middle">0.5</text>
+<line class="dim" x1="244.2" y1="146" x2="244.2" y2="151"/>
+<text class="f" x="244.2" y="163" text-anchor="middle">1</text>
+<line class="dim" x1="298.4" y1="146" x2="298.4" y2="151"/>
+<text class="f" x="298.4" y="163" text-anchor="middle">2</text>
+<line class="dim" x1="370.0" y1="146" x2="370.0" y2="151"/>
+<text class="f" x="370.0" y="163" text-anchor="middle">5</text>
+<line class="dim" x1="424.2" y1="146" x2="424.2" y2="151"/>
+<text class="f" x="424.2" y="163" text-anchor="middle">10</text>
+<line class="dim" x1="478.4" y1="146" x2="478.4" y2="151"/>
+<text class="f" x="478.4" y="163" text-anchor="middle">20</text>
+<line class="dim" x1="550.0" y1="146" x2="550.0" y2="151"/>
+<text class="f" x="550.0" y="163" text-anchor="middle">50</text>
+<line class="dim" x1="604.2" y1="146" x2="604.2" y2="151"/>
+<text class="f" x="604.2" y="163" text-anchor="middle">100</text>
+<line class="dim" x1="658.4" y1="146" x2="658.4" y2="151"/>
+<text class="f" x="658.4" y="163" text-anchor="middle">200</text>
+<text class="f" x="658.4" y="178" text-anchor="end">times as fast, on a log scale</text>
+<text class="n" x="16" y="196">move the data before the loop: C is no help while every element is still a Lua value</text>
+<line class="ln" x1="0" y1="208" x2="680" y2="208"/>
+<text class="h" x="0" y="222">Where C is faster</text>
+<text class="f" x="680" y="222" text-anchor="end">measured; the scanner on a page of a real PDF</text>
+</svg>
+</div>
+<figcaption><b>Where the bytes are matters as much as the language.</b> The heavy line is the Lua interpreter doing the work itself. The same C loop writing into a Lua table comes out slower than that, because every element it touches is still a Lua value, and writing into a surface, flat bytes, it is 18.7 times faster. A scanner over a PDF page, a loop over bytes from start to end, is 110 times faster in C.</figcaption>
+</figure>
+
+<h3>Pixels</h3>
+
+<p>Pixels never go into a Lua table. A surface is a userdata over flat bytes, because a Lua array of two million pixels would have the collector walk two million slots every cycle. And nothing in Lua computes a pixel offset: the length of a row in bytes is almost never <code>width * 4</code>, so every address is worked out inside the C primitives. Lua decides what is drawn and where, and the loop runs in C. <a href="../programming/drawing.html">Drawing</a> shows how a program does it.</p>
+
+<h3>The vector unit</h3>
+
+<p>In C, a loop over pixels, samples or bytes is written for the processor's vector unit where it can be. Kosmos uses GCC's own vector types, so one source becomes NEON on ARM and SSE2 on x86-64, and keeps the plain scalar loop as the tail and as the reference a host test holds the vector version to, on both architectures. The speed is measured on real cores. The kernel is the one exception: it is built so that it cannot touch a floating-point or vector register at all, which is what lets the processor's FP state be saved only for threads that use it (<a href="../system/nebula.html">Nebula</a>).</p>
+
+<h3>Encryption</h3>
+
+<p>Every cipher, hash and key exchange is C, in the Crypto Kit, each held to its specification's test vectors on the host. A Lua program calls the operation and does none of the arithmetic. A cipher is a loop over bits, and a mistake in one is silent. <a href="../kits/crypto.html">The Crypto Kit</a> lists what it has.</p>
+
+<h2>Reaching a kit</h2>
+
+<p>The C that applications use is reached the same way as the Lua. <code>use("/Kosmos/Kits/pdf")</code> returns a table built by the runtime in C; <code>use("/Kosmos/Libraries/ui.lua")</code> returns one a Lua file built. The caller writes the same line either way. Whoever uses a library should not need to know what language it is in, and when a library's hot loop moves into C, no call site has to change. A kit is reached only through the namespace: a program that does not ask for one does not have it. <code>kits</code> at the prompt lists them, and <a href="../programming/c.html">C in an application</a> shows how to write one.</p>
+
+<h2>Why the rest stays in Lua</h2>
+
+<p>Everything could have been moved to C. What it would cost is the kind of bug you get. A Lua program cannot overflow a buffer. A C server and a Lua program are both processes at the unprivileged level, behind their own address spaces, so either can only break itself; but a mistake in Lua is a stack trace, and a mistake in C is an evening with a debugger. So C is kept for code whose hot loop is small and bounded, such as a scanner, a blitter or a packet path. Four thousand lines of paths and table lookups stay in Lua, where C would buy nothing and bring the overflows with it.</p>
+
+<p>Lua is not a secure language, and Kosmos does not ask it to be. Isolation is in the hardware: each process runs unprivileged with its own page tables and reaches only the capabilities it was handed, so a program that broke out of Lua entirely would find itself in its own address space with nothing else in reach.</p>
+
+<h2>Upstream Lua</h2>
+
+<p><b>Upstream Lua is not modified.</b> <code>lua/upstream/</code> holds Lua as its authors released it. What a freestanding build needs is one header, <code>lua/kosmos/kosmos_lua.h</code>, forced in front of every Lua file with <code>-include</code>; every hook upstream is guarded by <code>#if !defined</code>, so arriving first is enough.</p>
+
+<p><b>No precompiled bytecode.</b> Lua's bytecode loader verifies nothing, so loading bytecode is arbitrary execution. Kosmos loads source only.</p>
+
+<h2>Hot reload</h2>
+
+<p>The first design put <i>everything</i> above the kernel in Lua, the filesystem server, the window manager and the compositor included, and drew the line at whether a bug could corrupt another process. Its strongest reason was the Lisp Machine's idea: the system could be changed while it ran, and a server given new code without losing its state or its clients. That was built, and it worked; a server's code was replaced while a client was in the middle of a conversation with it.</p>
+
+<p>Then the audio server put a garbage collector inside a 5.8 ms deadline, and the servers moved to C one at a time. There is no dynamic linking, so a C server cannot be reloaded, and once seven had moved the question went away by itself. The RAM filesystem, the last server that could be reloaded, was converted in September 2026 knowing the price. Nothing in the running system can have its code replaced. What remains of the idea is the prompt, where Lua is typed and run at once, and the IDE. The other kind of recovery survived, because it never depended on the language: a supervisor starting again a server that <i>died</i> (<a href="../system/servers.html#dies">Servers and protocols</a>).</p>
+
+<h2>LuaJIT</h2>
+
+<p>Anyone looking at a system written in Lua asks about LuaJIT, and it was studied in detail. On Kosmos's own libraries, measured on the development host, its compiler ran them two to four times faster than Lua 5.4: 2.3 times on the IDE's lexer, 2.45 on the editor's buffer, 4.3 on the planet simulation, and about the same on Markdown, whose time is in the string library, which is C either way. Its interpreter alone was 1.1 to 1.5 times.</p>
+
+<p>Three things count against it. LuaJIT is Lua 5.1, and more than half of Kosmos's Lua files - 189 of 332, counted in November 2026 - use something 5.1 lacks, above all the 64-bit integers that the protocols, the filesystem's dates and the counter depend on. Its compiler writes machine code as it runs; Nebula has the calls a JIT needs, for JavaScriptCore, but LuaJIT's code must also land within a fixed distance of its interpreter, and no reservation Nebula hands out does. And most of the time goes elsewhere: composing is C, the window manager's Lua is about a tenth of a millisecond a frame on a 6th-generation Core i7, and what is felt is the collector's worst pause, where LuaJIT's collector is older than 5.4's.</p>
+
+<p><b>Decided, on 17 November 2026:</b> Kosmos keeps Lua 5.4, and a measured loop still moves to C.</p>
+
+<h2>C and Rust</h2>
+
+<p>The interpreter at the centre of the system is thirty thousand lines of C, so C is there whatever else is chosen. A Rust kernel would hold that C behind unsafe calls, with raw pointers and a raw allocator, paying Rust's costs with none of its guarantees at the one interface that matters most. And Lua's error handling uses <code>longjmp</code>, which leaves the stack without unwinding it, so Rust's destructors would not run. That would happen on the hot path, and it is the one thing Rust promises never happens. The reference material a system like this is built from - 9P, Haiku, seL4 - is in C as well. Above the message boundary, a server in Rust speaking the protocol would fit a microkernel well.</p>
+
+<p>In return, the C follows strict rules: C11, freestanding, every warning an error, hardware registers reached only through two functions with the barriers inside, and host tests that hold its loops to reference answers.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="principles.html">Previous: The principles</a>
+  <a class="next" href="lineage.html">Next: Where the ideas came from</a></nav>
+</body>
+</html>

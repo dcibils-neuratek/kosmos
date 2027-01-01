@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why I built my own - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Prologue</span></nav>
+
+<p class="part">Prologue</p>
+<h1>Why I built my own</h1>
+<p class="lead">This chapter puts the last six together into one decision. The ideas I cared about were spread across a dozen systems, and none of them could bring the others' ideas in. Today nothing stops one person from trying to do it. It ends with what Kosmos aims at and the ideas the rest of the book follows from.</p>
+
+<h2>Since 1990</h2>
+
+<p>I have wanted to build an operating system since I was writing BASIC in 1990. At twenty, in college, I called it a life goal. Then I spent a career in IT doing everything except that. I ran other people's systems, read about them, argued about them and took notes. Linux and the BSDs, Solaris and IRIX, Windows NT and macOS, OS/2 Warp, QNX, BeOS, Haiku - many dozens of them over the years.</p>
+
+<p>Every one of them got something right, and none of them got everything right. When one fell short, the reason was rarely technical. A company ran out of money, or a decision made in 1988 couldn't be undone in 1998 without breaking the customers who paid for it. So each good idea stayed in the system that had it first, and that system couldn't take it any further.</p>
+
+<h2>The ideas I wanted</h2>
+
+<p>If I go back through this Prologue I end up with a list. These are things somebody got right once and then couldn't keep.</p>
+
+<ul>
+<li>From opening up PCs: a device is a port, an interrupt and a buffer, and somebody has to be in charge of handing them out.</li>
+<li>From time-sharing: every program behaves as if it had the machine to itself, and the system shares it out fairly between them.</li>
+<li>From Unix: a few general mechanisms, and small programs composed into bigger jobs.</li>
+<li>From CP/M: a thin layer that knows the hardware, so nothing above it has to.</li>
+<li>From the Macintosh: one way of doing things, the same in every application.</li>
+<li>From the Amiga: preemptive multitasking, messages between tasks, and media as the point, in 1985.</li>
+<li>From NeXT: a good system hands a programmer most of an application ready made.</li>
+<li>From QNX: a microkernel that is fast every time. Send, receive, reply.</li>
+<li>From L4 and seL4: a kernel small enough to understand completely, and capabilities for reaching things.</li>
+<li>From IRIX: latency is its own goal, and a system has to choose it.</li>
+<li>From the 3D cards and the consoles: a computer is several processors with different talents, and each program should reach the one it needs.</li>
+<li>From BeOS: a desktop that responds instantly, a thread for every window, a filesystem that knows what is in its files. And, for me, the proof that an alternative system could do all that on the PC I already had (<a href="ones-that-got-away.html#beos">BeOS: the Media OS</a>).</li>
+<li>From Plan 9: every process with its own view of the world, and only that view.</li>
+<li>From OS/2 and Haiku: a good compatibility layer ends up becoming the system.</li>
+<li>From the phones: an application gets what it was granted and nothing more.</li>
+<li>From the systems of today: what happens to all of it after thirty years of keeping every promise.</li>
+</ul>
+
+<p>Each of those comes from a different system, and most of those systems are dead. The ones still around can't adopt each other's ideas, because each one has to stay compatible with its own history. Linux will stay monolithic, Windows will keep its compatibility, macOS will stay NeXTSTEP, and Haiku will stay close to BeOS. I'm not criticising any of them. A successful system has to work that way.</p>
+
+<p>So the only way to have all of those ideas in one system is to start one with no history to protect. Everything else in this chapter comes from that.</p>
+
+<h2>No users, no deadline</h2>
+
+<p>On <a href="ones-that-got-away.html">the ones that got away</a> I said good systems rarely fail for technical reasons. That is also why it makes sense to build one now. Kosmos has no company to run out of money and no investors to please. It has no customers whose software it must keep running, so it has no compatibility to keep. It has no deadline and nobody waiting for a release. It needs nobody to buy it.</p>
+
+<p>Every one of those was a reason the systems in this Prologue had to compromise, and Kosmos doesn't have them. When something in Kosmos turns out wrong, I change it, because there is nobody to break. When something is slow, I measure it properly, because nothing ships on Friday. When a principle stops being true, I rewrite it and write down why, and that has already happened several times, in the open, in <a href="../design/principles.html">the principles</a>. OS/2 couldn't do that, and BeOS couldn't afford to. I can.</p>
+
+<p>There is a price. Almost no existing program runs on Kosmos without being ported, and nobody else is going to write software for it. I knew that when I started. And yes, I know: writing a new operating system in 2026 is an odd hobby. The world has three that work and plenty of others, and I have apparently decided it needed one more. I prefer a small system where these ideas actually work together.</p>
+
+<h2>Today's hardware</h2>
+
+<p>The second reason is the machine. Every system in this Prologue was designed for hardware that has since disappeared: one processor, memory measured in megabytes, a disk whose head had to move, a graphics card that drew lines. Those assumptions are built into their designs, and they are very hard to take out.</p>
+
+<p>A system started now can assume the hardware as it is. Kosmos is 64-bit only, and always will be. It expects several processors from the start and spreads its threads across all of them. It expects a GPU and a solid-state disk, and memory enough that the kernel's pools can grow as the machine needs. It is meant to be fast on old hardware and new. It targets two architectures, AArch64 and x86-64. It boots on real PCs, and one of them is a 2013 Mac Pro from my shelf. On the ARM side it is aimed at small boards, because they are hard, and a fast desktop on one is a real result.</p>
+
+<p>Hardware takes care of much more by itself now, so the old lessons can be turned into design rules. The Sound Blaster's three numbers gave me one of them. A message says what to do, a shared region holds the data, and anything that comes as a stream (a frame, a period of sound, a packet) always goes through the region. The 640 KB line gave me another. Hardware addresses appear in only one layer of the system, the HAL. Where a device sits is a fact about the board, so the board's layer is the only one that should know it.</p>
+
+<h2>One system</h2>
+
+<p>I was never going to reinvent the wheel, on boot loading or anywhere else. I decided to write a new operating system from scratch, inspired by all those other systems I admired, taking the best ideas from many of them and putting them together into one system that, to my mind, uses the best of all of it. Where good work already existed, I used it: the firmware's UEFI and ACPI, Lua for the applications, and well-proven libraries for video, fonts, the web and the rest.</p>
+
+<p>Nothing in Kosmos was invented here. Nearly every piece of it worked somewhere first. What may be new is having all of them in one place, where they have to work together. An operating system is a game of trade-offs, and every choice gives you something and costs you something else. So this book tries to show both sides of each decision: which parts fit, which ones clashed and what each one cost. That includes the ones I got wrong and had to undo. <a href="../design/lineage.html">Where the ideas came from</a> is the exact account of what I took from each system and what I left.</p>
+
+<h2>The names</h2>
+
+<p>The system has three names. They came late, when there was enough of it to need them. <b>Kosmos</b> is the operating system: the servers, the namespace, the desktop, the applications. <b>Nebula</b> is the microkernel it runs on. <b>Astra</b> is the desktop: the window server and compositor, the Deskbar, the looks, and the kit every application is drawn with. On 7 October 2026 I wrote it down: the OS is called Kosmos, the kernel Nebula, and the whole desktop Astra.</p>
+
+<p>All three names come from the same place. I am a space enthusiast, and I am always studying the cosmos and the new discoveries about it. It is just something I like a lot.</p>
+
+<h2>A learning project</h2>
+
+<p>The last reason is the simplest one, and it is also the most important. I have wanted to do this since 1990, and at twenty I called it a life goal. Every page of this Prologue is something I learned along the way. I learned it by taking machines apart, running other people's systems, reading about the ones I couldn't run and arguing about all of them. Building my own is how I find out whether I really understood any of it.</p>
+
+<p>So Kosmos is a learning project before anything else. There are no users. Correctness and simplicity win over speed of delivery, every time, because the understanding is what I'm here for. When part of Kosmos is slow, I want to know why it is slow, and finding the answer usually teaches me something no book did.</p>
+
+<p>It is also a hobby, in exactly the sense of the first page of this Prologue. What I have always enjoyed most is understanding hardware and software together, and an operating system is exactly where the two meet. Every interrupt, every page table and every buffer passed from a card to a program is handled there. Building one is the best way I know to understand a computer from the inside.</p>
+
+<p>And I have been at it for a long time. I have written boot loaders, small kernels and user interfaces many times over the years. What is different now is that I use AI to accelerate my own design. Things that would have taken me ages before, I can now try, use, redesign and try again. It feels like having a super speed power as a developer.</p>
+
+<h2>What Kosmos is for</h2>
+
+<p>A blazing fast, responsive graphical operating system. It is the same bet BeOS made, updated for today. I want a desktop that feels instant on hardware you can buy now, and where BeOS had no answer to a problem, I use QNX's. There are four goals, and when two of them disagree, the first one in this list wins:</p>
+
+<ul>
+<li><b>Fast.</b> A small kernel, fast servers, and a desktop with no slow paths in it. When something is slow I measure it, and the loop over bytes moves to C. When it is fast enough, it stays in Lua.</li>
+<li><b>Responsive.</b> Every wait has a worst case I can count on. A key press gets to whatever draws on the screen, no matter how busy the rest of the machine is.</li>
+<li><b>Secure.</b> Capabilities, no global names, no ambient authority. A program can only reach what it was handed.</li>
+<li><b>Scalable.</b> All of the above has to hold when the machine is busy too.</li>
+</ul>
+
+<p>What I want to use it for is media. BeOS called itself the Media OS, and I want Kosmos to be "a multimedia monster". That means sound that plays the moment you press a key, so fast you can't hear the delay. It means pictures and 3D that never drop a frame. And it means kits that are nice enough to use that you can write an audio editor or a planet simulation in a weekend.</p>
+
+<h2>The ideas behind it</h2>
+
+<p>Out of that list of ideas I wanted came a handful of positions, and the rest of the book follows from them:</p>
+
+<ul>
+<li>A small microkernel, Nebula, that knows threads, address spaces, messages and capabilities and nothing else (<a href="../system/architecture.html">The architecture</a>).</li>
+<li>Kits, servers and drivers supply, and applications put it together. <b>A kit is code you run; a server is someone you ask.</b> This is the premise I care about most.</li>
+<li>Every process has its own namespace, and reaches only what it was handed (<a href="../system/namespace.html">The namespace</a>).</li>
+<li>A message says what to do, and a shared region holds what to do it to.</li>
+<li>Lua for what a person runs, and C for what other programs depend on (<a href="../design/lua-and-c.html">Why Lua, and where C</a>).</li>
+<li>Responsive by design: strict priority bands, input above the desktop, sound above every program, and nothing on the desktop waiting on a server (<a href="../system/scheduler.html">The scheduler</a>).</li>
+<li>POSIX inside a process for ported code, and never as the system.</li>
+</ul>
+
+<p>These are positions I took for reasons. When I'm tempted to break one, it's usually right before I find out why it was there. When one turns out to be wrong, I change it and write down why, and several have been changed already. <a href="../design/principles.html">The principles</a> takes them one by one, with the measurement or the failed attempt behind each.</p>
+
+<p>Thank you for reading it. I hope it is as much fun to read as it was to build.</p>
+
+<p class="signature">Diego Cibils<br>November 2026<br><a href="../appendix/author.html">About the author</a></p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="today.html">Previous: Where operating systems are now</a></nav>
+</body>
+</html>

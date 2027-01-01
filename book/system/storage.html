@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="network.html">Next: The network stack</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>Storage</h1>
+
+<p class="lead">Kosmos keeps your files in <code>/Home</code>, on a disk in
+its own journalled format, served by one process that is the only thing
+allowed to write the disk. Files in <code>/Temporary</code> live in memory.
+Sticks and other computers' disks appear under <code>/Drives</code>, read
+only. This chapter explains how each one works, and what survives when the power
+goes out.</p>
+
+<h2>Where files are kept</h2>
+
+<table>
+<tr><th>Path</th><th>Where the bytes are</th><th>Served by</th></tr>
+<tr><td><code>/Home</code></td><td>the disk, in Kosmos's format</td><td><code>diskfs</code></td></tr>
+<tr><td><code>/Home</code>, no disk</td><td>memory, and it says so</td><td><code>ramfs</code></td></tr>
+<tr><td><code>/Temporary</code></td><td>memory, gone at the next boot</td><td><code>ramfs</code></td></tr>
+<tr><td><code>/Drives</code></td><td>sticks and other disks, FAT, exFAT, NTFS</td><td><code>drives</code>, <code>ntfs</code></td></tr>
+<tr><td><code>/Kosmos</code></td><td>the system image</td><td><code>binfs</code>, <code>libfs</code></td></tr>
+</table>
+
+<p>Running with no disk is supported, and every display test runs that way.
+Then <code>/Home</code> is in memory, and the system says so:</p>
+
+<pre class="try" data-expect="mount|/Temporary|will not survive"><kbd>kosmos&gt; df</kbd>
+mount           entries      bytes
+...
+/Temporary          ...        ...
+
+disk: none formatted; /Home is in memory and will not survive</pre>
+
+<p>On a disk, the same line says how much is used of how much.</p>
+
+<h2>The disk's format</h2>
+
+<p>The format is Kosmos's own. It is called kfs, and it is kept small on purpose
+(<code>user/servers/kfs.h</code>, <code>kfs.c</code>):</p>
+
+<ul>
+<li>4096-byte blocks, and a superblock that starts with the magic
+<code>KFOS</code> and a version (2: files have a creation time).</li>
+<li>Files are 128-byte inodes. Each holds twelve extents (runs of
+consecutive blocks), and a file with more runs than that has an overflow
+block of 511 more.</li>
+<li>A directory is a file whose contents are its entries. Names may be 255
+bytes.</li>
+<li>Each file can carry attributes beside its contents, which Tracker shows
+and <code>fs.query</code> searches (<a href="namespace.html">The
+namespace</a>).</li>
+<li>A journal of 256 blocks, each transaction checked by a checksum.</li>
+</ul>
+
+<h3>The journal</h3>
+
+<p>The journal holds <em>metadata</em>: inodes, directories, the map of free
+blocks. A file's data is written first, to blocks nothing points at yet.
+Then the change that makes something point at them is written to the journal
+and committed, and after that it is written in its place. If the power goes
+at any moment, the next start replays a committed transaction or ignores an
+uncommitted one, and the filesystem is whole. You have either the old file or
+the new one, and never a directory that names blocks full of rubbish. Data
+written without being committed may be lost. The structure of the filesystem
+never is.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 352" role="img" aria-labelledby="jr-title jr-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="jr-title">The order a transaction is written in</title>
+<desc id="jr-desc">The disk drawn as a strip: the superblock; the journal, with its header, its descriptor and the copies of the changed metadata blocks; the metadata in its places, inodes, directories and the map of free blocks; and the data blocks. Numbered arrows show the order of the writes. 0: a file's new data goes to free blocks nothing points at yet. 1: the descriptor, a list of where each block belongs, and the copies go into the journal. 2, in red: the header is written as committed, with the count and a checksum; this is the commit. 3: each metadata block is written in its place, in order of address. 4: the header is written as empty. A line underneath shows what a power cut does at each moment: before 2, the transaction never happened and the file is as it was; after 2 and before 4, the next start replays it from the journal; a header whose checksum does not match is a commit that was torn, and it is ignored.</desc>
+<defs>
+<marker id="jr-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="jr-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="jr-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<circle class="co" cx="70" cy="16" r="7"/><text class="co-n" x="70" y="19.5" text-anchor="middle">2</text>
+<circle class="co" cx="90" cy="16" r="7"/><text class="co-n" x="90" y="19.5" text-anchor="middle">4</text>
+<circle class="co" cx="200" cy="16" r="7"/><text class="co-n" x="200" y="19.5" text-anchor="middle">1</text>
+<circle class="co" cx="390" cy="16" r="7"/><text class="co-n" x="390" y="19.5" text-anchor="middle">3</text>
+<circle class="co" cx="516" cy="16" r="7"/><text class="co-n" x="516" y="19.5" text-anchor="middle">0</text>
+<line class="wire-r" x1="70" y1="24" x2="70" y2="46" marker-end="url(#jr-r)"/>
+<line class="wire" x1="90" y1="24" x2="90" y2="46" marker-end="url(#jr-h)"/>
+<line class="wire" x1="200" y1="24" x2="200" y2="46" marker-end="url(#jr-h)"/>
+<line class="wire" x1="390" y1="24" x2="390" y2="46" marker-end="url(#jr-h)"/>
+<line class="wire" x1="516" y1="24" x2="516" y2="46" marker-end="url(#jr-h)"/>
+<rect class="box" x="0" y="50" width="40" height="60"/>
+<text class="f" x="20" y="84" text-anchor="middle">super</text>
+<path class="dim" d="M 40 120 V 126 H 300 V 120"/>
+<text class="h" x="170" y="140" text-anchor="middle">the journal, 256 blocks</text>
+<rect class="box red" x="40" y="50" width="80" height="60"/>
+<text class="m" x="80" y="72" text-anchor="middle">header</text>
+<text class="f" x="80" y="88" text-anchor="middle">state,</text>
+<text class="f" x="80" y="100" text-anchor="middle">count, sum</text>
+<rect class="box" x="120" y="50" width="80" height="60"/>
+<text class="m" x="160" y="72" text-anchor="middle">where</text>
+<text class="f" x="160" y="88" text-anchor="middle">each block</text>
+<text class="f" x="160" y="100" text-anchor="middle">belongs</text>
+<rect class="box" x="200" y="50" width="100" height="60"/>
+<text class="m" x="250" y="72" text-anchor="middle">copies</text>
+<text class="f" x="250" y="88" text-anchor="middle">of the changed</text>
+<text class="f" x="250" y="100" text-anchor="middle">metadata</text>
+<rect class="box k" x="300" y="50" width="180" height="60"/>
+<text class="m" x="390" y="72" text-anchor="middle">metadata, in place</text>
+<text class="f" x="390" y="88" text-anchor="middle">inodes, directories,</text>
+<text class="f" x="390" y="100" text-anchor="middle">the map of free blocks</text>
+<rect class="box" x="480" y="50" width="200" height="60"/>
+<rect class="ground" x="490" y="54" width="52" height="52" fill="url(#jr-x)"/>
+<text class="m" x="552" y="72">data</text>
+<text class="f" x="552" y="88">new data:</text>
+<text class="f" x="552" y="100">not pointed at</text>
+<text class="t" x="0" y="170">0</text><text class="n" x="20" y="170">the file's new bytes, to free blocks that nothing points at yet</text>
+<text class="t" x="0" y="188">1</text><text class="n" x="20" y="188">the list of where each block belongs, and the blocks, into the journal</text>
+<text class="t r" x="0" y="206">2</text><text class="n r" x="20" y="206">the header: committed, with the count and a checksum. This is the commit</text>
+<text class="t" x="0" y="224">3</text><text class="n" x="20" y="224">each block to its own place, in order of address; the file now points at the new data</text>
+<text class="t" x="0" y="242">4</text><text class="n" x="20" y="242">the header: empty</text>
+<text class="h" x="0" y="272">If the power goes</text>
+<line class="ln k" x1="0" y1="290" x2="680" y2="290"/>
+<line class="cut" x1="300" y1="278" x2="300" y2="316"/>
+<line class="dim" x1="620" y1="282" x2="620" y2="298"/>
+<text class="f" x="150" y="284" text-anchor="middle">during 0 and 1</text>
+<text class="n" x="150" y="308" text-anchor="middle">nothing happened: the old file</text>
+<text class="f r" x="300" y="326" text-anchor="middle">2</text>
+<text class="f" x="460" y="284" text-anchor="middle">after 2, before 4</text>
+<text class="n" x="460" y="308" text-anchor="middle">replayed at the next start: the new file</text>
+<text class="f" x="650" y="284" text-anchor="middle">after 4</text>
+<text class="n" x="650" y="308" text-anchor="middle">done</text>
+<line class="ln" x1="0" y1="334" x2="680" y2="334"/>
+<text class="h" x="0" y="348">A transaction, in the order it is written</text>
+<text class="f" x="680" y="348" text-anchor="end">from kfs_commit, user/servers/kfs.c</text>
+</svg>
+</div>
+<figcaption><b>A transaction, in the order it is written.</b> The numbers over the strip are the order of the writes, and the list says what each one is. Everything turns on step 2, in red: one block, the journal's header, saying the transaction is committed and holding a checksum of what the journal holds. A power cut before it leaves the file as it was, because the new data sits in blocks nothing points at. A power cut after it is finished at the next start, which finds the header committed, checks the sum and writes the journal's blocks into their places again. A header whose sum does not match was torn as it was written, and the transaction is treated as never having happened. Many operations can share one transaction (below). Drawn from <code>kfs_commit</code> and the replay in <code>user/servers/kfs.c</code>, November 2026.</figcaption>
+</figure>
+
+
+<p>Each operation used to be its own transaction. It was committed before
+it was answered, and the stick was told to write out everything it held each
+time. JetSki writes cookies, cache entries and SQLite pages one at a time, and
+it spent 66.8 seconds of a 75-second page load writing: 15,338 device writes,
+89 MB. So an operation became a step in an open group, and it is
+answered as soon as its blocks are held. The group is committed as one
+transaction when the first of these happens:</p>
+
+<ul>
+<li>the program asks for its writes to be on the disk (<code>fsync</code>,
+<code>DISK_OP_FLUSH</code>);</li>
+<li>half the journal is used;</li>
+<li>a second has passed since the group's first step;</li>
+<li>a whole file is replaced. That is how a Kosmos program saves
+(<code>fs.write</code>), so a save is on the disk when it is answered.</li>
+</ul>
+
+<p>Writing forty small files at an offset, the way ported code writes, took
+81 device writes grouped, and 286 when each was committed on its own.</p>
+
+<h3>Why the disk server is C, and how it is tested</h3>
+
+<p>The disk server was the last server to leave Lua, on 29 September 2026.
+Every block it read had been a Lua string. When it was measured, 45% of a
+random read was the round trip and 38% was walking the path twice in Lua. Its
+format was in <code>kfs.lua</code>, which ran on the development host as well as in Kosmos,
+so the filesystem and the journal's power-loss window could be tested without
+booting a machine. The test can cut the power at an exact instant, which
+killing a running emulator only hits by luck. The C that replaced it compiles
+on the development host too, and the same 87 checks test it (<code>tools/test_kfs.lua</code>),
+so none of that was lost. Sequential reads measure 375 to 780 MB/s.</p>
+
+<p>Ported programs such as SQLite and WebKit write files the POSIX way, a
+few bytes at an offset. <code>diskfs</code> answers those too, and when a ported
+program ends, the POSIX layer asks once for everything it changed to be kept
+(<a href="web.html">The web</a>).</p>
+
+<h2>The disks</h2>
+
+<p><code>diskfs</code> reads blocks from whatever holds <code>/Home</code>:
+a virtio disk and NVMe through the kernel, a USB stick through the USB
+driver, a SATA disk through the AHCI driver. On a stick, <code>/Home</code>
+is a partition of its own, 2 GB. The disk server is the only process given
+the write endpoint, so nothing else can write <code>/Home</code>.</p>
+
+<h2><code>/Drives</code></h2>
+
+<p>A stick from another computer shows up in <code>/Drives</code> under its
+own name, with its filesystem's type beside it, read only. The
+<code>drives</code> server reads FAT16, FAT32 and exFAT itself
+(<code>fat_decode.c</code>, <code>exfat_decode.c</code>). NTFS goes to a server of its own built around <code>libntfs-3g</code>. A
+BitLocker volume is listed and never opened, and a Kosmos disk is listed but
+not opened there. The server cannot write at all: it is handed only the USB
+driver's read endpoint, so even a bug that tried to write would have no way
+to.</p>
+
+<p><code>/Drives</code> lists removable drives; the machine's own internal
+disks are not in it.</p>
+
+<p><a href="../using/files.html">Files</a> explains how to use all this from
+Tracker and the prompt.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="astra.html">Previous: Astra</a>
+  <a class="next" href="network.html">Next: The network stack</a></nav>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speed - Kosmos</title>
+<meta name="description" content="Kosmos and Linux on the same PC, with the same test program: where each one is faster, and what the numbers leave out.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Speed - Kosmos">
+<meta property="og:description" content="Kosmos and Linux on the same PC, with the same test program: where each one is faster, and what the numbers leave out.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.573a">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.573a" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="security.html">Security</a></li>
+        <li><a href="speed.html" aria-current="page">Speed</a></li>
+        <li><a href="applications.html">Apps</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="book/index.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <h1>Speed</h1>
+    <p>These numbers come from real computers. The comparison uses one PC and one C program, on Kosmos and on Linux. It covers the basic work of a kernel, the part of a system that controls the computer. It doesn't say how fast a web page or a game feels.</p>
+  </div>
+</div>
+
+<section class="section" id="results" aria-labelledby="results-h">
+  <div class="wrap side">
+    <h2 id="results-h">Kosmos and Linux</h2>
+    <div>
+<div class="table"><table class="numbers">
+<caption>Microseconds on a ThinkCentre M700 with an Intel Core i7-6700. Lower is faster.</caption>
+<thead><tr><th scope="col">Work</th><th scope="col">Kosmos</th><th scope="col">Linux, protections off</th><th scope="col">Linux as it ships</th></tr></thead>
+<tbody>
+<tr><th scope="row">Short message and its answer, one core</th><td class="n win">1.25 to 1.27</td><td class="n">1.46</td><td class="n">2.19</td></tr>
+<tr><th scope="row">Short message and its answer, two cores</th><td class="n win">3.09 to 3.11</td><td class="n">3.62</td><td class="n">3.74</td></tr>
+<tr><th scope="row">2 KB message and its answer, one core</th><td class="n">2.31 to 2.45</td><td class="n win">1.57</td><td class="n">2.29</td></tr>
+<tr><th scope="row">2 KB message and its answer, two cores</th><td class="n">4.10 to 4.38</td><td class="n win">4.04</td><td class="n">4.53</td></tr>
+<tr><th scope="row">Get a page of memory, use it, give it back</th><td class="n win">0.90</td><td class="n">2.15</td><td class="n">2.65</td></tr>
+<tr><th scope="row">Smallest request to the kernel</th><td class="n">0.07 to 0.09</td><td class="n win">0.06</td><td class="n">0.18</td></tr>
+<tr><th scope="row">Offer the core to others when nobody waits</th><td class="n">0.81 to 0.93</td><td class="n win">0.12</td><td class="n">0.25</td></tr>
+<tr><th scope="row">Start a thread and wait for it to end</th><td class="n">29 to 35</td><td class="n win">6.8</td><td class="n">7.7</td></tr>
+<tr><th scope="row">Start a program and wait for it to end</th><td class="n">904 to 999</td><td class="n win">64</td><td class="n">67</td></tr>
+<tr><th scope="row">How late a 4 ms sleep ends</th><td class="n">4,000</td><td class="n win">193</td><td class="n">193</td></tr>
+</tbody>
+</table></div>
+<div class="text">
+<p>Bold marks the faster of the first two columns, the fair pair. Kosmos has no guard against the processor flaws Spectre and Meltdown, so that test turned off the guards in Linux. The last column shows Linux with its guards on, as people use it.</p>
+<p>Kosmos is faster at short messages and at memory. Linux is faster at the rest. Starting a program takes Kosmos about 15 times as long, and a short sleep ends up to 4 milliseconds late.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="busy" aria-labelledby="busy-h">
+  <div class="wrap side">
+    <h2 id="busy-h">When the computer is busy</h2>
+    <div>
+<div class="table"><table class="numbers">
+<caption>Microseconds for a short message and its answer, with a busy program on every core</caption>
+<thead><tr><th scope="col">Result</th><th scope="col">Kosmos</th><th scope="col">Linux, protections off</th></tr></thead>
+<tbody>
+<tr><th scope="row">Middle result</th><td class="n win">1.6</td><td class="n">2.5</td></tr>
+<tr><th scope="row">Average</th><td class="n win">4.1</td><td class="n">4.8</td></tr>
+<tr><th scope="row">Slowest</th><td class="n">20,000</td><td class="n">Not recorded</td></tr>
+</tbody>
+</table></div>
+<div class="text">
+<p>This test puts a program that never rests on every core, then sends short messages on one of them. Kosmos 0.12.517 lets a program that has just waited go ahead of one that keeps computing. The slowest message still took 20 milliseconds.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="method" aria-labelledby="method-h">
+  <div class="wrap side">
+    <h2 id="method-h">How the test worked</h2>
+    <div>
+<div class="text">
+<p>The test ran on 29 December 2026, with Kosmos 0.12.516 and the Linux 6.18.52 kernel from Alpine Linux 3.24. Nobody has repeated it on a newer Kosmos. Each number is the middle result of many. A range for Kosmos gives two runs.</p>
+<p>A thread is one of several jobs that a program does at once. A core is one of the processors inside the chip. Some rows don't compare equal things:</p>
+<ul>
+<li>Linux starts a 20 KB program. A Kosmos program carries its own libraries, 43 MB in all.</li>
+<li>Linux uses the same working memory again for each new thread, and Kosmos makes new memory for each.</li>
+<li>Kosmos sends its own kind of message. Linux uses its two nearest equals: a pipe on one core and a socket on two.</li>
+<li>Linux ran the processor at full speed. The test didn't record the processor's speed under Kosmos.</li>
+</ul>
+<p class="more"><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/docs/testing.md">The full test record on GitHub, sections 18.1423 and 18.1424</a></p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="desktop" aria-labelledby="desktop-h">
+  <div class="wrap side">
+    <h2 id="desktop-h">The desktop and 3D</h2>
+    <div>
+<div class="text">
+<p>On the same PC, dragging a window kept 60 frames a second. The processor spent 0.82 milliseconds drawing each frame and 0.38 milliseconds copying it. A screen at 60 frames a second gives it 16.7.</p>
+<p>The Quake III Arena demo ran at 125 frames a second in a window of 1280 by 720, on that PC's Intel HD 530 graphics chip. The game stops at 125. These two results have no Linux number beside them.</p>
+</div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="" width="96" height="26">
+        <p>Written for Kosmos 0.12.573. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+      </div>
+      <ul aria-label="More">
+        <li><a href="limits.html">Known limits</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

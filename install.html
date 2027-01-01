@@ -1,0 +1,183 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download and install - Kosmos</title>
+<meta name="description" content="How to run Kosmos in a window on a Mac or on Windows, and how to start a PC with it from a USB stick.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Download and install - Kosmos">
+<meta property="og:description" content="How to run Kosmos in a window on a Mac or on Windows, and how to start a PC with it from a USB stick.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.573a">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.573a" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="security.html">Security</a></li>
+        <li><a href="speed.html">Speed</a></li>
+        <li><a href="applications.html">Apps</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="book/index.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a href="install.html" aria-current="page">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <h1>Download and install</h1>
+    <p>This is Kosmos 0.12.573. Start it in a window on a Mac or on Windows, or start a PC from a USB stick. Kosmos is an experiment, so look at the <a href="limits.html">known limits</a> first.</p>
+  </div>
+</div>
+
+<section class="section" id="mac" aria-labelledby="mac-h">
+  <div class="wrap side">
+    <h2 id="mac-h">On a Mac</h2>
+    <div>
+<div class="text">
+<p>You need macOS 14 or newer and 8 GB of memory. Kosmos takes 4 GB of it while it runs, and about 2 GB of disk space.</p>
+<ol class="steps">
+<li>Install QEMU, the free program that runs Kosmos in a window. With <a href="https://brew.sh">Homebrew</a>, type this in Terminal:
+<pre><code>brew install qemu</code></pre></li>
+<li>Download <a href="https://github.com/dcibils-neuratek/kosmos/releases/download/launcher-v0.3.0/Kosmos-Launcher-0.3.0.zip">Kosmos Launcher 0.3.0 for the Mac</a>. Unzip it and move it to Applications.</li>
+<li>Open it. Apple hasn't checked this app, so macOS stops it the first time. Go to System Settings, Privacy &amp; Security, and choose <b>Open Anyway</b>.</li>
+<li>Choose <b>New Machine</b>, then start it. The launcher downloads Kosmos and the apps that come with it.</li>
+</ol>
+<p>On Apple silicon, choose the ARM version. It runs on the Mac's own processor, with every app except a few made for PCs. The launcher also brings new versions of Kosmos.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="windows" aria-labelledby="windows-h">
+  <div class="wrap side">
+    <h2 id="windows-h">On Windows</h2>
+    <div>
+<div class="text">
+<p>You need 64-bit Windows 10 or 11 and 8 GB of memory. This is the launcher's first version for Windows, so you may find problems.</p>
+<ol class="steps">
+<li>Install QEMU. Type this in PowerShell:
+<pre><code>winget install --id SoftwareFreedomConservancy.QEMU --exact</code></pre></li>
+<li>Download <a href="https://github.com/dcibils-neuratek/kosmos/releases/download/launcher-windows-v0.1.0/Kosmos-Launcher-Windows-0.1.0.zip">Kosmos Launcher 0.1.0 for Windows</a> and unzip it.</li>
+<li>Open <b>Kosmos Launcher.exe</b>. The app has no signature, so Windows warns you the first time. Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>Choose <b>New machine</b>, then start it.</li>
+</ol>
+<p>To make it faster, open "Turn Windows features on or off", tick <b>Windows Hypervisor Platform</b> and restart Windows. If Kosmos then misbehaves, choose <b>Emulation always</b> in the machine's settings.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="stick" aria-labelledby="stick-h">
+  <div class="wrap side">
+    <h2 id="stick-h">From a USB stick</h2>
+    <div>
+<div class="text">
+<p>The stick holds Kosmos, its apps and your files. It changes nothing on the PC's own disk. No real PC has started this image yet, so you may be the first. Earlier sticks started a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013.</p>
+<ol class="steps">
+<li>Download <a href="https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.573/kosmos-0.12.573-usb-x86_64.img.gz">kosmos-0.12.573-usb-x86_64.img.gz</a>.</li>
+<li>Write it to a stick of 4 GB or more with <a href="https://etcher.balena.io">balenaEtcher</a>. Choose <b>Flash from file</b>, pick the image, then pick the stick. This erases the stick.</li>
+<li>Turn off Secure Boot in the PC's start-up settings.</li>
+<li>Open the PC's boot menu and pick the stick. On a Lenovo, press F12. On a Mac, hold Option at the start-up sound.</li>
+</ol>
+<p>The <a href="hardware.html">hardware page</a> lists the devices that work.</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="using" aria-labelledby="using-h">
+  <div class="wrap side">
+    <h2 id="using-h">First steps in Kosmos</h2>
+    <div>
+<div class="text">
+<ul>
+<li>Welcome opens first and helps you set the keyboard and the time zone.</li>
+<li>Press Super and Space to see every app. Super is the Windows key on a PC and Command on a Mac.</li>
+<li>The app Shortcuts lists the keys that work everywhere.</li>
+</ul>
+<p class="more"><a href="book/using/desktop.html">The desktop</a>, in the book</p>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="by-hand" aria-labelledby="by-hand-h">
+  <div class="wrap side">
+    <h2 id="by-hand-h">Without the launcher</h2>
+    <div>
+<div class="text">
+<p>You can also start Kosmos from Terminal. On a Mac with Apple silicon:</p>
+<pre><code>mkdir -p ~/Kosmos-0.12.573 &amp;&amp; cd ~/Kosmos-0.12.573
+for f in kosmos-0.12.573-aarch64.elf kosmos-0.12.573-home-aarch64.img.gz \
+         run-kosmos-arm.sh SHA256SUMS; do
+  curl -LO https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.573/$f
+done
+shasum -a 256 -c SHA256SUMS --ignore-missing &amp;&amp;
+  gunzip kosmos-0.12.573-home-aarch64.img.gz
+sh run-kosmos-arm.sh</code></pre>
+<p>On a Mac with an Intel processor:</p>
+<pre><code>mkdir -p ~/Kosmos-0.12.573 &amp;&amp; cd ~/Kosmos-0.12.573
+for f in kosmos-0.12.573-x86_64.bin kosmos-0.12.573-home.img.gz \
+         run-kosmos-x86.sh SHA256SUMS; do
+  curl -LO https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.573/$f
+done
+shasum -a 256 -c SHA256SUMS --ignore-missing &amp;&amp;
+  gunzip kosmos-0.12.573-home.img.gz
+sh run-kosmos-x86.sh</code></pre>
+</div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="source" aria-labelledby="source-h">
+  <div class="wrap side">
+    <h2 id="source-h">Build it from the source</h2>
+    <div>
+<div class="text">
+<p>You need a Mac with Homebrew. These commands build the PC version and start it in a window:</p>
+<pre><code>brew install x86_64-elf-gcc aarch64-elf-gcc llvm qemu mtools
+git clone https://github.com/dcibils-neuratek/kosmos.git
+cd kosmos
+make x86</code></pre>
+<p><code>make qemu</code> does the same for ARM. <a href="https://github.com/dcibils-neuratek/kosmos/blob/main/docs/setup.md">The setup page on GitHub</a> lists every tool, and <a href="book/using/running.html">the book</a> shows how to start a PC over the network.</p>
+</div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="" width="96" height="26">
+        <p>Written for Kosmos 0.12.573. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+      </div>
+      <ul aria-label="More">
+        <li><a href="limits.html">Known limits</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

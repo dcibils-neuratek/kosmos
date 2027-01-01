@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running Kosmos - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="desktop.html">Next: The desktop</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>Running Kosmos</h1>
+<p class="lead">How to get Kosmos in front of you: under QEMU, on either of the two architectures it targets, or on a PC from a USB stick or over the network. Then what the first boot shows, how to get from the prompt to the desktop, and where the applications that are not in the image come from.</p>
+
+<p>Kosmos is built on another computer, which this book calls <a href="../programming/testing.html#host">the development host</a>. The host runs the compilers and QEMU, and makes the image a PC boots from. Everything in this chapter starts there, in a checkout of the source tree, with <code>make</code>.</p>
+
+<h2>What the host needs</h2>
+
+<p>Two bare-metal cross-compilers, GCC for each architecture, and clang for the C++ that ported libraries such as WebKit are written in. Then QEMU, and mtools, which the tests use to make and read FAT volumes. With Homebrew:</p>
+
+<pre class="code">brew install aarch64-elf-gcc x86_64-elf-gcc     GCC, for both architectures
+brew install llvm                                clang, for C++
+brew install qemu mtools</pre>
+
+<p>The Makefile's QEMU lines and the script that writes a stick are written for a Mac: the window and the sound go through macOS's own (Cocoa and Core Audio), and the stick is chosen with <code>diskutil</code>.</p>
+
+<h2>Under QEMU</h2>
+
+<p>Each command builds what changed and then boots it in a window, with the serial console in the terminal it was typed in:</p>
+
+<pre class="code">make qemu            AArch64, on QEMU's virt board: four Cortex-A72s, 512 MB
+make x86             x86-64, on QEMU's q35 board, 512 MB
+make serial          the AArch64 system with no window, serial only
+make qemu BOOT=wm    straight to the desktop, and the same for make x86</pre>
+
+<p>Both are the whole system: the network, the demos, the decoders, the wallpapers, at 1920 by 1080. Two switches change that:</p>
+
+<pre class="code">make FB=1280x800 qemu    the screen at that size
+make FULL=0 qemu         the lean image: no FFmpeg, no web kit, no wallpapers,
+                         no filter lists, and 1024 by 768 unless FB= names a size</pre>
+
+<p>To leave QEMU, press <kbd>Control</kbd> <kbd>A</kbd> and then <kbd>X</kbd> in the terminal.</p>
+
+<p>QEMU's machine is given a disk, <code>build/kosmos.img</code>, of 128 MB. The first time, it is all zeros. The disk <a href="../appendix/glossary.html#server">server</a> sees that there is nothing on it to lose, formats it, and says so in the log, and from then on it is <code>/Home</code>, and what you leave in it is there at the next boot. Under <code>make qemu</code> the disk is a virtio disk; under <code>make x86</code> it is an NVMe drive. A machine started with no disk at all keeps <code>/Home</code> in memory and says so (<a href="files.html">Files</a>).</p>
+
+<p>QEMU's network is a small one of its own, where the machine is always 10.0.2.15 and the computer running QEMU is 10.0.2.2 (<a href="network.html">The network</a>). To reach one of the machine's servers from the host, forward its port when you start it:</p>
+
+<pre class="code">make HTTP=8080 TELNET=2323 VNC=5901 qemu</pre>
+
+<p>That sends the host's port 8080 to the web server's 80, 2323 to the command line's 23 and 5901 to the screen's 5900. <code>TELNET=</code> also starts the command line's server at boot. The others start when you turn them on in the Servers window.</p>
+
+<p class="note">QEMU's numbers are not a measure of speed. Its emulation runs the Lua interpreter many times slower than a real processor, and a drawing loop only a few times slower, so the proportions are wrong. It is for using the system and for finding regressions (<a href="../programming/testing.html">Testing</a>).</p>
+
+<h2>On a PC, from a USB stick</h2>
+
+<p>On x86-64, Kosmos boots any PC whose firmware is UEFI, from a stick it was written to:</p>
+
+<pre class="code">make MEGA=1 x86-usb-image       build/x86_64/kosmos-usb-&lt;version&gt;-development.img
+bash tools/mkusb.sh &lt;image&gt;     written to a stick, and read back</pre>
+
+<p>The first command builds the x86-64 system, the applications installed beside it, and an image of a whole disk with two partitions:</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 236" role="img" aria-labelledby="stick-title stick-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="stick-title">What a Kosmos stick holds</title>
+<desc id="stick-desc">A GPT disk drawn as one bar. On the left, a small hatched strip for the partition table. Then the EFI System Partition, FAT32, 192 MB, holding the loader BOOTX64.EFI, the kernel kosmos.bin, its sums kosmos.sums and the kernel's command line kosmos.cmdline. Then, drawn heavy, the /Home partition of Kosmos's own type, 2048 MB, in Kosmos's journalled format, made from a folder on the development host, holding the person's files, /Home/Apps and /Home/System. Notes under the bar say which part any computer can read and which only Kosmos reads.</desc>
+<defs>
+<pattern id="stick-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<text class="h" x="0" y="14">A Kosmos stick, a GPT disk</text>
+<line class="ln k" x1="0" y1="22" x2="680" y2="22"/>
+<rect class="box" x="0" y="40" width="22" height="128" fill="url(#stick-x)"/>
+<text class="tag" transform="translate(14 104) rotate(-90)" text-anchor="middle">GPT</text>
+<rect class="box" x="22" y="40" width="250" height="128"/>
+<text class="t" x="32" y="58">EFI System Partition</text>
+<text class="tag" x="266" y="57" text-anchor="end">FAT32</text>
+<text class="n" x="32" y="76">192 MB; the firmware reads it</text>
+<text class="m" x="32" y="98">\EFI\BOOT\BOOTX64.EFI</text>
+<text class="f" x="32" y="111">Kosmos's own loader</text>
+<text class="m" x="32" y="128">\boot\kosmos.bin  kosmos.sums</text>
+<text class="f" x="32" y="141">the kernel; a sum for each page</text>
+<text class="m" x="32" y="158">\boot\kosmos.cmdline</text>
+<rect class="box k tint" x="272" y="40" width="408" height="128"/>
+<text class="t" x="284" y="58">/Home</text>
+<text class="tag" x="672" y="57" text-anchor="end">kfs, journalled</text>
+<text class="n" x="284" y="76">2048 MB, of Kosmos's own partition type; only Kosmos reads it</text>
+<text class="m" x="284" y="98">your files</text>
+<text class="f" x="284" y="111">copied from a folder on the development host</text>
+<text class="m" x="284" y="128">/Home/Apps</text>
+<text class="f" x="284" y="141">Doom, Quake, the Super Nintendo, Flight, ...</text>
+<text class="m" x="284" y="158">/Home/System</text>
+<text class="f" x="400" y="158">JetSki, Music, the Video Player, WebKit</text>
+<path class="dim" d="M 22 178 V 184 H 272 V 178"/>
+<text class="n" x="147" y="200" text-anchor="middle">the command line says whether to go</text>
+<text class="n" x="147" y="214" text-anchor="middle">to the desktop, and names /Home's partition</text>
+<path class="dim" d="M 272 178 V 184 H 680 V 178"/>
+<text class="n" x="476" y="200" text-anchor="middle">opened through Kosmos's own USB driver,</text>
+<text class="n" x="476" y="214" text-anchor="middle">by the partition's unique GUID</text>
+<line class="ln" x1="0" y1="224" x2="680" y2="224"/>
+</svg>
+</div>
+<figcaption><b>What a stick holds.</b> The left partition is FAT32, which every computer can read, so the kernel's command line can be changed there with a text editor. The right one, drawn heavy, is <code>/Home</code>, in Kosmos's own journalled format. From <code>tools/mkusb_image.py</code> and the Makefile's <code>x86-usb-image</code>, November 2026.</figcaption>
+</figure>
+
+<p><code>/Home</code> is made fresh for each stick from a folder on the host: <code>~/Kosmos/home</code>, or the folder <code>HOME_DIR=</code> names, at the size <code>STICK_HOME_MB=</code> gives, 2048 MB unless told otherwise. Whatever is in the folder is what <code>/Home</code> holds, and the build adds the installed applications to it. A WAD or a pak at the top of the folder is copied into the game's own folder too. <code>MEGA=1</code> is the full system, the same as <code>FULL=1</code>, which is the default.</p>
+
+<p>Three things a stick does by default, each with its switch:</p>
+
+<ul>
+<li><b>It starts the desktop.</b> Its command line carries <code>opt/kosmos/boot=wm</code>. <code>USB_BOOT=</code>, with nothing after the equals sign, makes a stick that stops at the prompt.</li>
+<li><b>It starts the command line's server</b>, <code>telnetd</code>, on port 23 at boot. It has no password and refuses connections from outside the machine's own network (<a href="network.html">The network</a>). <code>USB_TELNETD=</code> makes a stick without it.</li>
+<li><b>It takes the largest screen mode the firmware offers.</b> <code>video=1024x768</code> in <code>\boot\kosmos.cmdline</code> names one instead, which is the way out of a black screen on a monitor that will not show the largest mode.</li>
+</ul>
+
+<p><code>tools/mkusb.sh</code> lists only the drives the Mac says are external and physical, refuses the one it boots from, and asks which one to write. It then erases that drive, writes the image, and reads the whole stick back against the image. A stick that does not hold its image is not booted. The script is macOS only, because <code>diskutil</code> is what makes those checks possible.</p>
+
+<p>To boot it, put the stick in, open the firmware's boot menu (a key at power-on, often <kbd>F12</kbd>) and choose the stick's UEFI entry. The loader is not signed, so Secure Boot has to be off.</p>
+
+<p class="note">QEMU's UEFI firmware boots the same image: <code>make x86-uefi</code> builds it and starts it from QEMU's USB controller, which is a quick way to see a stick work before writing one. <a href="../system/boot.html">The boot</a> describes the loader and what it checks.</p>
+
+<h2>Over the network</h2>
+
+<p>A PC whose firmware can boot by PXE can take Kosmos from the network. <code>make netboot</code> lays out in <code>build/netboot</code> what a boot server hands out: the loader, the kernel, its sums and a command line. <code>make netboot-serve</code> serves it with <code>dnsmasq</code> as a proxy beside the network's own DHCP server. On the machine, choose the firmware's network entry. The loader comes over by TFTP, fetches the kernel the same way and holds it to the build's sums as it would a stick's. <code>/Home</code> stays on the machine, on a stick or a disk written once, and the command line served is that stick's. Each new build is <code>make netboot</code> again, and the next restart takes it.</p>
+
+<h2>The first boot</h2>
+
+<p>On a PC, <b>the loader speaks first</b>. Its lines appear at the top of the screen through the firmware's console, and again in the lower half on a dark band it draws itself, because some firmware shows nothing of its own console. It says where it put the kernel, that both copies match the file, and the screen mode it took. If it refuses something, it says why and waits for a key.</p>
+
+<p>Then <b>Nebula's boot screen</b>: the Kosmos wordmark, the kernel's version and its twelve stages, counted as <code>[1/12]</code> to <code>[12/12]</code> with a bar beneath. Under QEMU this is the first thing you see. The same lines go to the serial console.</p>
+
+<p>Then <b>the prompt</b>. The shell runs <code>neofetch</code>, which says what machine this turned out to be: the processor, the memory, the screen, the disk and the network card. After it:</p>
+
+<pre>Kosmos shell. A process, talking to servers.
+Type `help` for what there is, `commands` for what you can type,
+or `devices` for what this machine turned out to be.
+
+kosmos&gt; </pre>
+
+<p>A stick, or a QEMU started with <code>BOOT=wm</code>, prints <code>starting wm</code> next and goes on to the desktop. A loader lists each piece of Astra as it starts, and goes once they have all arrived. Nothing asks for a password (<a href="security.html">Security</a>).</p>
+
+<p>If something did not work, <code>log</code> at the prompt reads every line printed since the boot, the loader's included, and <code>log loader</code> shows the loader's alone.</p>
+
+<h2>From the prompt to the desktop</h2>
+
+<p>At the prompt the desktop is one word away:</p>
+
+<pre>kosmos&gt; wm</pre>
+
+<p><code>wm</code> is the window manager, and given nothing else it starts Astra. <code>wm tracker</code> starts it with Tracker open. <kbd>Control-W</kbd> then <kbd>Q</kbd> ends the desktop and gives the same prompt back. A stick's <code>boot=wm</code> is the same thing: the shell runs the word as though it had been typed. <a href="desktop.html">The desktop</a> carries on from there.</p>
+
+<h2>Installed applications</h2>
+
+<p>Most applications are in the system's image, under <code>/Kosmos/Apps</code>. A few have an image of their own and are installed on the disk instead, because they are big, because they carry another project's engine, or both: the Doom, Quake and Quake III engines, the Super Nintendo emulator and Flight in <code>/Home/Apps</code>; JetSki, Music and the Video Player in <code>/Home/System/Apps</code>, shown read only under <code>/Kosmos/Apps</code>, with WebKit's image in <code>/Home/System/WebKit</code>. JetSki and Quake III are built for x86-64 only.</p>
+
+<pre class="code">make apps            links the installed applications' images
+make install-apps    puts the AArch64 ones on QEMU's disk, in /Home/Apps</pre>
+
+<p>A stick gets the x86-64 ones without asking, since <code>x86-usb-image</code> runs <code>make apps</code> itself. On a running machine, the <b>Packages</b> application and <code>pkg</code> at the prompt install and update them from a package server (<a href="applications.html">The applications</a>). Each game's data is your own, and goes in the game's folder.</p>
+
+<p class="note">An installed application carries its own copy of the runtime, so it speaks the protocols of the build that linked it. After a protocol changes, run <code>make install-apps</code> again, or write a new stick.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="desktop.html">Next: The desktop</a></nav>
+</body>
+</html>

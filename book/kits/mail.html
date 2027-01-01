@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Mail Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="map.html">Next: The Map Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The Mail Kit</h1>
+<p class="lead">An Internet message read and written: its header fields unfolded and decoded, its addresses and its date, its MIME parts with their transfer encodings undone and their text in UTF-8. It also writes a new message, with its attachments, into a region.</p>
+
+<h2>What it is for</h2>
+
+<p>A mail message is RFC 5322 text: a header of fields, folded across lines, with words in other character sets encoded inside them (<code>=?UTF-8?Q?...?=</code>), and a body that MIME may split into parts - a text, an HTML version of it, a picture - each in base64 or quoted-printable, each in a character set of its own. All of that is loops over bytes, so it is C. It is a kit of its own, outside Mail, because other things are handed messages too: a <code>.eml</code> opened in Tracker, or a message attached to another message.</p>
+
+<p>Its users are Mail (<code>user/bin/apps/mail.lua</code>), its composer (<code>user/lib/mailcompose.lua</code>), the sending side (<code>user/lib/mailout.lua</code>) and <code>maild</code>, which fetches in the background.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local mail = use("/Kosmos/Kits/mail")</pre>
+
+<h2>An example</h2>
+
+<p>A message written and read back: built with an attachment into a region, saved as an <code>.eml</code> file in <code>/Home</code>, then opened as any message would be - its subject, whom it is from, its date, and each of its parts, with the text part's content taken out. Look at the subject: it was given in UTF-8 with an accent, written encoded, and comes back decoded.</p>
+
+<pre class="code">-- eml.lua: a message written with the Mail Kit, saved, and read back.
+
+local mail = use("/Kosmos/Kits/mail")
+local regions = use("/Kosmos/Libraries/regions.lua")
+
+-- What is attached: its bytes in a region the caller keeps while build runs.
+local note = "Lines from a file.\n"
+local file = assert(regions.make(4096))
+sys.region_write(file.cap, 0, note)
+
+local out = assert(regions.make(65536))
+local n, need = mail.build({
+  from = { name = "Ada", address = "ada@example.org" },
+  to = { "Grace &lt;grace@example.org&gt;" },             -- or as text, as typed
+  subject = "Café at four",
+  text = "See you there.\n",
+  date = 1795000000, zone = 60,                     -- seconds UTC; minutes east
+  id = "&lt;eml.1@example.org&gt;",
+  attachments = { { name = "note.txt", type = "text/plain",
+                    at = file.at, bytes = #note } },
+}, out.at, out.size)
+if not n then print("eml: it needs " .. need .. " bytes") return end
+
+regions.write_file("/Home/hello.eml", out, n)
+regions.free(file, out)
+
+-- Read back, as Mail or Tracker would be handed it.
+local m = assert(mail.parse(assert(fs.read("/Home/hello.eml"))))
+local from = m:addresses("from")[1]
+
+print("subject  " .. m:header("subject"))
+print("from     " .. from.name .. " &lt;" .. from.address .. "&gt;")
+print("date     " .. tostring(m:date()))
+
+local text = assert(regions.make(4096))
+
+for _, p in ipairs(m:parts()) do
+  print(("part %d  %s%s, %d bytes%s"):format(p.id, p.type,
+        p.multipart and " (multipart)" or "", p.bytes,
+        p.name ~= "" and (", " .. p.name) or ""))
+
+  if p.type == "text/plain" and p.name == "" then
+    local got = m:part_into(p.id, text.at, text.size)
+    print("         " .. sys.region_read(text.cap, 0, got))
+  end
+end
+
+regions.free(text)</pre>
+
+<p>Save it as <code>/Home/eml.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./eml.lua</kbd>. Then open <code>/Home/hello.eml</code> with <kbd>cat</kbd> to see what was written: the encoded subject, the boundary between the parts, and the attachment in base64.</p>
+
+<p>And at the prompt, a header with an encoded word, decoded:</p>
+
+<pre class="try" data-expect="subject Hola mundo|from ada@example.org"><kbd>kosmos&gt; local mail = use("/Kosmos/Kits/mail") local m = mail.parse("From: Ada &lt;ada@example.org&gt;\r\nSubject: =?UTF-8?Q?Hola_mundo?=\r\n\r\nHello\r\n") print("subject " .. m:header("subject"), "from " .. m:addresses("from")[1].address)</kbd>
+subject Hola mundo	from ada@example.org
+</pre>
+
+<h2>Reading</h2>
+
+<dl>
+<dt>mail.parse(text) &rarr; message, or nil and why<br>mail.parse(at, bytes) &rarr; message, or nil and why</dt>
+<dd>A message, from a string - which the message keeps, so it lives as long as the message pointing into it - or from <code>bytes</code> at address <code>at</code> in a region the caller has mapped and keeps while the message is used. Bytes with no header answer nil and <code>"that is not a message: it has no header"</code>.</dd>
+
+<dt>m:header(name [, part]) &rarr; text or nil</dt>
+<dd>A field by name, of the message or of part number <code>part</code>: unfolded, its encoded words decoded, in UTF-8. Nil when there is none.</dd>
+
+<dt>m:addresses(name) &rarr; { { name, address }, ... }</dt>
+<dd>A field of addresses - <code>from</code>, <code>to</code>, <code>cc</code>, <code>reply-to</code> - read as a list, each with its display name decoded.</dd>
+
+<dt>m:date() &rarr; seconds or nil</dt>
+<dd>The <code>Date</code> field as seconds since 1970, UTC; nil when there is none or it cannot be read.</dd>
+
+<dt>m:parts() &rarr; { part, ... }</dt>
+<dd>Every part in order, the message itself first. Each has <code>id</code> (its place in the list, 1 for the message), <code>parent</code> (0 for none), <code>type</code>, <code>charset</code>, <code>encoding</code>, <code>name</code>, <code>disposition</code>, <code>cid</code> (for a picture an HTML part refers to), <code>multipart</code>, <code>bytes</code> (as it lies in the message) and <code>bound</code> (the most its content can come to once decoded).</dd>
+
+<dt>m:part_into(id, at, cap) &rarr; bytes, or nil and the room needed</dt>
+<dd>A part's content written at address <code>at</code>, its transfer encoding undone and a text part turned into UTF-8. When <code>cap</code> is less than the part's <code>bound</code> it writes nothing and answers how much room it needs, so a text is never cut short. <b>A part's content never passes through a Lua string here</b>: it goes into a region, and from there to the Web Kit, to a file, or - text for a page of words - to <code>sys.region_read</code>.</dd>
+
+<dt>m:preview([bytes]) &rarr; text</dt>
+<dd>The first words of its text, 200 bytes unless told, for a list of messages.</dd>
+</dl>
+
+<h2>Writing</h2>
+
+<dl>
+<dt>mail.build(t, at, cap) &rarr; length, or nil and the room needed</dt>
+<dd>A message written into a region. <code>t</code> has <code>from</code> (required), <code>to</code> and <code>cc</code> - each address <code>{ name =, address = }</code> or text as a person typed it, <code>"Lena &lt;lena@example.com&gt;, bob@x"</code>, up to 64 of each - <code>subject</code>, <code>text</code>, <code>date</code> (seconds, required), <code>zone</code> (minutes east of UTC), <code>id</code> (the Message-ID, required), <code>in_reply_to</code> and <code>references</code> for a reply, and up to 32 <code>attachments</code>, each <code>{ name, type, at, bytes }</code> with its bytes in a region the caller keeps while this runs. A field outside ASCII is written encoded.</dd>
+</dl>
+
+<p>An address in a region that is wrong faults this process and nothing else; addresses come from <code>regions.make</code>, as <a href="compress.html">the Compress Kit</a>'s do.</p>
+
+<h2>How it is built</h2>
+
+<p>C, in <code>user/kits/mail/</code>: <code>mime.c</code> reads a message - the header, the MIME tree, the encodings - and finds each part where it lies, without copying the message; <code>charset.c</code> turns the character sets mail is written in into UTF-8; <code>mailbuild.c</code> writes a message; <code>mail_kosmos.c</code> is only the door. <code>tools/test_mail</code> holds it on the development host, and Mail's own suite runs it against a mail server made for the test, and never against a real mailbox.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="llm.html">Previous: The LLM Kit</a>
+  <a class="next" href="map.html">Next: The Map Kit</a></nav>
+</body>
+</html>
