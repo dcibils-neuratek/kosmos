@@ -16153,6 +16153,11 @@ checked rather than a new one.
 
 ## Known and unexplained
 
+- **Packages offers an older version as an update** (1 January 2027, seen on
+  0.12.573's disk while GitHub still had 0.12.570's apps). The window and
+  Update All ask whether the sums differ, and a server behind the disk differs
+  too. They should ask `systemapps`'s question: is it newer, or for other
+  protocols?
 - **A download asked of a page still loading can be lost** (1 January 2027,
   `x86-jetski`, `testing.md` 18.1485). The address is on another site, so the
   web process changes. The page before it ends its load meanwhile, and no
