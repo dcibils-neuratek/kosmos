@@ -21,38 +21,14 @@ rm -rf "$out"
 mkdir -p "$out"
 rsync -a --exclude README.md website/ "$out/"
 rsync -a --delete --exclude '*.md' book/ "$out/book/"
+# The tutorials the book links to, where a running Kosmos shows them.
+rsync -a docs/ide-tutorial/ "$out/ide/"
+rsync -a docs/cafesa3d-tutorial/ "$out/cafesa3d/"
 # The phone mockup, as one file at /phone/.
 python3 tools/mobilebundle.py
 mkdir -p "$out/phone"
 cp build/mobile/kosmos-phone.html "$out/phone/index.html"
 touch "$out/.nojekyll"
-
-# `RELEASE=0.12.185 sh tools/site_publish.sh`: the downloads pointed at an
-# earlier release than the pages were written for, as the first copy was.
-# That release had no stick and no run-kosmos-x86.ps1, so the Windows steps
-# fetch the script from the site and the stick's step says it is coming.
-if [ -n "$RELEASE" ]; then
-    python3 - "$out" "$RELEASE" <<'PY'
-import glob, os, re, sys
-out, rel = sys.argv[1], sys.argv[2]
-# The version the pages were written for, from their own footer.
-ver = re.search(r"Written for Kosmos ([0-9.]+)\.", open(os.path.join(out, "index.html")).read()).group(1)
-base = "https://github.com/dcibils-neuratek/kosmos/releases/download/v" + ver
-stick = base + "/kosmos-usb-" + ver + ".img.gz"
-site = "https://dcibils-neuratek.github.io/kosmos/run-kosmos-x86.ps1"
-for p in glob.glob(os.path.join(out, "*.html")):
-    s = open(p).read()
-    s = s.replace('"kosmos-%s-home.img.gz", "run-kosmos-x86.ps1", "SHA256SUMS") { curl.exe -LO "%s/$f" }' % (ver, base),
-                  '"kosmos-%s-home.img.gz", "SHA256SUMS") { curl.exe -LO "%s/$f" }; curl.exe -LO %s' % (ver, base, site))
-    s = s.replace('"kosmos-%s-home.img.gz", "run-kosmos-x86.ps1", "SHA256SUMS") {\n  curl.exe -LO "%s/$f"\n}' % (ver, base),
-                  '"kosmos-%s-home.img.gz", "SHA256SUMS") {\n  curl.exe -LO "%s/$f"\n}\ncurl.exe -LO %s' % (ver, base, site))
-    s = s.replace('<p class="step-text"><a class="btn" href="%s">kosmos-usb-%s.img.gz</a></p>' % (stick, ver),
-                  '<p class="step-text">The ready-made stick comes with the next release, very soon. Until then, a stick can be <a href="install.html#source">built from the source</a> on a Mac.</p>')
-    s = s.replace('<li>Download the stick\'s image, <a href="%s">kosmos-usb-%s.img.gz</a>.</li>' % (stick, ver),
-                  '<li>Download the stick\'s image. The ready-made one comes with the next release, very soon; until then, build one from the source, as below.</li>')
-    open(p, "w").write(s.replace(ver, rel))
-PY
-fi
 
 if [ "$1" = "--dry" ]; then
     echo "site_publish: built in $out, not pushed"

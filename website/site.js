@@ -71,34 +71,6 @@
   if (!still) window.requestAnimationFrame(frame);
 })();
 
-/* Tabs (index.html #run): one panel at a time, arrow keys between them. */
-document.querySelectorAll("[data-tabs]").forEach(function (box) {
-  var tabs = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'));
-
-  function pick(tab, focus) {
-    tabs.forEach(function (t) {
-      var on = t === tab;
-      t.setAttribute("aria-selected", on ? "true" : "false");
-      t.tabIndex = on ? 0 : -1;
-      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
-    });
-    if (focus) tab.focus();
-  }
-
-  tabs.forEach(function (t, i) {
-    t.addEventListener("click", function () { pick(t, false); });
-    t.addEventListener("keydown", function (e) {
-      var to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null;
-      if (to === null) return;
-      e.preventDefault();
-      pick(tabs[(to + tabs.length) % tabs.length], true);
-    });
-  });
-
-  /* A Windows visitor starts on Windows. */
-  if (/Windows/.test(navigator.userAgent)) pick(tabs[1], false);
-});
-
 /*
  * Screenshots open large: a click shows the picture as big as the window
  * allows, a second click its real pixels (scrolled when larger than the
@@ -108,7 +80,7 @@ document.querySelectorAll("[data-tabs]").forEach(function (box) {
  */
 (function () {
   var pics = Array.prototype.slice.call(document.querySelectorAll(
-    "figure.screen img, figure.tile img, figure.shot img, figure.app img, figure.scene img"));
+    "figure.screen img, figure.tile img, figure.shot img"));
   if (!pics.length) return;
 
   var box = document.createElement("div");
@@ -185,56 +157,5 @@ document.querySelectorAll("[data-tabs]").forEach(function (box) {
     if (e.key === "Escape") shut();
     else if (e.key === "ArrowRight") show(at + 1);
     else if (e.key === "ArrowLeft") show(at - 1);
-  });
-})();
-
-/*
- * The applications page: the index follows the reader down the page, and
- * the box above it narrows the page to the applications whose name or
- * description has what was typed.
- */
-(function () {
-  var links = Array.prototype.slice.call(document.querySelectorAll(".apps-index a[data-g]"));
-  if (!links.length) return;
-  var groups = links.map(function (a) { return document.getElementById(a.dataset.g); });
-
-  function mark(id) {
-    links.forEach(function (a) {
-      var on = a.dataset.g === id;
-      if (on && !a.classList.contains("on")) {
-        var ul = a.closest("ul");
-        if (ul.scrollWidth > ul.clientWidth) ul.scrollTo({ left: a.offsetLeft - 16, behavior: "smooth" });
-      }
-      a.classList.toggle("on", on);
-    });
-  }
-  function spy() {
-    var at = groups[0].id;
-    groups.forEach(function (g) { if (!g.hidden && g.getBoundingClientRect().top < 140) at = g.id; });
-    mark(at);
-  }
-  window.addEventListener("scroll", spy, { passive: true });
-  spy();
-
-  var box = document.getElementById("find-app"), none = document.getElementById("find-none");
-  if (!box) return;
-  box.addEventListener("input", function () {
-    var q = box.value.trim().toLowerCase(), shown = 0;
-    groups.forEach(function (g, i) {
-      var apps = g.querySelectorAll("figure.app, figure.scene"), hit = 0;
-      var head = (g.querySelector("h2").textContent + " " + (g.querySelector(":scope > p:not(.count)") || {}).textContent).toLowerCase();
-      var whole = !q || head.indexOf(q) >= 0;
-      apps.forEach(function (f) {
-        f.hidden = !whole && f.textContent.toLowerCase().indexOf(q) < 0;
-        if (!f.hidden) hit++;
-      });
-      var any = whole || hit > 0;
-      g.hidden = !any;
-      g.querySelectorAll(":scope > p").forEach(function (p) { p.hidden = !whole; });
-      links[i].classList.toggle("off", !any);
-      if (any) shown++;
-    });
-    none.hidden = shown > 0;
-    spy();
   });
 })();

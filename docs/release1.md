@@ -77,8 +77,25 @@ asking before closing in Text Editor, the IDE and Backlog.
 **Preview is built**, the panel inside Tracker with it (0.12.480). A film in the panel
 and in Quick Look shows its facts; it plays in Preview's window and in Video.
 
+**The list is closed** (Diego, 1 January 2027: "Yes", to closing it, to the new
+website and to the name Kosmos 1.0.0). Nothing new joins Release 1. These move
+after it: WPA3-only Wi-Fi, more graphics work on the T14 and Wi-Fi channels of 40
+and 80 MHz, the Mac Pro, file names in the launcher's search, and Edit in Paint
+from Photos. The security work stays. The order of what is left:
+
+1. What a person allowed, kept for an app's exact files (D7)
+2. App Access
+3. The firewall for what goes out (F4, F5)
+4. The screen, other apps' buttons, shares of memory and processor (D3, D4, D6),
+   and JetSki's page process (X12)
+5. Small faults: an older version offered as an update, a download lost while a
+   page loads, and R1-24's rest
+6. The sound suites that fail on a busy Mac, `make stress`, an hour with each app,
+   and how to report a fault
+7. 0.13.0, the first candidate
+
 **Documents**: `stack.html` and its picture are drawn again from the tree at 0.12.483.
-The known-limits page is written (`website/limits.html`), for Diego to read before it goes online.
+The known-limits page is online (`website/limits.html`).
 
 **Clean-up** (section 3): Clock, Adopt and 3D Cube are the IDE's examples
 (0.12.491), Linux opens from Sandboxes (0.12.492), and Drives has no menu

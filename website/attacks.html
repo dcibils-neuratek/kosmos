@@ -1,0 +1,200 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attacks on Kosmos - Kosmos</title>
+<meta name="description" content="The attacks the project makes on Kosmos in its own tests: what each one tries, what it found, what protects Kosmos now, and what nobody has attacked yet.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Attacks on Kosmos - Kosmos">
+<meta property="og:description" content="The attacks the project makes on Kosmos in its own tests: what each one tries, what it found, what protects Kosmos now, and what nobody has attacked yet.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@600&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.573a">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.573a" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="security.html">Security</a></li>
+        <li><a href="speed.html">Speed</a></li>
+        <li><a href="applications.html">Apps</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="book/index.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <h1>Attacks on Kosmos</h1>
+    <p>The project attacks Kosmos in its own tests and fixes what breaks. This page lists each kind of attack. The tests run again before new work goes online. That helps us catch an old mistake if it comes back.</p>
+  </div>
+</div>
+
+<section class="section" id="kernel" aria-labelledby="kernel-h">
+  <div class="wrap side">
+    <h2 id="kernel-h">A program against the kernel</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>Sixty programs with no permissions send the kernel random requests, some of them from four threads at once. The kernel has to keep running, and no system program may stop.</dd></div>
+  <div><dt>What it found</dt><dd>Eight mistakes, and Kosmos has fixed all of them. Five came from the first runs. A program could stop a system program, read requests meant for another one, or stop the whole computer. Two of the later ones could also stop the computer, and one left a program that nobody could end.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>Only a system program can read the requests sent to it. The kernel checks every address, and a bad one gives an error. The tests cover these mistakes now.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU, with the PC version and the ARM version.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="system" aria-labelledby="system-h">
+  <div class="wrap side">
+    <h2 id="system-h">A program against the system programs</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>Four programs at a time send wrong requests to the programs that look after files, sound, the network, passwords and the rest. The requests have numbers that are too large, text with no end, or missing parts. The test covers 29 ways in. A second test changes shared memory while sound and the network use it.</dd></div>
+  <div><dt>What it found</dt><dd>No request stopped a system program. Twelve of them kept things they should have let go, so they would have run out of room in time. The shared memory test could stop the sound program. Reading the network code after a crash showed one more: a program could take over or close another program's network connection.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>System programs let go of what they don't need, and the sound program keeps its own copy of what it checked. A connection answers only the program that owns it. Kosmos starts many system programs again if they stop.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU, with the PC version. A Mac ran the test of network connections.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="files" aria-labelledby="files-h">
+  <div class="wrap side">
+    <h2 id="files-h">Damaged files and network data</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>The test damages good files and network data a little at a time, and gives them to 48 parts of Kosmos that read them. They cover pictures, fonts, PDF files, mail, zip files, USB drives, Wi-Fi and the network.</dd></div>
+  <div><dt>What it found</dt><dd>Mistakes in eight places: compressed files, fonts in PDF files, Wi-Fi, USB drives, USB sound, shared folders, dates and map pictures, and the network. Some made a program stop or never finish.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>Kosmos has fixed each one, and the test starts with the inputs that caused them. After the fixes, the long run gave the readers 3.26 billion damaged inputs and found nothing more.</dd></div>
+  <div><dt>Where it ran</dt><dd>On a Mac, with the same code that Kosmos uses.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="network" aria-labelledby="network-h">
+  <div class="wrap side">
+    <h2 id="network-h">Another computer against Kosmos</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>A second computer attacks six services: Telnet, SSH, the web server, screen sharing, file sharing and chat. It opens 150 connections and says nothing. It sends 6 MB with no end, then random data. It asks the web server for files outside its folder. Other tests look for open ports, pretend to be another computer, and leave 6,000 connections half open.</dd></div>
+  <div><dt>What it found</dt><dd>Silent visitors used up memory and once stopped SSH. One long request kept the web server busy for 90 seconds. The web server's error page could repeat a script from a visitor. The network program never let go of some closed connections, so in time every service went quiet.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>The firewall keeps other computers out until you turn a service on. Most services accept few strangers at a time, give them a minute to sign in, and limit what they can send. The error page shows such a script as plain text.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU, and a real PC, the ThinkCentre M700. The PC had two services on, Telnet and screen sharing. Both kept working, and its memory came back.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="passwords" aria-labelledby="passwords-h">
+  <div class="wrap side">
+    <h2 id="passwords-h">Guessing the password</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>Another computer sends one wrong password after another. A different test tries wrong passwords on the keyring, which stores your saved passwords.</dd></div>
+  <div><dt>What it found</dt><dd>No wrong password got past the limits.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>After ten wrong passwords in a minute, the firewall shuts that computer out of every service for 15 minutes. The keyring makes you wait after three wrong ones.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU. The M700 also shut out the computer that attacked it.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="apps" aria-labelledby="apps-h">
+  <div class="wrap side">
+    <h2 id="apps-h">An app against your files</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>A test app may use two folders, and tries to reach the rest of your files. It asks by name, moves a file out, starts another program, and asks other programs to do it. Another test tries 28 ways out. The tests also try to read more than the one file you choose in the Open window.</dd></div>
+  <div><dt>What it found</dt><dd>Eight programs that work in the background had no limit on their files at first, and the tests showed it. They also found a way around the limit before any version went out with it. Kosmos has fixed both.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>An app with a window reaches its own files, the folders it names in its first lines, and the files you choose. Twelve of Kosmos's own programs, such as Tracker, still reach everything. Kosmos asks you before one app presses another app's buttons. An app has to name devices such as the graphics chip or Wi-Fi in its first lines too.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU, with the PC version. A Mac ran part of it.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="packages" aria-labelledby="packages-h">
+  <div class="wrap side">
+    <h2 id="packages-h">A changed app or list</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>A server offers Packages a list that somebody changed, a list with no signature, a list with the wrong signature, and a changed app.</dd></div>
+  <div><dt>What it found</dt><dd>Packages refused all four, and the app already on the disk stayed as it was.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>Packages installs an app from the internet only when the signature and the file match.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU, with the PC version.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" id="private" aria-labelledby="private-h">
+  <div class="wrap side">
+    <h2 id="private-h">What a private window leaves</h2>
+    <div>
+<dl class="list one">
+  <div><dt>What the test tries</dt><dd>A page in a private window stores a word in every way a page can. Then the test turns the computer off and reads the whole disk, looking for that word.</dd></div>
+  <div><dt>What it found</dt><dd>The word was not on the disk. The same search did find the word from an ordinary window.</dd></div>
+  <div><dt>What protects Kosmos now</dt><dd>JetSki keeps a private window's data in memory only. Files you download stay.</dd></div>
+  <div><dt>Where it ran</dt><dd>QEMU, with the PC version.</dd></div>
+</dl>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="not-yet" aria-labelledby="not-yet-h">
+  <div class="wrap side">
+    <h2 id="not-yet-h">What nobody has attacked yet</h2>
+    <div>
+<div class="text">
+<p>Nobody outside the project has reviewed or attacked Kosmos. The same people who build it wrote these tests, so they can miss what they didn't think of.</p>
+<p>These attacks are still to do:</p>
+<ul>
+<li>A hostile web page in JetSki on a running Kosmos.</li>
+<li>Random requests to the desktop and to the windows of apps.</li>
+<li>Damaged data for some readers, such as NTFS drives, file sharing and rare picture formats.</li>
+<li>Damaged network data from another computer to a running Kosmos.</li>
+<li>A scan from the internet through a real router.</li>
+<li>Most of these tests on real computers. Only the attack from another computer and the password test ran on one.</li>
+</ul>
+<p class="more"><a href="security.html#missing">What is missing in the protection</a> · <a href="limits.html">Known limits</a></p>
+</div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="" width="96" height="26">
+        <p>Written for Kosmos 0.12.573. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+      </div>
+      <ul aria-label="More">
+        <li><a href="limits.html">Known limits</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
