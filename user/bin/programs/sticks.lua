@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- The USB sticks this machine holds, and what their first blocks say.
 --
 --   sticks           every stick: its size, its names, and its partitions

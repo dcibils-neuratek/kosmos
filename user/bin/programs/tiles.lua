@@ -6,6 +6,7 @@
 --   tiles arrived 3
 --
 -- kosmos: needs tiles
+-- kosmos: folders Cache/Maps
 --
 -- `fetch` sets up one source or several - a format, an address and the
 -- tiles wanted from it, each group after `and` - asks for them all at once,

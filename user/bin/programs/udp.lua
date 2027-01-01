@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- Datagrams, from the prompt (`docs/sharing.md` N11a).
 --
 --   udp send 192.168.1.38 9000 hello       one datagram, and done

@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- What kits this machine has, and what is in them.
 --
 --   kits              the list

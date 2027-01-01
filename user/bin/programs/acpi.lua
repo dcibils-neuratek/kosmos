@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders acpi
 -- acpi: the firmware's AML - its DSDT and SSDTs - listed, and saved.
 --
 --   acpi          each table: its name, its size, who wrote it, and whether

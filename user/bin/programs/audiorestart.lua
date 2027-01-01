@@ -2,6 +2,7 @@
 -- The audio server killed while a kit's thread is playing through it.
 --
 -- kosmos: needs processes audio
+-- kosmos: folders none
 --
 -- An instrument for `docs/restart.md` step 4: a stream opened and turned
 -- down to 77, the Synth Kit playing a held note into it from its own

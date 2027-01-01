@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- How long this machine can take the processor away without being asked.
 --
 --   jitter

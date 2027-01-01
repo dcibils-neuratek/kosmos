@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs ssh
+-- kosmos: folders none
 -- ssh-keys: the keys that may sign in to this machine over SSH, and its
 -- own (`docs/ssh.md`, S4).
 --

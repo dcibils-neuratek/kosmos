@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- The Synth Kit started over and over, a note asked for at once each time.
 --
 -- An instrument for one fault: a note posted while the kit's thread had

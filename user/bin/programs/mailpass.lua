@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs keyring-mail
+-- kosmos: folders none
 -- Mail's passwords, at the prompt, through the keyring's `mail` door.
 --
 --   mailpass                                  every mail account kept

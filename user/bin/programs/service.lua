@@ -8,6 +8,7 @@
 --   service start wgd
 --
 -- kosmos: needs services
+-- kosmos: folders none
 --
 -- **Asked of init** (`docs/restart.md`, step 3), which started every one of
 -- them and holds how. A server is named as `ps` and `kill` name it. Not

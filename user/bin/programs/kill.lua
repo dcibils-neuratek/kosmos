@@ -4,6 +4,7 @@
 --   kill 14
 --
 -- kosmos: needs processes
+-- kosmos: folders none
 --
 -- **The declaration is a request, never a grant.** The kernel refuses a
 -- flag the parent does not hold, so this program gets process control only

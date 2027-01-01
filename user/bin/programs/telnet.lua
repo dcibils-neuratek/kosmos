@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- Talk to a machine over TCP.
 --
 --   telnet 10.0.2.2 23

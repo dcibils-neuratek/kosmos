@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- What has gone in and out of this machine, and over what.
 --
 --   netstat         the totals since the network started, and every

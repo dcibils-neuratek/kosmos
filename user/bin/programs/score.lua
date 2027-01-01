@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders .sysbench
 -- The benchmark, over the serial line.
 --
 --   score

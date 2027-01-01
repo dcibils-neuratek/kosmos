@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders Models read
 -- **The LLM server's settings at the prompt** (`docs/xavier.md`, *Settings*):
 -- where the model runs - how many cores, which of the kit's loops, the GPU -
 -- for every application that asks, as Xavier's Settings window shows them.

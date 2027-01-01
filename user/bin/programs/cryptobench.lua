@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- cryptobench - how fast this computer encrypts a disk's blocks
 --
 -- AES-256-XTS over 4 KB blocks (`docs/encryption.md`), on one processor, with

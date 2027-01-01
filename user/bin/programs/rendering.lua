@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- How the desktop is drawn, from the prompt (`docs/rendering.md`).
 --
 --   rendering        the modes, and what each does

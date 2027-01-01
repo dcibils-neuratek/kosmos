@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The firewall, from the prompt (`docs/firewall.md`).
 -- kosmos: needs firewall
+-- kosmos: folders none
 --
 --   fw                            how it stands, and who may reach what
 --   fw on | off                   on, or everything let in

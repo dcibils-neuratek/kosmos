@@ -56487,3 +56487,10 @@ the 6 had programs that crashed.
 
 Not done: a guest's debug registers, DR0 to DR3 and DR6, stay on the core for
 the next guest (`roadmap.md`).
+
+## 18.1479 Sixty-five more programs held (0.12.567)
+
+`x86-confine` asks the running system for each line. The suites that run these
+programs found one line wrong: `acpi save` writes `/Home/acpi` and had `none`.
+`touched.py --check`, over 43 suites with the disk server saying what each
+program used, named nothing else outside its line.

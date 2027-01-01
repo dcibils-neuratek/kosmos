@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs desktop
+-- kosmos: folders none
 -- keys: text typed into the window keys go to, as if at the keyboard.
 --
 --   keys TEXT                    typed now, every key at once

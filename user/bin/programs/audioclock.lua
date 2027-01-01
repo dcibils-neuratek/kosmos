@@ -3,6 +3,7 @@
 -- across a restart of the audio server.
 --
 -- kosmos: needs processes audio
+-- kosmos: folders none
 --
 -- An instrument for `docs/mediagraph.md` step G1. Media time is read with
 -- no message (`audio.clock`, a page read by sequence), and is held to the

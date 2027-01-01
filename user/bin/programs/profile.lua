@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs profile
+-- kosmos: folders profiles
 -- profile: where every processor spends its time, for the Mac to read.
 --
 --   profile              ten seconds, to /Home/profiles/<date>.kprof

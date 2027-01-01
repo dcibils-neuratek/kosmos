@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs bluetooth
+-- kosmos: folders none
 -- Bluetooth, at the prompt (`bluetooth.md` B4).
 --
 --   bt                    the adapter, and every device heard so far

@@ -3,6 +3,7 @@
 -- program's path, a limiter on the mix, wires made, removed and refused.
 --
 -- kosmos: needs audio
+-- kosmos: folders none
 --
 -- An instrument for `docs/mediagraph.md` step G3, read by
 -- `tools/run_mediagraph.py`. Each node's meter says what came out of it, so

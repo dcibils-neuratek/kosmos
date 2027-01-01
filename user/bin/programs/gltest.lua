@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- Does the GL Kit draw anything at all?
 --
 -- A console check, deliberately without a window: if this passes and the

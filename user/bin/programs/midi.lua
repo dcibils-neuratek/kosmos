@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs midi
+-- kosmos: folders none
 -- MIDI keyboards and controllers, at the prompt (`roadmap.md` 6zg).
 --
 --   midi                      every device, its id, its ports each way, and

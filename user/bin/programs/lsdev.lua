@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- lsdev: every device this machine has, driven or not (`docs/machine.md`
 -- M2).
 --

@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs keyring
+-- kosmos: folders none
 -- What the keyring keeps, at the prompt.
 --
 --   keyring                 how many, and how the file opened; then each entry

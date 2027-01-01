@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders Backlog
 -- Kosmos Backlog at the prompt (`docs/backlog.md` 3.2, B2).
 --
 --   report list                  every item, one line each, and its files with their sizes

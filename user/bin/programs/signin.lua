@@ -2,6 +2,7 @@
 -- kosmos: needs network
 -- kosmos: name Wi-Fi
 -- kosmos: icon network
+-- kosmos: folders none
 --
 -- signin: whether the Wi-Fi network joined has a sign-in page.
 --

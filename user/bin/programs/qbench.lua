@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- Query time against file count: whether a query uses the index.
 --
 --   qbench          the three sizes below

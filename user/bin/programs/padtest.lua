@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs pad-test
+-- kosmos: folders none
 --
 -- padtest: a game controller that is not there, for the suites
 -- (`docs/flight.md`, F7). It writes one slot of the pads' page as the USB

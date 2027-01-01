@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network
+-- kosmos: folders none
 --
 -- ready: say to another machine that this one has booted and is ready.
 --

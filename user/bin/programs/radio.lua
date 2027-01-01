@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- A radio station played at the prompt (`docs/flight.md` F9).
 --
 --   radio http://10.0.2.2:8000/station.mp3          for a minute

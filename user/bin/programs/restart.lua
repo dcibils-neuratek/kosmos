@@ -4,6 +4,7 @@
 --   restart
 --
 -- kosmos: needs processes
+-- kosmos: folders none
 --
 -- **The Kosmos menu's Restart, at the prompt** (`testing.md` 18.352; Diego,
 -- 3 October: "Can you work on the restart function on in kosmos? That is

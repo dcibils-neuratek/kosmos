@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- Where a window manager pass actually goes.
 --
 --   frames            measure for five seconds, then report

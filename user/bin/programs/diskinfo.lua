@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- What is on the disk.
 --
 -- Reads `/Home/.super`, which is served by the one process holding the block

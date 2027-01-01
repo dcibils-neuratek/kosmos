@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- Where the time goes when a period is handed to the audio server.
 --
 -- An instrument rather than a test: it plays four hundred periods of silence

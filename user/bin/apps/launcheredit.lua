@@ -7,6 +7,7 @@
 -- kosmos: section none
 -- kosmos: needs screen
 -- kosmos: opens launcher
+-- kosmos: folders Deskbar, Desktop, Apps read
 -- Edit a launcher: what it starts, with what arguments, under what picture.
 --
 --   launcheredit /Home/Deskbar/Demos/doom

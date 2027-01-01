@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- notify: say something as a notification, or read what has been said.
 --
 --   notify Render finished              a banner, titled that

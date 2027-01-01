@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: needs network
+-- kosmos: folders none
 -- Puts one Ethernet frame on the wire, and says what came back.
 --
 --   netframe            one broadcast frame, then listen briefly

@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The tunnel interface, `tun0`, from the prompt (`docs/vpn.md` V3).
 -- kosmos: needs tunnel
+-- kosmos: folders none
 --
 --   tun check     open a full tunnel, reflect what reaches it, and prove
 --                 each of the stack's routes; `tools/run_tun.py` drives it

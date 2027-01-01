@@ -8,6 +8,7 @@
 --                      finish (*An unfinished start* there)
 --
 -- kosmos: needs services
+-- kosmos: folders none
 
 local NAME = "setaside"
 local WAIT = 5                          -- seconds between two looks

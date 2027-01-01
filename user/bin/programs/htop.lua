@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- htop: what this machine is doing, in layers.
 --
 -- A program, in /Kosmos/Programs, running in an address space of its own.

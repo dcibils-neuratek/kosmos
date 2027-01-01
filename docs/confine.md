@@ -468,6 +468,14 @@ asked through reaches it, or when another program gave the asking process a
 narrowing that does. What the process narrowed by itself does not count, so a
 narrowing still makes nothing wider than itself.
 
+**Sixty-four console programs and Launcher Editor are held since 0.12.567.**
+Most declare `none`: they read the hardware, a server or the network. `acpi`,
+`llm`, `profile`, `report`, `score` and `tiles` name the folder they keep
+things in. What is left without a line is meant to reach what the person who
+types it reaches: the file commands (`cat`, `cp`, `ls`, `rm` and their kind),
+the remote shells, `pkg` and the other programs that install, and the ones
+that start other programs.
+
 A held program may read `/Home/.super`: the disk's size and free space, with no
 name in it. `.device` and `.programs` stay refused; System Monitor reads both,
 so it is not held yet. Init makes a program's own library folder and only the

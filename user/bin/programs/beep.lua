@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: folders none
 -- A tone, and the first thing this machine ever said out loud.
 --
 --   beep                 440 Hz for a third of a second
