@@ -56494,3 +56494,14 @@ the next guest (`roadmap.md`).
 programs found one line wrong: `acpi save` writes `/Home/acpi` and had `none`.
 `touched.py --check`, over 43 suites with the disk server saying what each
 program used, named nothing else outside its line.
+
+## 18.1480 The default turned round (0.12.568)
+
+`x86-confine` has two more programs, both on the disk: a window that declares
+no folders, and one that says `folders all`. Neither reads a private file.
+
+The whole gate found two tests that stood on the old default: a window that
+gave away files it never named, and a package that read its library's folder.
+Both name their folders now. Four more suites failed in that run and passed
+alone, with nothing changed for them: `arm-kernel` (past its 30 s),
+`x86-jetski`, `x86-tracking` and `x86-sticktracker`.

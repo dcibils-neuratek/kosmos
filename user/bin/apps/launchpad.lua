@@ -6,6 +6,7 @@
 -- kosmos: name Launcher
 -- kosmos: section none
 -- kosmos: needs screen
+-- kosmos: folders all
 --
 -- launchpad: start something by typing part of its name.
 --

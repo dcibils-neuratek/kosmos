@@ -5,6 +5,7 @@
 -- kosmos: name Notifications
 -- kosmos: section none
 -- kosmos: needs screen
+-- kosmos: folders all
 --
 -- notifications: what applications have said, shown (`roadmap.md`,
 -- *Notifications*, step 2; the drawing is `docs/notifications.html`).

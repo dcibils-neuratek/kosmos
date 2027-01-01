@@ -13,6 +13,7 @@
 -- kosmos: place network | Network traffic | internet
 -- kosmos: place heat | Heat and power | temperature battery fan
 -- kosmos: place processes | Programs | processes running end
+-- kosmos: folders all
 -- System Monitor: whether the machine is fine, what each part of it is
 -- doing, and which programs are behind it (`docs/sysmonitor-redesign.md`).
 --

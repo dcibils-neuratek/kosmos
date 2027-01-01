@@ -5752,6 +5752,10 @@ IMAGES.SHARED = { "appearance", "clock", "keyboard", "language", "filetypes", "T
 
 -- A program's `kosmos: folders` line, and whether it opens a window. One on
 -- the disk says both in its own header, which is read here.
+--
+-- A window without a line gets `none`. No line is what comes back for a
+-- console program without one, and for a program of the image that says
+-- `all`: those get what their starter has. `all` on the disk is `none`.
 function IMAGES.declared(ns, path, attrs)
   local folders, windowed = attrs and attrs.folders, attrs and attrs.section ~= nil
 
@@ -5764,6 +5768,12 @@ function IMAGES.declared(ns, path, attrs)
       folders = folders or line:match("^%-%- kosmos: folders (.+)$")
       windowed = windowed or line:match("^%-%- kosmos: application") ~= nil
     end
+  end
+
+  if folders == "all" and keyring_grant(path) then
+    folders = nil
+  elseif folders == "all" or windowed and not folders then
+    folders = "none"
   end
 
   return folders, windowed
@@ -5887,8 +5897,8 @@ end
 --
 -- `asker` is the list of the held program this one is started for, when it is
 -- not the caller. It may name only files it reaches. A console program with
--- no line gets its folders, and a window with none is driven by a person and
--- keeps `/Home` - but for a Terminal told what to run.
+-- no line gets its folders, and one of the image's windows that says `all` is
+-- driven by a person and keeps `/Home` - but for a Terminal told what to run.
 --
 IMAGES.RUNS_ITS_WORDS = { ["/Kosmos/Apps/terminal.lua"] = true }
 

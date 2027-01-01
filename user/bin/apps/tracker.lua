@@ -9,6 +9,7 @@
 -- kosmos: opens zip
 -- kosmos: words files folders
 -- kosmos: command more/Empty Trash | Empty Trash | delete files
+-- kosmos: folders all
 -- Tracker: the file manager.
 --
 --   wm tracker            opens at /Home

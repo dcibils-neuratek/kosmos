@@ -115,6 +115,10 @@ cp /Home/Projects/Notes/hello.lua /Home/Apps/Notes/notes.lua</pre>
 <p>An installed application is a folder in <code>/Home/Apps</code> holding a Lua file of the same name. Now open <code>/Home/Notes</code> in Tracker and double-click your note.</p>
 <p class="tip">The finished lesson is in <b class="ui">Lesson's Project</b>, under the three dots: <code>03-Notes</code>.</p>
 
+<h2>Which files it reaches</h2>
+<pre>-- kosmos: folders Notes</pre>
+<p>A window reaches its own files and the ones you open with it, and no others. This line, at the top of the file, gives Notes the folder <code>/Home/Notes</code> as well. Without it, Kosmos refuses <code>fs.write</code> there. To use another folder, write its name, with commas between two. Add <code>read</code> after a name to read that folder and never change it.</p>
+
 <h2>Try changing</h2>
 <ul>
 <li>Show <code>- changed</code> after the name while there is something unsaved: an editor has <code>dirty</code>.</li>

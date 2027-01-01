@@ -118,7 +118,7 @@ FILES = {
     "/Home/steps.lua": STEPS,
     "/Home/taker.lua": ("-- kosmos: folders none\n-- kosmos: application\n"
                         "local NAME, X, DRAGS, COPIES = 'Taker', 900\n" + WINDOW),
-    "/Home/giver.lua": ("-- kosmos: application\nlocal NAME, X = 'Giver', 100\n"
+    "/Home/giver.lua": ("-- kosmos: folders Private\n-- kosmos: application\nlocal NAME, X = 'Giver', 100\n"
                         "local DRAGS = { '/Home/Private/a 1.txt', '/Home/Private/a2.txt' }\n"
                         "local COPIES = { '/Home/Private/b1.txt', '/Home/Private/b2.txt' }\n" + WINDOW),
     "/Home/sly.lua": ("-- kosmos: folders Papers\n-- kosmos: application\nlocal NAME, X = 'Sly', 500\n"

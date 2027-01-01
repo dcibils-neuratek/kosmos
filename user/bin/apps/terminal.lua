@@ -7,6 +7,7 @@
 -- kosmos: section Development
 -- kosmos: about The Kosmos prompt, in a window
 -- kosmos: needs profile sshclient vpn firewall bluetooth update
+-- kosmos: folders all
 -- A terminal, in a window.
 --
 --   wm terminal

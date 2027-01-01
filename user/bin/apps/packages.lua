@@ -8,6 +8,7 @@
 -- kosmos: section System
 -- kosmos: about Install, update and remove what the package server offers
 -- kosmos: needs network update
+-- kosmos: folders all
 -- Every package the server offers: what has an update, what is installed,
 -- what is not installed yet - and Install, Update, Open and Remove.
 --

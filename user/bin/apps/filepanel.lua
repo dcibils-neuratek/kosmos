@@ -4,6 +4,7 @@
 -- kosmos: icon tracker
 -- kosmos: name Open and Save
 -- kosmos: section none
+-- kosmos: folders all
 -- The Open and Save window, for the program that asked (`panel.lua`). This
 -- program reads all of `/Home`; the one that asked gets what the person
 -- chooses, as a capability to that path alone (`docs/confine.md` C6). The

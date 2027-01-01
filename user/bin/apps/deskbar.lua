@@ -4,6 +4,7 @@
 -- kosmos: icon deskbar
 -- kosmos: name Deskbar
 -- kosmos: needs screen network vpn bluetooth
+-- kosmos: folders all
 -- The Deskbar: the strip across the top, and everything you reach from it.
 --
 --   wm                  starts this by itself

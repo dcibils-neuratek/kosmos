@@ -2,6 +2,7 @@
 -- kosmos: application
 -- kosmos: name Notes
 -- kosmos: opens note
+-- kosmos: folders Notes
 --
 -- Lesson 3 of the IDE's tutorial, finished: a page of text, kept in
 -- /Home/Notes. Open and Save use the same window every application does,

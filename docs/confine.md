@@ -93,7 +93,7 @@ too.
 | Folders it declares, `-- kosmos: folders Music Photos` | Whoever declares them | Read from the header, like `needs` |
 | A file or folder chosen in the Open or Save panel | The program that asked | The panel's process hands over a narrowed door |
 | Files dropped on its window | The window they were dropped on | Tracker, which holds them, hands over a narrowed door with the drop |
-| All of `/Home`, `-- kosmos: needs home` | Tracker, Terminal, the IDE, Packages, Transfer and the desktop | Granted only to a system application, as the keyring is (`keyring_grant`) |
+| All of `/Home`, `-- kosmos: folders all` | Tracker, Terminal, the IDE, Packages, Transfer and the desktop | Granted only to a system application, as the keyring is (`keyring_grant`) |
 | All of `/Home`, the shell's | A console program started from a prompt | Unchanged: a person typing `cp` names the files with their own hands |
 
 A program sees the same paths it would see today, only fewer of them.
@@ -203,9 +203,19 @@ read only. `none` declares nothing more than every program gets: its own
 read (the appearance, the clock, the keyboard, the file types, the themes and
 the certificate authorities), its own file, and the file it was started with.
 
-**A program without the line still gets all of `/Home`.** The ones that have
-it are listed by `x86-confine`, which asks the running system for each. When
-every program has one, the default is turned round.
+**A window without the line gets `none`, since 0.12.568.** All of `/Home` goes
+to a program that says `folders all`, and only when the image carries it: on
+the disk those words give nothing (`IMAGES.declared`). Twelve windows say it:
+Tracker, Terminal, the IDE, Packages, Transfer, System Monitor, Get Info,
+Notifications, the launcher pad, the Deskbar, the desktop and the Open panel.
+`x86-confine` asks the running system for every line.
+
+A package that reads files of one it depends on names that folder, as in
+`folders Apps/Toylib read`. `depends` gives no access by itself.
+
+A console program without the line gets what its starter has. At a prompt that
+is what the person has, so a script from the internet run there reaches all of
+`/Home`. D7 and App Access decide about those.
 
 What each needs was recorded: with the boot word `opt/kosmos/touched=1` the
 disk server says every program's folders, once each, and `tools/touched.py`
@@ -222,7 +232,7 @@ The rest of this section is the design as drawn.
 1. Make `/Home/Library/<name>` if it is not there.
 2. Narrow the shell's capability to that folder, the preferences file and
    the declared folders.
-3. Hand all of `/Home` only to `needs home` from a system application.
+3. Hand all of `/Home` only to `folders all` from a system application.
 4. A console program started from a prompt keeps what the shell has.
 
 Every application's header is read and given its `folders` line, as part

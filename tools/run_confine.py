@@ -107,6 +107,11 @@ print("CON" .. "FINED done")
 """
 
 
+# Programs on the disk that reach nothing of /Home: a window that declares no
+# folders, and one that asks for all of them, which only the image's may.
+UNASKED = {"window": "-- kosmos: application\n", "all": "-- kosmos: folders all\n"}
+
+
 # What each asks the window manager to do for it. The program that declares
 # nothing gets all of them done.
 ASKED = [
@@ -243,6 +248,9 @@ def main():
     put("/Home/heldasks.lua", program("heldasks", "-- kosmos: folders Papers\n", ASKED, ASKING))
     put("/Home/looseasks.lua", program("looseasks", "", ASKED, ASKING))
     put("/Home/beside.lua", program("beside", "-- kosmos: folders neighbours\n", BESIDE))
+    for name, line in UNASKED.items():
+        put("/Home/%s.lua" % name, line + 'print("UNASKED", "%s", fs.read("/Home/Private/secret.txt") and "can" or "cannot")\n' % name)
+
     put("/Home/Album/one.txt", "one")
     put("/Home/Album/two.txt", "two")
     put("/Home/alone.txt", "alone")
@@ -280,6 +288,11 @@ def main():
         guest.type("run /Home/beside.lua /Home/Album/one.txt /Home/alone.txt")
         guest.wait_for("CONFINED done", "beside's last line", since)
 
+        for name in UNASKED:
+            since = len(guest.seen)
+            guest.type("run /Home/%s.lua" % name)
+            guest.wait_for("(%s) ended" % name, "%s's end" % name, since)
+
         # The desktop takes the keyboard, so they are started first.
         guest.type("run /Home/heldasks.lua &")
         time.sleep(0.5)
@@ -315,6 +328,10 @@ def main():
     fails = ["%s declares its folders and the image does not say so" % at
              for at in sorted(set(re.findall(r"^UNSAID (\S+)", first, re.M)))]
 
+    for name in UNASKED:
+        if not re.search(r"^UNASKED\s+%s\s+cannot" % name, first, re.M):
+            fails.append("the program `%s` reads a private file" % name)
+
     for name in ("held", "loose"):
         for i, (what, want, _) in enumerate(CASES):
             got = re.search(r"^%s %d (\S+)" % (name.upper(), i), first, re.M)
@@ -346,12 +363,12 @@ def main():
 
     if fails:
         print("\n".join("  " + f for f in fails))
-        print("FAIL: %d of %d" % (len(fails), len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
+        print("FAIL: %d of %d" % (len(fails), len(UNASKED) + len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
         sys.exit(1)
 
     print("PASS: %d checks: a program held to its folders reaches those alone, one that declares "
           "none reaches them all, and the image says the folders of all %d that declare them"
-          % (len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
+          % (len(UNASKED) + len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
 
 
 if __name__ == "__main__":

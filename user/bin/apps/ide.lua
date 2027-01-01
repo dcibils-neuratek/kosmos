@@ -7,6 +7,7 @@
 -- kosmos: section Development
 -- kosmos: about Write Lua for Kosmos and run it
 -- kosmos: opens lua
+-- kosmos: folders all
 --
 -- **Kosmos IDE**: where Lua for Kosmos is written and run.
 --

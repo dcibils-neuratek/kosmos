@@ -44,6 +44,7 @@ TOY = """-- kosmos: application
 -- kosmos: name Toy
 -- kosmos: section applications
 -- kosmos: icon app
+-- kosmos: folders Apps/Toylib read
 local lib = fs.read("/Home/Apps/Toylib/lib.txt")
 local report = fs.read("/Temporary/onrequest-toy.txt") or ""
 print(("toy: ran, toylib %s, report progress %s, done %s"):format(

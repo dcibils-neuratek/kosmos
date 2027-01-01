@@ -6,6 +6,7 @@
 -- kosmos: icon desktop
 -- kosmos: name Desktop
 -- kosmos: section none
+-- kosmos: folders all
 --
 -- **Tracker in backdrop mode, and the only reason this file exists is that
 -- there was no way to ask for it.** `tracker desktop` has drawn the icon

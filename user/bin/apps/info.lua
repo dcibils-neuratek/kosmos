@@ -5,6 +5,7 @@
 -- kosmos: name Get Info
 -- kosmos: section none
 -- kosmos: needs screen
+-- kosmos: folders all
 -- Info: what a file or a folder is, where, and how much (`roadmap.md` 6za).
 --
 --   info /Home/roms
