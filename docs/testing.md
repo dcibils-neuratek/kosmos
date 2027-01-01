@@ -56505,3 +56505,18 @@ gave away files it never named, and a package that read its library's folder.
 Both name their folders now. Four more suites failed in that run and passed
 alone, with nothing changed for them: `arm-kernel` (past its 30 s),
 `x86-jetski`, `x86-tracking` and `x86-sticktracker`.
+
+## 18.1481 Eight doors given only when asked for (0.12.569)
+
+`x86-confine` runs two programs from the disk and reads their mounts. One
+declares nothing and has none of the eight. The other asks for `blocks`,
+`usb`, `doors` and `discovery`, and has `/Discovery` alone. With the old rule
+put back for one build, both checks fail.
+
+The whole gate found two misses. GPU Fractal is in a folder of its own and
+had no line; `tools/check_needs.py` fails that now, in the build's host tests.
+`cp` no longer reached `/Models`. The other eight suites run programs from the
+disk that read blocks or ask the Wi-Fi: they start with the boot word
+`opt/kosmos/doortest=all`, which gives every door to a program on the disk and
+nothing to one of the image. `usb_slow_stick` writes 24 MB where it wrote 8,
+because a loaded Mac could finish before the router was asked.

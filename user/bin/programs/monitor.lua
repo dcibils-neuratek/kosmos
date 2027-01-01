@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs screen
+-- kosmos: needs screen gpu
 -- kosmos: folders none
 -- A status bar along the bottom of the screen, kept up to date.
 --

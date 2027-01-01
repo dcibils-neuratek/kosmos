@@ -6,6 +6,7 @@
 -- kosmos: section Internet
 -- kosmos: about Another computer's screen in a window, over VNC
 -- kosmos: folders none
+-- kosmos: needs discovery
 -- **Remote Screen**: another computer's screen in a Kosmos window, with this
 -- machine's keyboard and pointer sent back to it - a VNC client
 -- (`docs/screens.md`, drawn in `docs/screens.html`). Diego, 12 October

@@ -5,7 +5,7 @@
 -- kosmos: name System Monitor
 -- kosmos: section System
 -- kosmos: about Processor, memory, graphics, disks and network, as they are used
--- kosmos: needs network processes
+-- kosmos: needs network processes blocks usb gpu sandboxes models
 -- kosmos: place cpu | Processor | cpu busy cores
 -- kosmos: place memory | Memory | ram
 -- kosmos: place gpu | Graphics | gpu

@@ -106,7 +106,8 @@ def main():
             fails.append(complaint)
 
     # On q35's own AHCI controller, at 00:1f.2: its first port.
-    R.extra_args(image, ["-drive", "file=%s,format=raw,if=none,id=sata" % disk,
+    R.extra_args(image, ["-fw_cfg", "name=opt/kosmos/doortest,string=all",
+                         "-drive", "file=%s,format=raw,if=none,id=sata" % disk,
                          "-device", "ide-hd,drive=sata,bus=ide.0"])
     guest = R.Guest(image, 120)
 

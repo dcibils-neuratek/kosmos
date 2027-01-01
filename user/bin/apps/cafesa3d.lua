@@ -7,6 +7,7 @@
 -- kosmos: section Media & Graphics
 -- kosmos: about Scenes of spheres, cubes and cylinders, lit and rendered
 -- kosmos: folders neighbours, Translators read
+-- kosmos: needs gpu
 -- Cafesa3D: scenes of spheres, cubes and cylinders, arranged in a 3D view,
 -- after Blender (`roadmap.md` 4l), as `docs/cafesa3d.html` draws it.
 --

@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: name Automations
 -- kosmos: icon automations
+-- kosmos: needs doors
 -- autoscript: one run of an automation written as Lua, in a process of its
 -- own (`docs/automations.md` A6). `autod` starts it with the automation's
 -- name, answers what the trigger found, and is told each step and the end.

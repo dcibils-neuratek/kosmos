@@ -10,6 +10,7 @@
 -- kosmos: image quake3.elf
 -- kosmos: image on intel-gpu quake3-anv.elf
 -- kosmos: folders Apps/Quake3/home, Settings/POSIX read
+-- kosmos: needs gpu
 --
 --   wm quake3                        the game beside this file
 --   wm quake3:+map q3dm1             and anything `quake3 +...` would say

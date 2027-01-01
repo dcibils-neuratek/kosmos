@@ -9,7 +9,7 @@
 -- kosmos: section Games
 -- kosmos: kind game
 -- kosmos: about Fly a light aircraft over a real city
--- kosmos: needs tiles audio
+-- kosmos: needs tiles audio gpu
 -- kosmos: image k3dvk.elf
 -- kosmos: image on intel-gpu k3dvk-anv.elf
 --

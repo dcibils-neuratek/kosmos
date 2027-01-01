@@ -6,7 +6,7 @@
 -- kosmos: name Xavier
 -- kosmos: section Work
 -- kosmos: about Xavier answers your questions, in a window and aloud
--- kosmos: needs network keyring-models
+-- kosmos: needs network keyring-models models
 -- kosmos: folders Xavier, Models, Desktop/Trash, Preferences/modellist, Preferences/modelprices, Preferences/modelservices
 --
 -- **Xavier, in a window** (`docs/xavier.md` X4; drawn in `docs/xavier.html`,

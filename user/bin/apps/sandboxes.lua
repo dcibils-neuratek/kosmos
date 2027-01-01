@@ -7,6 +7,7 @@
 -- kosmos: section System
 -- kosmos: about Small operating systems, started for a task
 -- kosmos: folders Sandboxes
+-- kosmos: needs sandboxes
 -- Small operating systems - Linux first - started for a task or kept as a
 -- service, each given only what is chosen for it.
 --

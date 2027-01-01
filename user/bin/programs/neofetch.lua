@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs gpu
 -- The machine, in the space a login banner has.
 --
 --   neofetch

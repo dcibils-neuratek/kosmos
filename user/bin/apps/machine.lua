@@ -5,7 +5,7 @@
 -- kosmos: icon machine
 -- kosmos: name This Machine
 -- kosmos: section System
--- kosmos: needs bluetooth
+-- kosmos: needs bluetooth blocks usb gpu sandboxes models
 -- kosmos: about Every device in this machine, as a card
 -- kosmos: folders none
 -- What this machine turned out to be.

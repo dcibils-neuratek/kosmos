@@ -77,7 +77,7 @@ without a thread each.
 read-only stays read-only in whoever it is passed to. A badge is the same
 kind of idea for an endpoint.
 
-**Other things every program is handed** (`SPAWN_ALWAYS`): `/Sandboxes`,
+**Other things every program was handed**, until C7: `/Sandboxes`,
 `/Models`, the GPU's and USB's drivers, `/Devices/disks` (the SATA disks'
 raw blocks), `/Devices/wifi`, and the screen. `/Devices/blocks` reads raw
 sectors of any stick except `/Home`'s own partition (`roadmap.md`, K7).
@@ -508,14 +508,34 @@ gives up: a link to a file beside the document opens the panel in that folder
 instead of the file. Show in Tracker still works, because a held program may
 have Tracker show the folder of a file it reaches (`IMAGES.shows`).
 
-### C7. The rest of what every program is handed
+### C7. The rest of what every program is handed - built 0.12.569
 
-The same pass over `SPAWN_ALWAYS`: `/Devices/disks` and `/Devices/blocks`
-only to `needs blocks` (Drives, System Monitor's Disks page, and the installer when it is built),
-`/Sandboxes` only to the Sandboxes, Windows, Android and Linux
-applications, `/Models` only to Xavier and the LLM server, USB and the GPU
-only to what declares them. The screen to everything is its own story,
-written where it is granted, and stays out of this design.
+Eight doors went to every program. Each goes now to a program that asks for it
+in its `needs` line:
+
+| Word | Door | Who may have it |
+|---|---|---|
+| `blocks` | `/Devices/blocks` and `/Devices/disks`: a stick or a disk, read underneath its files | A program of Kosmos's own |
+| `usb` | `/Devices/usb` | A program of Kosmos's own |
+| `gpu` | `/Devices/gpu` | Any that asks |
+| `wifi` | `/Devices/wifi` | Any that asks |
+| `discovery` | `/Discovery` | Any that asks |
+| `sandboxes` | `/Sandboxes` | Any that asks |
+| `models` | `/Models` | Any that asks |
+| `doors` | All of these, the camera, MIDI, Bluetooth and the map's tiles | A program of Kosmos's own that starts others: the window manager, Terminal, the IDE, `telnetd`, `sshd`, `autod` and `autoscript` |
+
+The block drivers already refused a read of the partition `/Home` is on. What
+any program could read was every other partition and stick.
+
+A console program of Kosmos's own with no `folders` line, such as `cp`, has
+`/Sandboxes` and `/Models` as it has `/Home`: whatever its starter has.
+
+`tools/check_needs.py` fails a program whose libraries use one of these doors
+when its line does not ask for it.
+
+Two things stay open. A program on the disk that asks gets what the third
+column says with nobody asked, until D7. And every program still has the
+screen, for the reason written where it is granted.
 
 ### C8. A suite that tries to get out
 

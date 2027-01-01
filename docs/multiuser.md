@@ -73,8 +73,8 @@ Every line below comes from a file.
   A door's path is checked by `disk_door_allows` (`diskdoor.c`). It does
   not rewrite paths, and it has no read-only form.
 - **The disk's blocks do not leak around it.** `/Devices/disks` and
-  `/Devices/blocks` are handed to every program (`SPAWN_ALWAYS`, around line
-  4733, and the runner's caps), but `ahci.c` and `xhci.c` refuse reads of a
+  `/Devices/blocks` go to Kosmos's own programs that ask (`confine.md` C7),
+  and `ahci.c` and `xhci.c` refuse reads of a
   range a disk server guarded (`BLOCK_OP_GUARD`, `ahci.c` around line 610),
   so a partition served as `/Home` cannot be read underneath the server.
   This holds unchanged for `/Users`.

@@ -459,7 +459,8 @@ def window_main():
 
     telnet, web = scratch.port(), scratch.port()
     guest = S.boot(IMAGE, telnet, web,
-                   extra=["-fw_cfg", "name=opt/kosmos/wifi,string=simulated"])
+                   extra=["-fw_cfg", "name=opt/kosmos/wifi,string=simulated",
+                          "-fw_cfg", "name=opt/kosmos/doortest,string=all"])
     session = None
     failed, checks, said = [], 0, {}
 

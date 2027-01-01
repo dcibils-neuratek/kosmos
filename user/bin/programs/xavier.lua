@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs models
 -- **Xavier at the prompt** (`docs/xavier.md` X3): a question, answered by
 -- the language model the LLM server holds, printed as the words arrive.
 -- The window is X4; this is the same door, asked from a line.

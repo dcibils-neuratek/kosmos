@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: name Automations
 -- kosmos: icon automations
--- kosmos: needs network
+-- kosmos: needs network doors
 -- autod: the automations in /Home/Automations, each run on its trigger
 -- (`docs/automations.md` A3). Started by the Deskbar at login when there is
 -- one to run, as `maild` is, and there whether the window is open or not.

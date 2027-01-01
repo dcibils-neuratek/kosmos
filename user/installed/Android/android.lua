@@ -8,6 +8,7 @@
 -- kosmos: depends alpine
 -- kosmos: opens apk
 -- kosmos: folders Sandboxes/Images read, Sandboxes/android, Sandboxes/android.img, Sandboxes/android.img.ready, Downloads, Captures, Deskbar/Android, Preferences/startup
+-- kosmos: needs sandboxes
 -- **Android on Kosmos** (`docs/androidapp.md`, `docs/androidapp.html`):
 -- Android's screen in a canvas window, Back, Home and Recent Applications
 -- in its header, and APKs installed by a drop or Install APK. Waydroid runs

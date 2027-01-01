@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs discovery
 -- What is on the network, by name (`docs/sharing.md` N11c).
 --
 --   mdns browse _smb._tcp           who shares files here, after three seconds

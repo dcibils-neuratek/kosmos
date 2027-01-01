@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs gpu
 -- gpu: the GPU's driver, asked (`docs/m700-2d.md`).
 --
 --   gpu                 say the display engine again, in the log

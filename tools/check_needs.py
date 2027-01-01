@@ -21,6 +21,10 @@ bytes /bin holds, and every application in the Kosmos menu - a section
 that is not `none` - has one, so no row in Welcome's Applications page
 stands without its words.
 
+And a program that uses a door says so (`docs/confine.md` C7): one whose
+libraries ask the GPU, USB, the disks' blocks or another of `DOORS` and that
+does not declare it would find no such path.
+
 Usage: check_needs.py [ROOT]
 """
 
@@ -29,6 +33,41 @@ import re
 import sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
+
+
+# The libraries and kits that ask each door.
+DOORS = {
+    "blocks": r"Libraries/blocks\.lua", "usb": r"Libraries/usb\.lua",
+    "gpu": r"Libraries/gpu\.lua|Kits/(?:gpu|compute|gl)\b", "wifi": r"Libraries/wifi\.lua",
+    "discovery": r"Libraries/mdns\.lua", "sandboxes": r"Libraries/sandboxes\.lua",
+    "models": r"Libraries/llm\.lua",
+}
+
+
+def code(path):
+    """A Lua file less its comment lines."""
+    with open(path, errors="replace") as f:
+        return "\n".join(l for l in f.read().split("\n") if not l.lstrip().startswith("--"))
+
+
+def doors_used(path, kept={}):
+    """The doors the program at `path` asks, itself or through its libraries."""
+    text, todo, seen = code(path), [], set()
+    used = {w for w, pattern in DOORS.items() if re.search(pattern, text)}
+    todo = re.findall(r"Libraries/([\w/]+\.lua)", text)
+
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if name not in kept:
+            whole = os.path.join(ROOT, "user/lib", name)
+            kept[name] = code(whole) if os.path.exists(whole) else ""
+        used |= {w for w, pattern in DOORS.items() if re.search(pattern, kept[name])}
+        todo += re.findall(r"Libraries/([\w/]+\.lua)", kept[name])
+
+    return used
 
 
 def main():
@@ -56,6 +95,11 @@ def main():
                 with open(path, errors="replace") as f:
                     head = f.read(4096)
                 rel = os.path.relpath(path, ROOT)
+                asked = re.search(r"^--\s*kosmos:\s*needs\s+(.*)$", head, re.M)
+                asked = set(asked.group(1).split()) if asked else set()
+                missing = doors_used(path) - asked
+                if missing and "doors" not in asked:
+                    fails.append("%s uses %s and does not declare it" % (rel, " ".join(sorted(missing))))
                 a = re.search(r"^--\s*kosmos:\s*about\s+(.*)$", head, re.M)
                 if a:
                     abouts += 1

@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network
+-- kosmos: needs network wifi
 -- kosmos: name Wi-Fi
 -- kosmos: icon network
 -- kosmos: folders none

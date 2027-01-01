@@ -8,7 +8,7 @@
 -- kosmos: says {kind}, password not saved | No link | full duplex | half duplex
 -- kosmos: section System
 -- kosmos: about Wired, Wi-Fi and VPN: what this machine is on and how to change it
--- kosmos: needs network vpn firewall keyring-wifi
+-- kosmos: needs network vpn firewall keyring-wifi wifi
 -- kosmos: opens conf
 -- kosmos: place connections | Connections | adapters in use order internet online
 -- kosmos: place ethernet | Ethernet | cable wired address router dns

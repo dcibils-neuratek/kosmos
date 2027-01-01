@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs blocks usb gpu sandboxes models
 -- lsdev: every device this machine has, driven or not (`docs/machine.md`
 -- M2).
 --

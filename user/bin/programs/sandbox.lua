@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs sandboxes
 -- sandbox: small operating systems, each in a virtual machine of its own.
 --
 --   sandbox run alpine -- uname -a      a task: run once, said, thrown away

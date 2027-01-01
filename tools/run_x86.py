@@ -45,6 +45,7 @@ ARGS = [
     # carry it too.
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour", "-fw_cfg", "name=opt/kosmos/shadow,string=off", "-fw_cfg", "name=opt/kosmos/lock,string=none",
     # No Kosmos network written or reached (`run_screenshot.py` says why).
+    "-fw_cfg", "name=opt/kosmos/doortest,string=all",  # their probes read blocks
     "-fw_cfg", "name=opt/kosmos/chat,string=off", "-fw_cfg", "name=opt/kosmos/timeserver,string=off",
     "-M", "q35",
     "-m", "512M",
@@ -7002,7 +7003,7 @@ def usb_slow_stick(image, check):
             return
 
         machine.typed('fs.write("/Temporary/slow.lua", [[local part = ("k"):rep(1048576) '
-                      'for i = 1, 8 do fs.write("/Home/slow" .. i, part) print("slow: wrote", i) end '
+                      'for i = 1, 24 do fs.write("/Home/slow" .. i, part) print("slow: wrote", i) end '
                       'print("slow: done")]])', "", 20)
         machine.typed('fs.write("/Temporary/begin.lua", [[print("slow: begun", '
                       'run("/Temporary/slow.lua", nil, true))]])', "", 20)

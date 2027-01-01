@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs usb
 -- lsusb: every device on every USB port, driven or not (`docs/machine.md` M1).
 --
 --   lsusb

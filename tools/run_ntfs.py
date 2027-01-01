@@ -142,11 +142,13 @@ def boot(image, disk, stick, programs, last, ready, sata=False):
         R.ntfs_base = (list(R.X86_ARGS), list(R.QEMU_ARGS))
     R.X86_ARGS, R.QEMU_ARGS = list(R.ntfs_base[0]), list(R.ntfs_base[1])
     if sata:
-        R.extra_args(image, ["-device", "qemu-xhci,id=usb0",
+        R.extra_args(image, ["-fw_cfg", "name=opt/kosmos/doortest,string=all",
+                             "-device", "qemu-xhci,id=usb0",
                              "-drive", "file=%s,format=raw,if=none,id=sata" % stick,
                              "-device", "ide-hd,drive=sata,bus=ide.0"])
     else:
-        R.extra_args(image, ["-device", "qemu-xhci,id=usb0",
+        R.extra_args(image, ["-fw_cfg", "name=opt/kosmos/doortest,string=all",
+                             "-device", "qemu-xhci,id=usb0",
                              "-drive", "file=%s,format=raw,if=none,id=stick" % stick,
                              "-device", "usb-storage,bus=usb0.0,drive=stick"])
     guest = R.Guest(image, 180)

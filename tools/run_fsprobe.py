@@ -275,7 +275,8 @@ def main():
 
     import run_screenshot as R                                  # noqa: E402
 
-    R.extra_args(image, ["-device", "qemu-xhci,id=usb0",
+    R.extra_args(image, ["-fw_cfg", "name=opt/kosmos/doortest,string=all",
+                         "-device", "qemu-xhci,id=usb0",
                          "-drive", "file=%s,format=raw,if=none,id=gpt" % gpt,
                          "-device", "usb-storage,bus=usb0.0,drive=gpt",
                          "-drive", "file=%s,format=raw,if=none,id=mbr" % mbr,

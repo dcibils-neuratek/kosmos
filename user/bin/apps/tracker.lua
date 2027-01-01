@@ -10,6 +10,7 @@
 -- kosmos: words files folders
 -- kosmos: command more/Empty Trash | Empty Trash | delete files
 -- kosmos: folders all
+-- kosmos: needs blocks usb discovery sandboxes models
 -- Tracker: the file manager.
 --
 --   wm tracker            opens at /Home

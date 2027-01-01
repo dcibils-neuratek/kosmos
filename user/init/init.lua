@@ -5601,7 +5601,9 @@ end
 
 -- Whether the boot line asks for the doors' suite (`tools/run_protocols.py`),
 -- whose programs are in `/Home`: they are given every door they declare, and
--- see the ones that have no path under `/Doors`.
+-- see the ones that have no path under `/Doors`. With the word `all`, which
+-- suites that read a disk's blocks use, a program on the disk has every door
+-- of `spawn_grants`' `doors` unasked.
 function IMAGES.doors_tested() return sys.boot("opt/kosmos/doortest") == "1" end
 
 IMAGES.TESTED_DOORS = { "keyring", "mailkeys", "irckeys", "wifikeys", "modelkeys", "sharing",
@@ -5699,20 +5701,20 @@ end
 -- but applications in the store, and a window from `/Temporary` kept a
 -- picture after it closed (`testing.md` 18.648).
 --
--- What every program is given where the starter has it, as `/Network` and
--- `/Home` are: `/Discovery` (`docs/sharing.md` N11c), `/Sandboxes`
--- (`docs/linux.md` L1), `/Models`, the GPU's and USB's drivers, and the
--- SATA disks' blocks.
--- And `/Devices/wifi`, whose state anyone may read (`docs/wifi.md`); a
--- door of its own for joining comes with the Network window (W9).
-local SPAWN_ALWAYS = { "mdns", "sandboxes", "models", "gpu", "usb", "disks", "wifi" }
-
--- Only to a program that declares it; and the four below only to a file
--- the image serves (`keyring_grant`, `windowserver_grant`).
+-- **The doors a program gets by asking** (`docs/confine.md` C7): the word it
+-- declares, and what the starter holds it as. `/Discovery`, `/Sandboxes`,
+-- `/Models`, the GPU and the Wi-Fi's state are among them.
+--
+-- The ones in `SPAWN_GRANTED` go only to a file the image serves
+-- (`keyring_grant`, `windowserver_grant`). `blocks` is one: it reads every
+-- disk and stick underneath their folders.
 local SPAWN_DECLARED = { camera = "camera", midi = "midi", bluetooth = "bluetooth",
-                         tiles = "tiles" }
+                         tiles = "tiles", discovery = "mdns", sandboxes = "sandboxes",
+                         models = "models", gpu = "gpu", wifi = "wifi" }
 local SPAWN_GRANTED = {
   keyring = { "keyring", keyring_grant },
+  blocks = { "blocks", keyring_grant },                    -- the sticks, /Devices/blocks
+  usb = { "usb", keyring_grant },                          -- what is plugged in
   ["keyring-mail"] = { "mailkeys", keyring_grant },        -- Mail's (`docs/mail.md` M0)
   ["keyring-irc"] = { "irckeys", keyring_grant },          -- Chat's (`docs/irc.md` C2)
   ["keyring-wifi"] = { "wifikeys", keyring_grant },        -- Network's, the Deskbar's (`wifi.md` W9a)
@@ -5986,8 +5988,6 @@ local function spawn_grants(ns, path, caps, held)
     end
   end
 
-  for _, name in ipairs(SPAWN_ALWAYS) do give(name) end
-
   -- In the pads' test mode the writable page goes down every line, so
   -- `padtest` reaches it through whatever started it - a Telnet session, a
   -- Terminal - as `/Sandboxes` does; only `padtest` is handed it as
@@ -6043,6 +6043,18 @@ local function spawn_grants(ns, path, caps, held)
     end
   end
 
+  if sys.boot("opt/kosmos/doortest") == "all" and not keyring_grant(path) then
+    for _, name in pairs(SPAWN_DECLARED) do give(name) end
+    for _, name in ipairs{ "usb", "blocks", "disks" } do give(name) end
+  end
+
+  -- `cp` and the other file commands reach the other disks as they do `/Home`:
+  -- with what their starter has.
+  if attrs and attrs.kind == "program" and not attrs.folders and keyring_grant(path) then
+    give("sandboxes")
+    give("models")
+  end
+
   for _, want in ipairs(attrs and attrs.needs or {}) do
     if want == "processes" then flags = flags | SPAWN_PROCCTL end
     -- SPAWN_CLOCK, `timed`'s (`docs/timesync.md` T2), where it can be handed on.
@@ -6052,6 +6064,18 @@ local function spawn_grants(ns, path, caps, held)
     if want == "network" and may_pass_net() then flags = flags | SPAWN_NET end
 
     if SPAWN_DECLARED[want] then give(SPAWN_DECLARED[want]) end
+
+    -- The disks go with the sticks. `doors` is for a program that starts
+    -- others, which can hand on only what it holds.
+    if want == "doors" and keyring_grant(path) then
+      for _, name in pairs(SPAWN_DECLARED) do give(name) end
+      give("usb")
+    end
+
+    if (want == "blocks" or want == "doors") and keyring_grant(path) then
+      give("blocks")
+      give("disks")
+    end
 
     local granted = SPAWN_GRANTED[want]
 
@@ -7079,15 +7103,14 @@ a saved query. `find` and `watch` use these two calls.
     -- the request.
     local caps = { sys.serve(ep), cons or console_cap, ramfs_cap, bin_cap, devices_cap,
                    lib_cap, app_cap, home or disk_cap, audio_cap, net_cap,
-                   blocks_cap, drives_cap, backlight_cap, notify_cap,
-                   share_cap }
+                   drives_cap, backlight_cap, notify_cap, share_cap }
     local flags, at = spawn_grants(ns, path, caps, {
       clock = true,   -- the shell holds SPAWN_CLOCK; a runner does not
       camera = camera_cap, midi = midi_cap, bluetooth = bluetooth_cap,
       keyring = keyring_cap, tiles = tiles_cap, mailkeys = mail_keys_cap,
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,
       sandboxes = sandboxes_cap, models = models_cap, gpu = gpu_cap,
-      usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
+      usb = usb_cap, disks = disks_cap, blocks = blocks_cap, pad = pad_cap, padtest = padtest_cap,
       wifi = wifi_cap,
       locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
@@ -7117,8 +7140,8 @@ a saved query. `find` and `watch` use these two calls.
       piped = how and (how.input ~= nil or how.piped) or nil,
       detach = detach and true or false,
       console = 1, data = 2, bin = 3, devices = 4, lib = 5, app = 6,
-      disk = 7, audio = 8, net = 9, blocks = 10, drives = 11,
-      backlight = 12, notify = 13, share = share_cap and 14 or nil,
+      disk = 7, audio = 8, net = 9, blocks = at.blocks, drives = 10,
+      backlight = 11, notify = 12, share = share_cap and 13 or nil,
       camera = at.camera, midi = at.midi, keyring = at.keyring, tiles = at.tiles,
       mailkeys = at.mailkeys, windowserver = at.windowserver, mdns = at.mdns,
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
@@ -10117,7 +10140,7 @@ if role == ROLE_RUNNER then
 
     local caps = { sys.serve(ep), req.console, req.data, req.bin, req.devices,
                    req.lib, req.app, home or req.disk, req.audio, req.net,
-                   req.blocks, req.drives, req.backlight, req.notify,
+                   req.drives, req.backlight, req.notify,
                    req.share }
     local mounts = {}
 
@@ -10159,7 +10182,7 @@ if role == ROLE_RUNNER then
       keyring = req.keyring, tiles = req.tiles, mailkeys = req.mailkeys,
       windowserver = req.windowserver, sharing = req.sharing, mdns = req.mdns,
       sandboxes = req.sandboxes, models = req.models, gpu = req.gpu,
-      usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
+      usb = req.usb, disks = req.disks, blocks = req.blocks, pad = req.pad, padtest = req.padtest,
       wifi = req.wifi,
       locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
@@ -10193,8 +10216,8 @@ if role == ROLE_RUNNER then
       -- before it wrote (`terminal.lua`, `files.input`).
       piped = opts and opts.piped or nil,
       console = 1, data = 2, bin = 3, devices = 4, lib = 5, app = 6,
-      disk = 7, audio = 8, net = 9, blocks = 10, drives = 11,
-      backlight = 12, notify = 13, share = req.share and 14 or nil,
+      disk = 7, audio = 8, net = 9, blocks = at.blocks, drives = 10,
+      backlight = 11, notify = 12, share = req.share and 13 or nil,
       camera = at.camera, midi = at.midi, keyring = at.keyring, tiles = at.tiles,
       mailkeys = at.mailkeys, windowserver = at.windowserver, mdns = at.mdns,
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,

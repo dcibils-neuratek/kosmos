@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs wifi
 -- Wi-Fi, at the prompt (`docs/wifi.md`).
 --
 --   wifi                           what the station is doing

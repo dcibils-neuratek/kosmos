@@ -89,6 +89,7 @@ def main():
         "-fw_cfg", "name=opt/kosmos/telnetd,string=23",
         "-fw_cfg", "name=opt/kosmos/boot,string=wm Astra.desktop",
         "-fw_cfg", "name=opt/kosmos/wifi,string=simulated",
+        "-fw_cfg", "name=opt/kosmos/doortest,string=all",
     ]
 
     try:

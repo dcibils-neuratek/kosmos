@@ -6,6 +6,7 @@
 -- kosmos: section none
 -- kosmos: about Alpine Linux in a sandbox, its screen in a Kosmos window
 -- kosmos: folders Sandboxes/Images read, Sandboxes/linux, Sandboxes/linux.img, Sandboxes/linux.img.ready, Downloads
+-- kosmos: needs sandboxes
 -- Opened from its card in Sandboxes, or by name.
 --
 -- **Linux in a Kosmos window** (`docs/linux.md`, `docs/linux.html`): Alpine

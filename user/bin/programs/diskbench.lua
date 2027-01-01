@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs blocks
 -- How fast a drive or a filesystem is, at the prompt.
 --
 --   diskbench                        what can be measured here

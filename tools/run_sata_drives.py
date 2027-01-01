@@ -266,6 +266,7 @@ def main():
     extra = ["-drive", "file=%s,format=raw,if=none,id=sata" % disk,
              "-device", "ide-hd,drive=sata,bus=ide.0",
              "-fw_cfg", "name=opt/kosmos/home,string=" + HOME_GUID.lower(),
+             "-fw_cfg", "name=opt/kosmos/doortest,string=all",
              "-fw_cfg", "name=opt/kosmos/sandboxes,string=" + SANDBOXES_GUID]
     telnet, web = scratch.port(), scratch.port()
     guest = S.boot(image, telnet, web, extra=extra)

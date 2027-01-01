@@ -112,6 +112,21 @@ print("CON" .. "FINED done")
 UNASKED = {"window": "-- kosmos: application\n", "all": "-- kosmos: folders all\n"}
 
 
+# The doors a program on the disk has, by what it declares (`C7`): none
+# unasked, and never the raw disks or USB, which are Kosmos's own programs'.
+DOORS = {"plain": ("", ""), "asks": ("-- kosmos: needs blocks usb doors discovery\n", "/Discovery")}
+
+DOOR = """local had = {}
+for _, p in ipairs{ "/Devices/blocks", "/Devices/disks", "/Devices/usb", "/Devices/gpu", "/Devices/wifi",
+                    "/Discovery", "/Models", "/Sandboxes" } do
+  for _, m in ipairs(fs.mounts()) do
+    if (type(m) == "table" and (m.prefix or m.path or m[1]) or m) == p then had[#had + 1] = p end
+  end
+end
+print("DOORS %s [" .. table.concat(had, " ") .. "]")
+"""
+
+
 # What each asks the window manager to do for it. The program that declares
 # nothing gets all of them done.
 ASKED = [
@@ -251,6 +266,9 @@ def main():
     for name, line in UNASKED.items():
         put("/Home/%s.lua" % name, line + 'print("UNASKED", "%s", fs.read("/Home/Private/secret.txt") and "can" or "cannot")\n' % name)
 
+    for name, (line, _) in DOORS.items():
+        put("/Home/%s.lua" % name, line + DOOR % name)
+
     put("/Home/Album/one.txt", "one")
     put("/Home/Album/two.txt", "two")
     put("/Home/alone.txt", "alone")
@@ -293,6 +311,11 @@ def main():
             guest.type("run /Home/%s.lua" % name)
             guest.wait_for("(%s) ended" % name, "%s's end" % name, since)
 
+        for name in DOORS:
+            since = len(guest.seen)
+            guest.type("run /Home/%s.lua" % name)
+            guest.wait_for("(%s) ended" % name, "%s's end" % name, since)
+
         # The desktop takes the keyboard, so they are started first.
         guest.type("run /Home/heldasks.lua &")
         time.sleep(0.5)
@@ -327,6 +350,12 @@ def main():
 
     fails = ["%s declares its folders and the image does not say so" % at
              for at in sorted(set(re.findall(r"^UNSAID (\S+)", first, re.M)))]
+
+    for name, (_, due) in DOORS.items():
+        got = re.search(r"^DOORS %s \[(.*?)\]" % name, first, re.M)
+
+        if not got or got.group(1) != due:
+            fails.append("the program `%s` has the doors %r, where %r was due" % (name, got and got.group(1), due))
 
     for name in UNASKED:
         if not re.search(r"^UNASKED\s+%s\s+cannot" % name, first, re.M):
@@ -363,12 +392,12 @@ def main():
 
     if fails:
         print("\n".join("  " + f for f in fails))
-        print("FAIL: %d of %d" % (len(fails), len(UNASKED) + len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
+        print("FAIL: %d of %d" % (len(fails), len(DOORS) + len(UNASKED) + len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1))
         sys.exit(1)
 
     print("PASS: %d checks: a program held to its folders reaches those alone, one that declares "
           "none reaches them all, and the image says the folders of all %d that declare them"
-          % (len(UNASKED) + len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
+          % (len(DOORS) + len(UNASKED) + len(BESIDE) + 2 * len(CASES) + 2 * len(ASKED) + 2 + len(declared()) + 1, len(declared())))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 -- kosmos: copies nothing
 -- kosmos: icon deskbar
 -- kosmos: name Deskbar
--- kosmos: needs screen network vpn bluetooth
+-- kosmos: needs screen network vpn bluetooth usb gpu wifi
 -- kosmos: folders all
 -- The Deskbar: the strip across the top, and everything you reach from it.
 --

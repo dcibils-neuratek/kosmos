@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs blocks
 -- The drives inside this machine, and their partitions.
 --
 --   disks            every SATA disk: its size, and each partition's

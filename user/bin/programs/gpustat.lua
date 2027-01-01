@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: folders none
+-- kosmos: needs gpu
 -- What the GPU is doing, and who holds its memory.
 --
 --   gpustat           over one second

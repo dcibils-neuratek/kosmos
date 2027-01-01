@@ -5,6 +5,7 @@
 -- kosmos: section System
 -- kosmos: about How Kosmos shares its processors, drawn as it happens
 -- kosmos: folders none
+-- kosmos: needs gpu
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --
 -- How Kosmos shares its processors, shown so a person can see it.

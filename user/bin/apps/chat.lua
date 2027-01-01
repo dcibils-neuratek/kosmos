@@ -9,6 +9,7 @@
 -- kosmos: opens chat
 -- kosmos: place private | Join a private server | invitation irc
 -- kosmos: folders Chat
+-- kosmos: needs discovery
 --
 -- Chat: IRC, in a window (`docs/irc.md`, C3 and C4; the drawing is
 -- `docs/irc.html`).

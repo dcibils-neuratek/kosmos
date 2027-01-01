@@ -8,6 +8,7 @@
 -- kosmos: depends alpine
 -- kosmos: opens exe msi
 -- kosmos: folders Sandboxes/Images read, Sandboxes/windows, Sandboxes/windows.img, Sandboxes/windows.img.ready, Downloads, Deskbar/Windows, Preferences/startup
+-- kosmos: needs sandboxes
 -- **Windows programs in a Kosmos window** (`docs/windows.md`,
 -- `docs/windows.html`): Wine in a Linux sandbox of its own, its desktop
 -- shown here. The sandbox, its setup and its screen are Linux's and

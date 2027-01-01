@@ -6,7 +6,7 @@
 -- kosmos: name Preferences
 -- kosmos: section System
 -- kosmos: about The look, the sound, the keys and the rest of Kosmos, set
--- kosmos: needs network
+-- kosmos: needs network blocks usb gpu wifi
 -- kosmos: words settings options
 -- kosmos: folders Preferences, Wallpapers, Photos read, Apps read, System/Apps read
 -- One place to configure Kosmos, divided by part.

@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: needs gpu
 -- kosmos: copies text
 -- kosmos: pastes text
 -- kosmos: icon fractal

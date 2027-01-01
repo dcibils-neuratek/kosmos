@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network profile processes audio services login ssh
+-- kosmos: needs network profile processes audio services login ssh doors
 -- sshd: this machine's command line over SSH (`docs/ssh.md`, S4).
 --
 --   sshd            on port 22

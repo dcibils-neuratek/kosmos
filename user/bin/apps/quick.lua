@@ -5,7 +5,7 @@
 -- kosmos: name Quick Settings
 -- kosmos: section none
 -- kosmos: about The sound, the brightness and a few switches, under the strip
--- kosmos: needs screen bluetooth vpn keyring-wifi
+-- kosmos: needs screen bluetooth vpn keyring-wifi usb gpu wifi
 -- kosmos: folders Preferences/notifications, Preferences/VPN read, Preferences/vpn-on
 --
 -- quick: quick settings, a panel under the strip's indicators

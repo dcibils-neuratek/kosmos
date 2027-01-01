@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs blocks
 -- diagnose: what a diagnosis of this machine needs, in one file.
 --
 --   diagnose             to /Home/diagnose.txt

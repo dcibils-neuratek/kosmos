@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
 -- kosmos: name GPU Pattern
+-- kosmos: needs gpu
 --
 -- Lesson 15 of the IDE's tutorial, finished: a moving pattern, every one of
 -- its 640 by 400 pixels computed by a kernel on the GPU - a thread for
