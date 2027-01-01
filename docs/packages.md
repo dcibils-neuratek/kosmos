@@ -256,6 +256,27 @@ Only x86-64 runs the tests for now (`CLAUDE.md`).
    - **Left**: Diego makes the key (`--new-key`), chooses the packages, and
      puts them up. Then it is tried against GitHub itself.
 
+8. **P8 - bundles, and Essentials shipped with Kosmos** (Diego, 1 January
+   2027; `release1.md` R1-34, drawn in `bundles.html`). Not built.
+   - **Why**: an update from Kosmos Launcher replaces the system and leaves
+     the disk, so the apps on it stay old. Since 0.12.568 an older Music
+     can't see its songs.
+   - **A bundle** is a package of kind `bundle` with no files, whose
+     `depends` names what it brings. Removing one of its apps does not break
+     it, and Kosmos remembers that a person removed it. Three to start:
+     Essentials, Games and Developer.
+   - **Under Kosmos Launcher** Essentials is a second, read-only disk that
+     belongs to one version. The apps run from it, so nothing is installed,
+     and Go Back changes both. It needs a new Launcher, and a place in
+     `/Kosmos/Apps` for apps on that disk.
+   - **On a PC** the start-up partition has no room: two places of 80 MB, and
+     Essentials is 115 MB packed. They go on the disk that holds `/Home`,
+     beside the ones in use, and change over with the restart.
+   - **Not inside the image**: it is 50 MB and stays in memory. WebKit alone
+     is 276 MB unpacked.
+   - **When they are missing**, a banner offers them with one button. Kosmos
+     compares the disk with a list in the image, so it contacts nobody first.
+
 ## The stamp - held, to discuss
 
 **Held on 22 November 2026** (Diego: "not sure, lets discuss this later and
