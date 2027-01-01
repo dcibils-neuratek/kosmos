@@ -96,6 +96,76 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try store.load(kept.folder).record.version, KosmosVersion("0.12.205"))
     }
 
+    /// A zip holding a list that names its version.
+    func essentials(_ version: String) throws -> URL {
+        let from = root.appendingPathComponent("from-\(version)")
+        try FileManager.default.createDirectory(at: from, withIntermediateDirectories: true)
+        try Data("apps \(version)".utf8).write(to: from.appendingPathComponent("index.txt"))
+        let zip = root.appendingPathComponent("essentials-\(version).zip")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        p.arguments = ["-c", "-k", from.path, zip.path]
+        try p.run(); p.waitUntilExit()
+        return zip
+    }
+
+    func testEssentialsFollowTheKernel() throws {
+        func apps(_ folder: URL) -> String? { try? String(contentsOf: folder.appendingPathComponent("index.txt"), encoding: .utf8) }
+        let old = try release("0.12.570")
+        let new = try release("0.12.571")
+        let newer = try release("0.12.572")
+        var m = try store.create(settings: MachineSettings(name: "E"), version: KosmosVersion("0.12.570"),
+                                 kernel: old.kernel, homeGz: old.home)
+        XCTAssertNil(apps(m.essentials))
+
+        m = try store.update(m, kernel: new.kernel, essentials: try essentials("571"), version: KosmosVersion("0.12.571")!)
+        XCTAssertEqual(apps(m.essentials), "apps 571")
+        m = try store.keepUpdate(m)
+        m = try store.update(m, kernel: newer.kernel, essentials: try essentials("572"), version: KosmosVersion("0.12.572")!)
+        XCTAssertEqual(apps(m.essentials), "apps 572")
+        XCTAssertEqual(apps(m.previousEssentials), "apps 571")
+
+        m = try store.goBack(m)
+        XCTAssertEqual(apps(m.essentials), "apps 571")
+        XCTAssertNil(apps(m.previousEssentials))
+
+        // A damaged file changes nothing.
+        let broken = root.appendingPathComponent("broken.zip")
+        try Data("no zip".utf8).write(to: broken)
+        XCTAssertThrowsError(try store.update(m, kernel: newer.kernel, essentials: broken,
+                                              version: KosmosVersion("0.12.572")!))
+        XCTAssertEqual(apps(m.essentials), "apps 571")
+        XCTAssertEqual(try String(contentsOf: m.kernel, encoding: .utf8), "kernel 0.12.571")
+    }
+
+    func testEssentialsServer() async throws {
+        let folder = root.appendingPathComponent("served")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let body = Data((0..<700_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        try body.write(to: folder.appendingPathComponent("music.zip"))
+        try Data("private".utf8).write(to: root.appendingPathComponent("secret"))
+        let server = try EssentialsServer(folder: folder)
+        defer { server.close() }
+
+        func get(_ path: String, from: Int? = nil) async throws -> (Int, Data) {
+            var r = URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/\(path)")!)
+            if let from { r.setValue("bytes=\(from)-", forHTTPHeaderField: "Range") }
+            let (d, a) = try await URLSession(configuration: .ephemeral).data(for: r)
+            return ((a as! HTTPURLResponse).statusCode, d)
+        }
+
+        let whole = try await get("music.zip")
+        XCTAssertEqual(whole.0, 200); XCTAssertEqual(whole.1, body)
+        let rest = try await get("music.zip", from: 699_990)
+        XCTAssertEqual(rest.0, 206); XCTAssertEqual(rest.1, body.suffix(10))
+        let past = try await get("music.zip", from: 700_000)
+        XCTAssertEqual(past.0, 416)
+        for outside in ["..%2Fsecret", "%2e%2e/secret", "nothing", ""] {
+            let a = try await get(outside)
+            XCTAssertEqual(a.0, 404, outside)
+        }
+    }
+
     func testAfterARunThatReachedTheDesktop() throws {
         let old = try release("0.12.180")
         let new = try release("0.12.185")
@@ -145,7 +215,7 @@ final class StoreTests: XCTestCase {
                                     asset("kosmos-0.12.209-home-aarch64.img.gz"), asset("kosmos-0.12.209-home.img.gz"),
                                     asset("SHA256SUMS")])
         let files = ["kosmos-0.12.209-aarch64.elf": armKernel, "kosmos-0.12.209-x86_64.bin": x86Kernel]
-        XCTAssertEqual(both.kernels(for: [.aarch64, .x86_64, .aarch64]).map(\.name),
+        XCTAssertEqual(both.updateFiles(for: [.aarch64, .x86_64, .aarch64]).map(\.name),
                        ["kosmos-0.12.209-x86_64.bin", "kosmos-0.12.209-aarch64.elf"])
 
         let a = try store.update(arm, from: both, files: files)
@@ -157,7 +227,7 @@ final class StoreTests: XCTestCase {
         // and the machine is left as it was.
         let x86Only = Release(tag: "v0.12.210", version: KosmosVersion("0.12.210")!, title: "", notes: "",
                               published: nil, assets: [asset("kosmos-0.12.210-x86_64.bin"), asset("SHA256SUMS")])
-        XCTAssertEqual(x86Only.kernels(for: [.aarch64]), [])
+        XCTAssertEqual(x86Only.updateFiles(for: [.aarch64]), [])
         XCTAssertThrowsError(try store.update(a, from: x86Only, files: ["kosmos-0.12.210-x86_64.bin": x86Kernel])) {
             XCTAssertEqual(($0 as? StoreError).map { "\($0.localizedDescription)" },
                            "Kosmos 0.12.210 has no ARM build, so there is no update for this machine.")

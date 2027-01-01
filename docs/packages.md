@@ -257,7 +257,7 @@ Only x86-64 runs the tests for now (`CLAUDE.md`).
      puts them up. Then it is tried against GitHub itself.
 
 8. **P8 - bundles, and Essentials shipped with Kosmos** (Diego, 1 January
-   2027; `release1.md` R1-34, drawn in `bundles.html`). Not built.
+   2027; `release1.md` R1-34, drawn in `bundles.html`). Being built.
    - **Why**: an update from Kosmos Launcher replaces the system and leaves
      the disk, so the apps on it stay old. Since 0.12.568 an older Music
      can't see its songs.
@@ -265,17 +265,37 @@ Only x86-64 runs the tests for now (`CLAUDE.md`).
      `depends` names what it brings. Removing one of its apps does not break
      it, and Kosmos remembers that a person removed it. Three to start:
      Essentials, Games and Developer.
-   - **Under Kosmos Launcher** Essentials is a second, read-only disk that
-     belongs to one version. The apps run from it, so nothing is installed,
-     and Go Back changes both. It needs a new Launcher, and a place in
-     `/Kosmos/Apps` for apps on that disk.
-   - **On a PC** the start-up partition has no room: two places of 80 MB, and
-     Essentials is 115 MB packed. They go on the disk that holds `/Home`,
-     beside the ones in use, and change over with the restart.
-   - **Not inside the image**: it is 50 MB and stays in memory. WebKit alone
-     is 276 MB unpacked.
-   - **When they are missing**, a banner offers them with one button. Kosmos
-     compares the disk with a list in the image, so it contacts nobody first.
+   - **One image, ready to use** (Diego, the same day: "a ready to use image
+     with os and apps"). A PC's stick image holds Kosmos and Essentials in one
+     file and needs no internet. Each release publishes one, with no file of
+     a person's on it. `--keep-home` today changes the system and leaves the
+     apps, so it has to bring Essentials too.
+   - **Under Kosmos Launcher** a new machine's disk has Essentials. For an
+     update the Launcher fetches `kosmos-VERSION-essentials-ARCH.zip` with the
+     system, keeps it beside the system file, and hands it to the machine at
+     `opt/kosmos/essentials`. `systemapps` installs from there at login, with
+     no internet. Go Back hands out the earlier set.
+     - The first plan was a second, read-only disk. ARM's board drives one
+       disk, and the login update already did everything else.
+   - **A PC that updates itself** fetches Essentials with the system. The
+     start-up partition has no room: two places of 80 MB, and Essentials is
+     115 MB packed. They go on the disk that holds `/Home`, beside the ones in
+     use, and change over with the restart.
+   - **Outside the system file**: it is 50 MB and stays in memory. WebKit
+     alone is 276 MB unpacked. A read-only system disk, with Kosmos and its
+     apps in one image, is a question for the installer.
+   - **When they are missing**, a release offers them in a notification with
+     one button. It reads the disk and asks no server first.
+
+9. **P9 - Kosmos and its apps kept up to date** (Diego, 1 January 2027: "once
+   run it checks for updates on os and apps", "if there is any it will
+   download them all and update", "keep them updated and safe"). A release
+   asks the released packages' signed list when it starts and once a day. It
+   downloads everything newer, checks it and updates the apps. A new Kosmos
+   goes on the stick's other place (`selfupdate.md`), and the person presses
+   Restart. The request names nothing about the person. Preferences has a
+   switch for it. Under Kosmos Launcher the system file is the Mac's, so the
+   Launcher updates Kosmos and Kosmos updates its apps. Not built.
 
 ## The stamp - held, to discuss
 

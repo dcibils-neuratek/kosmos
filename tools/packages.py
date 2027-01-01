@@ -47,6 +47,8 @@ import installed as I                                         # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "packages")
 
+ESSENTIALS = "essentials"     # the first of `packages.BUNDLES` in packages.lua
+
 # **A sandbox's image** (`docs/sandboxes.md` S1): Alpine Linux's kernel and
 # an initramfs of its userland, made by `tools/alpine.py` from Alpine's
 # published files and installed where `sandbox` and the Sandboxes window
@@ -206,6 +208,31 @@ def manifest(facts, pairs):
     return "# Made by tools/packages.py; a line a fact.\n" + facts_text(facts) + "".join(lines)
 
 
+def bundles(built):
+    """The facts of each bundle, from `packages.BUNDLES` in packages.lua,
+    less what is not in `built`."""
+    with open(os.path.join(ROOT, "user", "lib", "packages.lua"), encoding="utf-8") as f:
+        text = f.read()
+
+    for name, title, about, brings in re.findall(
+            r'\{ name = "([\w-]+)", title = "([^"]+)", about = "([^"]+)",\s+brings = "([^"]+)"', text):
+        here = [n for n in brings.split() if n in built]
+
+        if here:
+            yield {"name": name, "title": title, "kind": "bundle", "about": about,
+                   "version": version(), "build": build_name(), "protocols": stamp(),
+                   "into": "/Home/System/Bundles/" + name, "depends": " ".join(here)}
+
+
+def write_index(made, path):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# The packages, a paragraph each; tools/packages.py.\n")
+
+        for facts in made:
+            f.write("\n" + facts_text(facts) + "%-11s %s\n" % ("zip", facts["zip"])
+                    + "%-11s %s\n" % ("sha256", facts["sha256"]))
+
+
 def make(facts, folder, pairs):
     """One package: `pairs` of (here, path inside), and its manifest, zipped
     under `folder/` so the folder is the zip's one top folder."""
@@ -345,12 +372,17 @@ def build(home, only=None, arch="x86_64"):
                          [(os.path.join(alpine, f), f) for f in ("Image", "initramfs", "modloop")])
 
 
-    with open(os.path.join(OUT, "index.txt"), "w") as f:
-        f.write("# The packages, a paragraph each; tools/packages.py.\n")
+    # A bundle holds its manifest alone (`docs/packages.md` P8).
+    made += [make(facts, facts["title"], []) for facts in bundles({f["name"] for f in made})]
+    write_index(made, os.path.join(OUT, "index.txt"))
 
-        for facts in made:
-            f.write("\n" + facts_text(facts) + "%-11s %s\n" % ("zip", facts["zip"])
-                    + "%-11s %s\n" % ("sha256", facts["sha256"]))
+    # Essentials on their own, for a release to carry beside the system.
+    essentials = next((f for f in made if f["name"] == ESSENTIALS), None)
+
+    if essentials:
+        os.makedirs(os.path.join(OUT, ESSENTIALS), exist_ok=True)
+        inside = [ESSENTIALS] + essentials["depends"].split()
+        write_index([f for f in made if f["name"] in inside], os.path.join(OUT, ESSENTIALS, "index.txt"))
 
     for facts in made:
         print("packages: %-10s %8d KB  %s" % (facts["name"], facts["zip"] // 1024, facts["into"]))
@@ -362,6 +394,8 @@ def build(home, only=None, arch="x86_64"):
 
     if missing:
         raise SystemExit("packages: nothing is called " + ", ".join(missing))
+
+    return [facts["name"] for facts in made]
 
 
 def main():

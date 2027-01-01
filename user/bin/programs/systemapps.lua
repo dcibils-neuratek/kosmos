@@ -26,8 +26,12 @@
 -- build is installed from it - fetched to the disk, held to its manifest,
 -- swapped in by renames (`packages.install`).
 --
--- **Without a server** nothing can be brought, and a copy for other
--- protocols is said, since Kosmos refuses to start its image.
+-- **Under Kosmos Launcher** the server is the Launcher, which hands out the
+-- Essentials that came with this Kosmos (`opt/kosmos/essentials`).
+--
+-- **Without a server** a release offers the Essentials this disk lacks in a
+-- notification, and its button installs them. Any other build prints which
+-- copies it can't start.
 
 local files = use("/Kosmos/Libraries/files.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
@@ -43,12 +47,7 @@ local function say(line)
   print("systemapps: " .. line)
 end
 
--- The manifest a folder carries, or nil.
-local function on_disk(into)
-  local text = fs.read(files.join(into, "package.txt"))
-
-  return type(text) == "string" and packages.parse(text)[1] or nil
-end
+local on_disk = packages.in_folder
 
 -- Why the copy here is not the one to keep, or nil when it is: `p` is what
 -- the server offers, nil without one.
@@ -78,9 +77,50 @@ local function stale(m, p)
   return nil
 end
 
-local server = packages.server()
+-- "Music and Paint", "JetSki, Music and Paint".
+local function joined(names)
+  if #names < 2 then return names[1] or "" end
+
+  return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+end
+
+-- Offers the Essentials this disk lacks or has from an older Kosmos.
+local function offer_essentials()
+  local want = packages.essentials_wanted()
+  local apps = {}
+
+  for _, m in ipairs(want.older) do
+    if (m.section or "") ~= "" then apps[#apps + 1] = m.title or m.name end
+  end
+
+  if #want.older + #want.missing == 0 then return end
+
+  say(("offering Essentials: %d older, %d missing"):format(#want.older, #want.missing))
+
+  local title, body = "Kosmos can install its essential apps", "JetSki, Music, Video Player and Paint."
+
+  if #want.older > 0 then
+    title = "Your apps need an update"
+    body = #apps == 0 and "Some parts of them came with an older Kosmos."
+           or ("%s came with an older Kosmos."):format(joined(apps))
+  end
+
+  use("/Kosmos/Libraries/notify.lua").post{
+    title = title, body = body, alert = true,
+    actions = { { "Install", "pkg install essentials" } } }
+end
+
+local handed = packages.handed()
+local server = packages.server() or handed
 
 if not server then
+  local disk = fs.read("/Home/.super")
+
+  if use("/Kosmos/Libraries/deskbarmenu.lua").release() then
+    if disk and disk.formatted ~= false and disk.blocks then offer_essentials() end
+    return
+  end
+
   local folders = {}
 
   for _, entry in ipairs(fs.list(HERE) or {}) do
@@ -132,7 +172,7 @@ end
 local on_stick = ((use("/Kosmos/Libraries/selfupdate.lua").state() or {}).place or 0) ~= 0
 
 local function look_for_kosmos()
-  local kosmos = on_stick and packages.offer(server)
+  local kosmos = on_stick and server ~= handed and packages.offer(server)
 
   if not kosmos then return end
 
@@ -233,9 +273,19 @@ end
 -- Why `p`'s copy here is not the one to keep, or nil when it is - asked
 -- again of each just before it is fetched, since a click may have brought
 -- it meanwhile (`docs/updating.md`, question 2).
+local gone = packages.removed()
+
+-- Whether the Launcher's Essentials came in already. A person may have
+-- updated an app since, and that newer copy stays.
+local settled = server == handed and fs.read(packages.ESSENTIALS_FOR) == sys.build().version
+
 local function wanted(p)
+  if p.kind == "bundle" then return nil end
+
   if p.kind == "system" then
-    return p.into and stale(on_disk(p.into), p) or nil
+    if gone[p.name] then return nil end
+
+    return p.into and stale(on_disk(p.into), not settled and p or nil) or nil
   end
 
   local m = packages.installed(p.name)
@@ -250,10 +300,12 @@ for _, p in ipairs(list) do
 
   local reason = wanted(p)
 
-  if p.kind == "system" and p.into and not reason then
+  if p.kind == "system" and gone[p.name] then
+    say(p.name .. " stays out: the person removed it")
+  elseif p.kind == "system" and p.into and not reason then
     say(("%s is this build's, %s"):format(p.name, tostring(p.build)))
     old_copy(p)
-  elseif p.kind ~= "system" and packages.installed(p.name) and not reason then
+  elseif p.kind ~= "system" and p.kind ~= "bundle" and packages.installed(p.name) and not reason then
     say(("%s is the server's, %s"):format(p.name, tostring(p.version)))
   elseif reason and sys.protostamp and p.protocols ~= sys.protostamp then
     say(("%s here is %s, and the server's is for other protocols too (%s) - make "
@@ -495,7 +547,8 @@ if #left > 0 and notify_ok then
 else
   -- What came in, said once (`packages.announce`): Kosmos's own and the
   -- rest together.
-  packages.announce(brought, ", from " .. server .. ", for this build.")
+  packages.announce(brought, server ~= handed and ", from " .. server .. ", for this build." or nil)
+  if server == handed then packages.essentials_in() end
 end
 
 if failed then sys.exit(1) end

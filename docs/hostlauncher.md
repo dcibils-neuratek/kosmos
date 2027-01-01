@@ -376,6 +376,12 @@ Each step is checked before the next starts.
     update for that machine and leaves it as it was. The kernel is kept as
     `kernel.bin` for both, though an ARM one is an ELF: QEMU's `-kernel`
     reads either, and one name keeps updates and Go Back the same.
+12. **H12, Essentials with an update** (Kosmos Launcher 0.3.0, 1 January
+    2027, `packages.md` P8). An update downloads the release's Essentials
+    with the kernel and keeps them in the machine's folder, with the earlier
+    set beside them for Go Back. While a machine runs, a small server on the
+    Mac's loopback hands them to it (`opt/kosmos/essentials`). Kosmos checks
+    their signature. The Windows launcher does not have this yet.
 
     The command line is `run-kosmos-arm.sh`'s, and the test runs that
     script as it runs the x86-64 one: `virt` with a GICv3, its devices on

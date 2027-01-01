@@ -19,6 +19,22 @@ public enum Unpack {
         return Int64(d[0]) | Int64(d[1]) << 8 | Int64(d[2]) << 16 | Int64(d[3]) << 24
     }
 
+    /// A zip's files into a new folder.
+    public static func unzip(_ source: URL, to folder: URL) throws {
+        let p = Process()
+        let errors = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        p.arguments = ["-x", "-k", source.path, folder.path]
+        p.standardError = errors
+        try p.run()
+        let said = errors.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else {
+            try? FileManager.default.removeItem(at: folder)
+            throw UnpackError.failed(String(decoding: said.prefix(300), as: UTF8.self))
+        }
+    }
+
     public static func gunzip(_ source: URL, to destination: URL,
                               progress: ((Double) -> Void)? = nil) throws {
         let fm = FileManager.default
@@ -77,7 +93,7 @@ public enum Unpack {
 public enum UnpackError: Error, LocalizedError {
     case failed(String)
     public var errorDescription: String? {
-        if case .failed(let why) = self { return "The home image could not be unpacked: \(why)" }
+        if case .failed(let why) = self { return "The launcher could not open the download: \(why)" }
         return nil
     }
 }

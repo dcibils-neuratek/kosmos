@@ -55,6 +55,13 @@ def main():
     offer("addon", *I.package("Addon", {"addon.txt": "needs base\n"},
                               dict(I.facts("addon", "Addon", "/Home/Apps/Addon"), depends="base")))
 
+    # A bundle of two (`docs/packages.md` P8), its zip never asked for.
+    for name in ("one", "two"):
+        offer(name, *I.package(name.title(), {name + ".txt": name + "\n"},
+                               I.facts(name, name.title(), "/Home/Apps/" + name.title())))
+    offer("pair", b"", dict(I.facts("pair", "Pair", "/Home/System/Bundles/pair"),
+                            kind="bundle", depends="one two", bytes=0))
+
     def index():
         return "".join("\n" + I.P.facts_text(f) + "zip         %d\n" % f["zip"]
                        for f in offered.values()).encode()
@@ -139,7 +146,7 @@ def main():
 
         ox, oy = (int(v) for v in m.groups())
         listed = said("packages: listed ", start, 30)
-        check(listed == "3 from 10.0.2.2:%d" % port, "the window did not list three packages: %r" % listed)
+        check(listed == "6 from 10.0.2.2:%d" % port, "the window did not list its six packages: %r" % listed)
 
         width, height, _ = R.pixel_reader(guest.screendump())
 
@@ -278,7 +285,7 @@ def main():
             # "the others still installed" (testing.md 18.589, 18.615).
             after = guest.seen.find("packages: done ", mark)
             states = said("packages: states ", after if after >= 0 else mark, 30)
-            check(states == "hello=update 2.0, base=absent, addon=absent",
+            check(states == "hello=update 2.0, base=absent, addon=absent, one=absent, two=absent, pair=absent",
                   "after removing, the window does not read hello 2.0 installed with 3.0 offered "
                   "and the others absent: %r" % states)
 
@@ -302,6 +309,45 @@ def main():
         states = said("packages: states ", at if at >= 0 else mark, 30)
         check(states is not None and states.startswith("hello=update 2.0"),
               "after the failed update hello is not still 2.0: %r" % states)
+
+        # **A bundle**: one press brings both of its packages.
+        mark = len(guest.seen)
+        pair = button_at(failed_rows, "pair")
+        if pair:
+            click(ox + pair[0], oy + pair[1])
+        check(said("packages: pressed ", mark, 10) == "Install on pair", "the bundle's row had no Install")
+        finished = done(mark)
+        check(finished is not None and finished.startswith("ok"),
+              "installing the bundle did not finish well: %r" % finished)
+        at = guest.seen.find("packages: done ", mark)
+        states = said("packages: states ", at if at >= 0 else mark, 30)
+        check(states is not None and states.endswith("one=installed 1.0, two=installed 1.0, pair=installed"),
+              "the bundle did not bring its two packages: %r" % states)
+
+        # One of them removed stays out, and the bundle is still whole.
+        here = rows(mark, lambda r: "two" in r and label(r, "two") is None)
+        mark = len(guest.seen)
+        if "two" in here:
+            click(ox + here["two"][0][0], oy + here["two"][0][1])
+        have = buttons(mark, remove)
+        if remove in have:
+            click(ox + have[remove][0], oy + have[remove][1])
+        asked = sheet(mark, "Remove Two?")
+        if "Remove" in asked:
+            click(ox + asked["Remove"][0], oy + asked["Remove"][1])
+        finished = done(mark)
+        at = guest.seen.find("packages: done ", mark)
+        states = said("packages: states ", at if at >= 0 else mark, 30)
+        check(states is not None and states.endswith("one=installed 1.0, two=absent, pair=installed"),
+              "a package the person removed still counts against its bundle: %r" % states)
+
+        bundle = rows(mark, lambda r: "pair" in r)
+        mark = len(guest.seen)
+        if "pair" in bundle:
+            click(ox + bundle["pair"][0][0], oy + bundle["pair"][0][1])
+            time.sleep(1.5)
+        with open(os.path.join("build", "gate", "x86-packages-bundle.ppm"), "wb") as f:
+            f.write(guest.screendump())
 
         # **Made larger, the window lays itself out at its new size** (Diego,
         # 1 December 2026: "packages app still wont resize correctly when
@@ -356,7 +402,7 @@ def main():
           "sections; Update on a row ran pkg in its own process and followed its report to "
           "2.0; Install asked in a sheet with the dependency beside it and installed both; "
           "Remove... in the details asked to take what needs it and removed both; a damaged "
-          "update failed as damaged with Try Again on its row; made larger, it laid itself "
+          "update failed as damaged with Try Again on its row; a bundle brought both of its packages; made larger, it laid itself "
           "out at the new size)" % checks)
     return 0
 

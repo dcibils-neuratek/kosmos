@@ -1,3 +1,9 @@
+0.12.571  1 January 2027
+Essentials: JetSki, Music, Video Player and Paint now arrive with each new Kosmos.
+    Kosmos Launcher downloads them with the system and Kosmos puts them in place at login, with no internet.
+Packages: bundles install several apps with one press.
+    There are three: Essentials, Games and Developer. Kosmos remembers an app you remove and leaves it out.
+
 0.12.570  1 January 2027
 JetSki: a page no longer stops by itself when two parts of it let go of memory at once
     The fault was in Nebula, so any program with several threads could meet it.

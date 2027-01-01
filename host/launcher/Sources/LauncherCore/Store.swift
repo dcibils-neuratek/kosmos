@@ -10,6 +10,9 @@
 //                     and Go Back the same for both
 //   kernel.previous   the one before an update, until the new one has
 //                     reached the desktop once
+//   essentials/       the apps that came with this version, which Kosmos
+//                     takes onto its disk (Essentials.swift)
+//   essentials.previous/   the ones that came with kernel.previous
 //   home.img          the disk that is /Home
 //   screen.png        its screen, as QEMU last showed it
 //
@@ -77,6 +80,8 @@ public struct Machine: Identifiable, Equatable, Sendable {
     public var name: String { record.settings.name }
     public var kernel: URL { folder.appendingPathComponent("kernel.bin") }
     public var previousKernel: URL { folder.appendingPathComponent("kernel.previous") }
+    public var essentials: URL { folder.appendingPathComponent("essentials", isDirectory: true) }
+    public var previousEssentials: URL { folder.appendingPathComponent("essentials.previous", isDirectory: true) }
     public var home: URL { folder.appendingPathComponent("home.img") }
     public var screen: URL { folder.appendingPathComponent("screen.png") }
     public var recordURL: URL { folder.appendingPathComponent("machine.json") }
@@ -212,12 +217,22 @@ public struct Store: Sendable {
         return out as URL?
     }
 
-    /// H6: a new kernel in, the old one kept as `kernel.previous`, /Home
-    /// not touched.
-    public func update(_ m: Machine, kernel newKernel: URL, version: KosmosVersion) throws -> Machine {
+    /// H6: a new kernel in with its Essentials, the old ones kept as
+    /// `.previous`, /Home not touched. The Essentials unpack first, so a
+    /// damaged file changes nothing.
+    public func update(_ m: Machine, kernel newKernel: URL, essentials zip: URL? = nil,
+                       version: KosmosVersion) throws -> Machine {
         let fm = FileManager.default
         guard fm.fileExists(atPath: newKernel.path) else { throw StoreError.missing("The new kernel") }
         var m = m
+        let fresh = m.folder.appendingPathComponent("essentials.new", isDirectory: true)
+        try? fm.removeItem(at: fresh)
+        if let zip { try Unpack.unzip(zip, to: fresh) }
+
+        try? fm.removeItem(at: m.previousEssentials)
+        if fm.fileExists(atPath: m.essentials.path) { try fm.moveItem(at: m.essentials, to: m.previousEssentials) }
+        if zip != nil { try fm.moveItem(at: fresh, to: m.essentials) }
+
         try? fm.removeItem(at: m.previousKernel)
         if fm.fileExists(atPath: m.kernel.path) {
             try fm.moveItem(at: m.kernel, to: m.previousKernel)
@@ -235,16 +250,22 @@ public struct Store: Sendable {
         let arch = m.record.settings.architecture
         guard let k = r.kernel(for: arch) else { throw StoreError.noBuild(arch, r.version) }
         guard let url = files[k.name] else { throw StoreError.missing(k.name) }
-        return try update(m, kernel: url, version: r.version)
+        let essentials = r.essentials(for: arch)
+        if let e = essentials, files[e.name] == nil { throw StoreError.missing(e.name) }
+        return try update(m, kernel: url, essentials: essentials.flatMap { files[$0.name] }, version: r.version)
     }
 
-    /// Back to the kernel before the update.
+    /// Back to the kernel before the update, and its Essentials.
     public func goBack(_ m: Machine) throws -> Machine {
         let fm = FileManager.default
         guard m.canGoBack else { throw StoreError.nothingToGoBackTo }
         var m = m
         try? fm.removeItem(at: m.kernel)
         try fm.moveItem(at: m.previousKernel, to: m.kernel)
+        try? fm.removeItem(at: m.essentials)
+        if fm.fileExists(atPath: m.previousEssentials.path) {
+            try fm.moveItem(at: m.previousEssentials, to: m.essentials)
+        }
         m.record.version = m.record.previousVersion
         m.record.previousVersion = nil
         try save(m)
@@ -262,6 +283,7 @@ public struct Store: Sendable {
     public func keepUpdate(_ m: Machine) throws -> Machine {
         var m = m
         try? FileManager.default.removeItem(at: m.previousKernel)
+        try? FileManager.default.removeItem(at: m.previousEssentials)
         m.record.previousVersion = nil
         try save(m)
         return m

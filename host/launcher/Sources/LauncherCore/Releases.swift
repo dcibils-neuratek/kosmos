@@ -55,15 +55,23 @@ public struct Release: Equatable, Sendable {
         let end = arch == .x86_64 ? "-home.img.gz" : "-home-aarch64.img.gz"
         return asset { $0.hasPrefix("kosmos-") && $0.hasSuffix(end) }
     }
+    /// The apps that travel with this version, for a machine that has a disk
+    /// already (docs/packages.md P8). Releases before 0.12.571 have none.
+    public func essentials(for arch: Architecture) -> ReleaseAsset? {
+        asset { $0.hasPrefix("kosmos-") && $0.hasSuffix("-essentials-\(arch.rawValue).zip") }
+    }
     public var sums: ReleaseAsset? { asset { $0 == "SHA256SUMS" } }
 
     /// True when a new machine of this architecture can be made from it.
     public func has(_ arch: Architecture) -> Bool { kernel(for: arch) != nil && home(for: arch) != nil }
 
-    /// The kernels that update machines of these architectures: one for
-    /// each, x86-64 first, and none for an architecture it does not carry.
-    public func kernels(for archs: [Architecture]) -> [ReleaseAsset] {
-        Architecture.allCases.filter(archs.contains).compactMap { kernel(for: $0) }
+    /// The files that update machines of these architectures: each one's
+    /// kernel and Essentials, x86-64 first, and none for an architecture it
+    /// does not carry.
+    public func updateFiles(for archs: [Architecture]) -> [ReleaseAsset] {
+        Architecture.allCases.filter(archs.contains).flatMap { arch in
+            kernel(for: arch).map { [$0] + [essentials(for: arch)].compactMap { $0 } } ?? []
+        }
     }
 
     /// The architectures it carries, x86-64 first.
@@ -87,12 +95,11 @@ public struct Release: Equatable, Sendable {
     public func newMachineBytes(for arch: Architecture) -> Int64 {
         (kernel(for: arch)?.size ?? 0) + (home(for: arch)?.size ?? 0) + (sums?.size ?? 0)
     }
-    /// What updating a machine downloads: its architecture's kernel; /Home
-    /// is kept.
+    /// What updating a machine downloads. /Home is kept.
     public func updateBytes(for arch: Architecture) -> Int64 { updateBytes(for: [arch]) }
-    /// Updating machines of several architectures: a kernel each, one sums file.
+    /// Updating machines of several architectures, with one sums file.
     public func updateBytes(for archs: Set<Architecture>) -> Int64 {
-        archs.reduce(sums?.size ?? 0) { $0 + (kernel(for: $1)?.size ?? 0) }
+        updateFiles(for: Array(archs)).reduce(sums?.size ?? 0) { $0 + $1.size }
     }
 
     /// The notes' lines that are list items, for the "New since" list.

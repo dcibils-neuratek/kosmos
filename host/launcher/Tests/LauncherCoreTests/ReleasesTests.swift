@@ -138,6 +138,19 @@ final class ReleasesTests: XCTestCase {
         XCTAssertEqual(r.updateBytes(for: [.x86_64, .aarch64]), 49_009_944 + 40_000_000 + 271)
     }
 
+    func testEssentialsComeWithAnUpdate() throws {
+        func asset(_ n: String, _ size: Int64) -> ReleaseAsset {
+            ReleaseAsset(name: n, size: size, url: URL(string: "https://example.org/\(n)")!, digest: nil)
+        }
+        let r = Release(tag: "v0.12.571", version: KosmosVersion("0.12.571")!, title: "", notes: "", published: nil,
+                        assets: [asset("kosmos-0.12.571-x86_64.bin", 50), asset("kosmos-0.12.571-essentials-x86_64.zip", 115),
+                                 asset("kosmos-0.12.571-aarch64.elf", 40), asset("kosmos-0.12.571-essentials-aarch64.zip", 110),
+                                 asset("SHA256SUMS", 1)])
+        XCTAssertEqual(r.updateFiles(for: [.aarch64]).map(\.name),
+                       ["kosmos-0.12.571-aarch64.elf", "kosmos-0.12.571-essentials-aarch64.zip"])
+        XCTAssertEqual(r.updateBytes(for: [.x86_64, .aarch64]), 50 + 115 + 40 + 110 + 1)
+    }
+
     func testTheARMHomeIsNotTakenForTheX86One() throws {
         // Put first, so a matcher that took it would find it before the
         // x86-64 home.

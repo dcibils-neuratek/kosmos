@@ -160,17 +160,18 @@ enum CLI {
             guard args.count > 1 else { throw StoreError.missing("A machine's name") }
             let m = try machine(args[1])
             let r = try await Releases.latest()
-            guard let k = r.kernel(for: m.record.settings.architecture) else {
+            let arch = m.record.settings.architecture
+            guard r.kernel(for: arch) != nil else {
                 say("\(r.tag) has no \(m.record.settings.architecture.rawValue) kernel: there is no update for \(m.name)")
                 return
             }
             guard (m.record.version ?? KosmosVersion("0")!) < r.version else {
                 say("\(m.name) already has \(r.version)"); return
             }
-            let files = try await Fetch(release: r, cache: store.places.cache).run([k])
+            let files = try await Fetch(release: r, cache: store.places.cache).run(r.updateFiles(for: [arch]))
             let u = try store.update(m, from: r, files: files)
             say("\(u.name): \(u.record.previousVersion.map { "\($0)" } ?? "?") -> \(r.version), /Home kept; "
-                + (r.hasPackages ? "packages published" : "no packages published: installed applications may need reinstalling"))
+                + (r.essentials(for: arch) != nil ? "its apps came with it" : "this release has no apps with it: they may need reinstalling"))
         case "--go-back":
             guard args.count > 1 else { throw StoreError.missing("A machine's name") }
             let m = try store.goBack(try machine(args[1]))

@@ -68,10 +68,42 @@ packages.KEPT = "/Home/Packages"
 --
 packages.OFFERED = "/Home/System/offered.txt"
 
+-- The packages a person removed, a name a line. A bundle and the update at
+-- login leave these out until the person installs them again.
+packages.REMOVED = "/Home/System/removed.txt"
+
+-- The Kosmos whose Essentials came in last. The same Essentials can serve two
+-- versions, so their own version can't say it.
+packages.ESSENTIALS_FOR = "/Home/System/essentials.txt"
+
+--
+-- The bundles (`docs/packages.md` P8). A bundle is a package of kind `bundle`
+-- with no files of its own, and what it brings is its `depends`.
+-- `tools/packages.py` reads this table, one bundle to two lines, and leaves
+-- out what it did not build. The first is Essentials, which every Kosmos
+-- should have and each release carries.
+--
+packages.BUNDLES = {
+  { name = "essentials", title = "Essentials", about = "The apps every Kosmos should have",
+    brings = "jetski webkit music media video paint ntfs" },
+  { name = "games", title = "Games", about = "Classic games, and a Super Nintendo for your own",
+    brings = "doom quake snes quake3" },
+  { name = "developer-tools", title = "Developer", about = "What you need to write programs in C and JavaScript",
+    brings = "developer jsc" },
+}
+
 -- The boot's package server, `opt/kosmos/packages` - the Mac, named by
 -- `make netboot` - or nil.
 function packages.server()
   local s = sys.boot and sys.boot("opt/kosmos/packages") or nil
+
+  return (type(s) == "string" and s ~= "") and s or nil
+end
+
+-- Where Kosmos Launcher hands this version's Essentials from, on the
+-- computer it runs on, or nil.
+function packages.handed()
+  local s = sys.boot and sys.boot("opt/kosmos/essentials") or nil
 
   return (type(s) == "string" and s ~= "") and s or nil
 end
@@ -114,14 +146,15 @@ end
 --
 -- The key a server's index has to be signed with, or nil when it needs no
 -- signature. A boot can name one (`opt/kosmos/packages-key`). A full address
--- always needs one, and a plain `address:port`, on the local network, does not.
+-- and Kosmos Launcher's always need one, and a plain `address:port`, on the
+-- local network, does not.
 --
 local function key_for(server)
   local named = sys.boot and sys.boot("opt/kosmos/packages-key")
 
   if type(named) == "string" and named ~= "" then return named end
 
-  return server:find("://", 1, true) and packages.KEY or nil
+  return (server:find("://", 1, true) or server == packages.handed()) and packages.KEY or nil
 end
 
 --
@@ -259,8 +292,11 @@ function packages.index(server)
 
   for _, p in ipairs(list) do by_name[p.name] = p end
 
-  files.make_folder(files.parent(packages.OFFERED))
-  fs.write(packages.OFFERED, text)
+  -- The Launcher hands out Essentials alone, and a menu offers more.
+  if server ~= packages.handed() then
+    files.make_folder(files.parent(packages.OFFERED))
+    fs.write(packages.OFFERED, text)
+  end
 
   return list, by_name
 end
@@ -283,6 +319,110 @@ function packages.installed(name)
   return { name = name, version = kept:gsub("%s+$", ""), files = {} }
 end
 
+-- What a person removed, as a set of names.
+function packages.removed()
+  local out = {}
+
+  for name in tostring(fs.read(packages.REMOVED) or ""):gmatch("%S+") do out[name] = true end
+
+  return out
+end
+
+-- Writes down that a person removed `name`, or that it is back.
+local function set_removed(name, gone)
+  local set, names = packages.removed(), {}
+
+  if (set[name] or false) == gone then return end
+
+  set[name] = gone or nil
+  for n in pairs(set) do names[#names + 1] = n end
+  table.sort(names)
+  files.make_folder(files.parent(packages.REMOVED))
+  fs.write(packages.REMOVED, #names > 0 and table.concat(names, "\n") .. "\n" or "")
+end
+
+local function by_kept_name()
+  local out = {}
+
+  for _, q in ipairs(packages.kept_index()) do out[q.name] = q end
+
+  return out
+end
+
+--
+-- What bundle `p` still has to bring: each package it names that is not here
+-- as the server offers it, and that the person did not remove. `by_name` is
+-- the index's, the kept one when not given.
+--
+function packages.missing(p, by_name)
+  local gone, out = packages.removed(), {}
+
+  by_name = by_name or by_kept_name()
+
+  for name in p.depends:gmatch("%S+") do
+    local q = by_name[name]
+
+    if q and not gone[name] and not packages.current(q) then out[#out + 1] = q end
+  end
+
+  return out
+end
+
+-- Writes down that this Kosmos has its Essentials.
+function packages.essentials_in()
+  files.make_folder(files.parent(packages.ESSENTIALS_FOR))
+  fs.write(packages.ESSENTIALS_FOR, sys.build().version)
+end
+
+-- The manifest in the folder `into`, or nil.
+function packages.in_folder(into)
+  local text = fs.read(files.join(into, "package.txt"))
+
+  return type(text) == "string" and packages.parse(text)[1] or nil
+end
+
+-- Kosmos's own packages on this disk, by name, from the manifest in each
+-- folder. A stick's build lays them without a record in `packages.KEPT`.
+local function own()
+  local out = {}
+
+  for _, root in ipairs{ "/Home/System/Apps", "/Home/System" } do
+    for _, entry in ipairs(fs.list(root) or {}) do
+      local m = packages.in_folder(files.join(root, tostring(type(entry) == "table" and entry.name or entry)))
+
+      if m and m.name then out[m.name] = m end
+    end
+  end
+
+  return out
+end
+
+--
+-- The Essentials this disk lacks or has from an older Kosmos, less what the
+-- person removed: names in `missing`, manifests in `older`. It asks no
+-- server.
+--
+function packages.essentials_wanted()
+  local gone, here, out = packages.removed(), own(), { missing = {}, older = {} }
+  local this = sys.build().version
+
+  for name in packages.BUNDLES[1].brings:gmatch("%S+") do
+    local m = here[name]
+
+    if gone[name] then
+      -- Left out.
+    elseif not m then
+      out.missing[#out.missing + 1] = name
+    elseif lib("update").newer(this, m.version) or (sys.protostamp and m.protocols ~= sys.protostamp) then
+      out.older[#out.older + 1] = m
+    end
+  end
+
+  if fs.read(packages.ESSENTIALS_FOR) == this then out.older = {} end
+
+  return out
+end
+
 -- Whether what is installed is what is offered. With a sum of their files
 -- on both, that and the protocols decide, so a package rebuilt the same by
 -- a later version or commit is not taken again. A package with no kept
@@ -292,6 +432,8 @@ function packages.current(p)
   if p.name == "kosmos" then
     return not lib("update").newer(p.version, sys.build().version) or lib("update").ready()
   end
+
+  if p.kind == "bundle" then return #packages.missing(p) == 0 end
 
   local m = packages.installed(p.name)
 
@@ -559,6 +701,7 @@ function packages.install_held(p, server, progress)
   fs.write(packages.KEPT .. "/" .. p.name, text)
   fs.setattr(packages.KEPT .. "/" .. p.name,
              { type = "package", version = manifest.version, installed = (clock.now() or {}).epoch })
+  set_removed(p.name, false)
   return true, manifest
 end
 
@@ -611,9 +754,14 @@ end
 -- given.
 --
 function packages.to_bring(p, by_name)
-  if not by_name then
-    by_name = {}
-    for _, q in ipairs(packages.kept_index()) do by_name[q.name] = q end
+  by_name = by_name or by_kept_name()
+
+  if p.kind == "bundle" then
+    local sum = 0
+
+    for _, q in ipairs(packages.missing(p, by_name)) do sum = sum + (q.zip or 0) end
+
+    return sum
   end
 
   local bytes = p.zip or 0
@@ -702,11 +850,14 @@ end
 --
 -- **What to install, in order**: each name and what it depends on, the
 -- dependencies first, each once - and nothing already installed at the
--- version offered unless it was asked for by name. Nil and why for a name or
--- a dependency the server does not offer, or a circle of them.
+-- version offered unless it was asked for by name. A bundle brings what it
+-- names, less what the person removed, and has nothing to install itself. Nil
+-- and why for a name or a dependency the server does not offer, or a circle
+-- of them.
 --
 function packages.plan(names, by_name)
   local out, placed, visiting = {}, {}, {}
+  local gone = packages.removed()
 
   local function visit(name, asked)
     if placed[name] then return true end
@@ -719,7 +870,8 @@ function packages.plan(names, by_name)
     visiting[name] = true
 
     for _, dep in ipairs(words_of(p.depends)) do
-      local ok, why = visit(dep, false)
+      local left_out = p.kind == "bundle" and gone[dep]
+      local ok, why = left_out or visit(dep, false)
 
       if not ok then return nil, ("%s needs %s: %s"):format(name, dep, why) end
     end
@@ -727,7 +879,7 @@ function packages.plan(names, by_name)
     visiting[name] = nil
     placed[name] = true
 
-    if asked or not packages.current(p) then out[#out + 1] = p end
+    if p.kind ~= "bundle" and (asked or not packages.current(p)) then out[#out + 1] = p end
 
     return true
   end
@@ -746,11 +898,7 @@ end
 function packages.whole(p)
   if not packages.current(p) then return false end
 
-  local by_name = {}
-
-  for _, q in ipairs(packages.kept_index()) do by_name[q.name] = q end
-
-  local plan = packages.plan({ p.name }, by_name)
+  local plan = packages.plan({ p.name }, by_kept_name())
 
   return plan == nil or #plan == 1
 end
@@ -942,7 +1090,7 @@ function packages.all_installed()
   for _, name in ipairs(fs.list(packages.KEPT) or {}) do
     local m = packages.installed(name)
 
-    if m then out[#out + 1] = m end
+    if m and m.kind ~= "bundle" then out[#out + 1] = m end
   end
 
   return out
@@ -1005,6 +1153,7 @@ function packages.remove(name)
   end
 
   delete(packages.KEPT .. "/" .. name)
+  set_removed(name, true)
   return true, m
 end
 
@@ -1189,12 +1338,14 @@ function packages.command(words, say, note)
 
     for _, p in ipairs(list) do
       local m = packages.installed(p.name)
-      local state = not m and "not installed"
+      local state = p.kind == "bundle" and (#packages.missing(p, by_name) == 0 and "installed"
+                                            or #packages.missing(p, by_name) .. " to install")
+                    or not m and "not installed"
                     or packages.current(p) and "installed"
                     or ("%s installed, %s here"):format(m.version, p.version)
-      local deps = p.depends ~= "" and (" - depends on " .. p.depends) or ""
+      local deps = p.depends ~= "" and ((p.kind == "bundle" and " - brings " or " - depends on ") .. p.depends) or ""
 
-      say(("  %-10s %-16s %9s  %s%s - %s"):format(p.name, p.title, files.size(p.zip),
+      say(("  %-10s %-16s %9s  %s%s - %s"):format(p.name, p.title, files.size(p.kind == "bundle" and packages.to_bring(p, by_name) or p.zip),
                                                 state, deps, p.about))
     end
 
@@ -1229,9 +1380,22 @@ function packages.command(words, say, note)
 
   if not plan then say(why) return false end
 
+  if #plan == 0 then
+    for _, n in ipairs(names) do if n == "essentials" then packages.essentials_in() end end
+
+    say("everything in " .. table.concat(names, ", ") .. " is here")
+    return true
+  end
+
   local asked = {}
 
-  for _, n in ipairs(names) do asked[n] = true end
+  for _, n in ipairs(names) do
+    asked[n] = true
+
+    if by_name[n].kind == "bundle" then
+      for dep in by_name[n].depends:gmatch("%S+") do asked[dep] = true end
+    end
+  end
 
   for _, p in ipairs(plan) do
     if not asked[p.name] then say(("%s first: another package needs it"):format(p.name)) end
@@ -1299,6 +1463,8 @@ function packages.command(words, say, note)
   if #left > 0 and #left < #plan then
     say("not updated: " .. table.concat(left, ", "))
   end
+
+  if all and asked.essentials then packages.essentials_in() end
 
   return all, brought
 end

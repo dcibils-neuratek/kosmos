@@ -2718,6 +2718,11 @@ for - this one's failures among them - and the race between an install
 `systemapps` is making and one a click asks for, of the same package,
 closed: one waits for the other.
 
+**Bundles, and Essentials shipped with Kosmos** (agreed 1 January 2027,
+`docs/packages.md` P8, `release1.md` R1-34, being built). **Then Kosmos
+and its apps kept up to date**, checked at the start and once a day (P9,
+R1-35).
+
 **`x86-film-load` runs dry on a busy host** (seen 27 and 28 November 2026,
 `testing.md` 18.1033 and 18.1036's gates). "the kit's input ran dry 1
 times" in four seconds under the four display-band spinners, while the

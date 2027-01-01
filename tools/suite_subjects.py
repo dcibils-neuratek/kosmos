@@ -968,6 +968,9 @@ suite("x86-install", "app", ["program:install", "program:pkg", "lib:packages.lua
 suite("x86-packages", "app", ["app:packages", "program:pkg", "lib:packages.lua", "lib:zip.lua",
                               "lib:http.lua"],
       "run_packages.py: the Packages window - update, install with a dependency, remove")
+suite("x86-essentials", "app", ["program:systemapps", "program:pkg", "lib:packages.lua", "lib:notify.lua",
+                                "files:tools/run_install.py", "files:tools/packages.py"],
+      "run_essentials.py: a release offers Essentials; the Launcher's come in signed; a removed app stays out")
 suite("x86-packages-signed", "app", ["app:packages", "program:pkg", "lib:packages.lua", "lib:download.lua", "lib:http.lua",
       "kit:crypto", "files:tools/run_install.py", "files:tools/packages.py", "files:tools/signfile.c"],
       "run_packagessigned.py: a signed index accepted, and a changed list, a missing signature and a swapped zip refused")

@@ -194,7 +194,7 @@ th { font-family: var(--display); font-weight: 600; }
 <h2>How Essentials arrive</h2>
 <table>
 <tr><th>Where Kosmos runs</th><th>A new machine</th><th>An update</th></tr>
-<tr><td><b>Kosmos Launcher</b></td><td>The disk has them</td><td>The Launcher downloads Kosmos and Essentials together. Kosmos installs nothing, and Go Back brings back both</td></tr>
+<tr><td><b>Kosmos Launcher</b></td><td>The disk has them</td><td>The Launcher downloads Kosmos and Essentials together. Kosmos puts the apps in place at the next start, with no internet. Go Back brings back both</td></tr>
 <tr><td><b>A PC that starts from its stick</b></td><td>The disk has them</td><td>Kosmos puts the new Essentials beside the old ones, and uses them after the restart</td></tr>
 </table>
 
@@ -229,7 +229,7 @@ const ESS = ["jetski","music","video","paint"];
 const note = (title, body, rest) => `<div class="note">${four(ESS)}<div><div class="top"><span>Packages</span><span>now</span></div><div class="what">${title}</div><div class="body">${body}</div>${rest || ""}</div></div>`;
 const moment = (t, n) => `<div class="moment"><b>${t}</b>${n}</div>`;
 desk.innerHTML =
-  moment("1. Kosmos finds older apps", note("Your apps need an update", "JetSki, Music, Video Player and Paint are older than Kosmos 0.12.570. Older copies can't see all your files.",
+  moment("1. Kosmos finds older apps", note("Your apps need an update", "JetSki, Music, Video Player and Paint came with an older Kosmos.",
     '<div class="acts"><span class="btn primary">Install, 115 MB</span><span class="btn">Later</span></div>')) +
   moment("2. You press Install", note("Installing Essentials", "WebKit, 54 of 82 MB",
     '<div class="bar"><i style="width:63%"></i></div><div class="under"><span>2 of 7 done</span><span>72 of 115 MB</span></div>')) +
@@ -244,12 +244,12 @@ const small = (n, s) => `<div class="pk">${ico(n)}<div class="n">${P[n][0]}</div
 w1.innerHTML = `<div class="head"><span class="t">Packages</span><span class="search">Search</span>${more}${LIGHTS}</div><div class="main">
   <div class="side">${["All","Bundles","hr","Games","Emulators","Applications","System","Developer"].map(x => x === "hr" ? "<hr>" : `<div${x === "All" ? ' class="on"' : ""}>${x}</div>`).join("")}</div>
   <div class="lst">${sec("Bundles", 3,
-      row(four(ESS), "Essentials", "3 of 6 installed", '82 MB<span class="btn primary">Install</span>', true) +
+      row(four(ESS), "Essentials", "2 of 6 installed", '82 MB<span class="btn primary">Install</span>', true) +
       row(four(["doom","quake","snes"]), "Games", "None installed", '44 MB<span class="btn primary">Install</span>') +
       row(four(["ide","jsc"]), "Developer", "All installed", more)) +
     sec("Installed", 5, ["music","media","ntfs","ide","jsc"].map(n => row(ico(n), P[n][0],
       { music:"Your music as a library", media:"Plays and reads films, music and pictures", ntfs:"Reads Windows drives", ide:"What New Project needs to build C programs", jsc:"Runs JavaScript" }[n], more)).join(""))}</div>
-  <div class="det"><div class="top">${four(ESS, true)}<div><h3>Essentials</h3><span class="st warn"><i></i>3 of 6 installed</span></div></div>
+  <div class="det"><div class="top">${four(ESS, true)}<div><h3>Essentials</h3><span class="st warn"><i></i>2 of 6 installed</span></div></div>
     <p class="about">The apps every Kosmos should have.</p><div class="acts"><span class="btn primary">Install, 82 MB</span></div>
     <div class="list">${small("jetski","Not installed") + small("webkit","Not installed") + small("music","Installed") + small("media","Installed") +
       small("video","Not installed") + small("ntfs","Installed") + small("paint","Removed by you")}</div></div></div>`;

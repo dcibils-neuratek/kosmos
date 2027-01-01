@@ -81,13 +81,16 @@ def main():
         return 1
 
     P.OUT = os.path.join(P.ROOT, "build", "packages-release", arch)
-    P.build(None, names, arch)
+    names = P.build(None, names, arch)
 
-    index = os.path.join(P.OUT, "index.txt")
+    # Essentials travel with a release too, under a list of their own.
+    for folder in (P.OUT, os.path.join(P.OUT, P.ESSENTIALS)):
+        index = os.path.join(folder, "index.txt")
 
-    with open(index + ".new", "w") as f:
-        f.write(signfile("sign", KEY, index) + "\n")
-    os.replace(index + ".new", os.path.join(P.OUT, "index.sig"))
+        if os.path.exists(index):
+            with open(index + ".new", "w") as f:
+                f.write(signfile("sign", KEY, index) + "\n")
+            os.replace(index + ".new", os.path.join(folder, "index.sig"))
 
     print("\nTo put them on GitHub:\n\n    gh release create packages-%s-%s --latest=false "
           "--title 'Packages for Kosmos %s' --notes 'Packages installed from the Packages window.' "

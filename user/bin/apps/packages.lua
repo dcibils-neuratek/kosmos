@@ -66,6 +66,7 @@ local kind, query, chosen, top = "all", "", nil, 0
 -- And `packages kosmos`, from the notification of a new one.
 chosen = tostring(args or ""):match("^kosmos$") or tostring(args or ""):match(packages.KEPT:gsub("%p", "%%%0") .. "/([^%s\"']+)")
 local states = {}                    -- name -> { state, manifest }
+local removed = {}                   -- the names the person removed
 local running = nil                  -- the action being followed
 local kosmos_ready = false           -- a new Kosmos starts next
 local failures = {}                  -- name -> { word, verb, line, was }
@@ -78,10 +79,12 @@ local sheet = nil
 
 -- A kind, as the sidebar says it, in the drawing's order.
 local KINDS = {
+  { "bundle", "Bundles" },
   { "game", "Games" }, { "emulator", "Emulators" }, { "application", "Applications" },
   { "system", "System" }, { "developer", "Developer" }, { "sandbox", "Sandboxes" },
 }
 local KIND_WORD = {
+  bundle = "Bundle",
   game = "Game", emulator = "Emulator", application = "Application",
   system = "System", developer = "Developer", sandbox = "Sandbox",
 }
@@ -127,7 +130,61 @@ local function about_of(p)
   return KIND_WORD[p.kind] or "Package"
 end
 
-local function icon_of(p)
+-- The packages bundle `p` brings, and how many of them are here. The ones
+-- the person removed don't count.
+local function members_of(p)
+  local out, here, count = {}, 0, 0
+
+  for _, name in ipairs(words_of(p.depends)) do
+    local q = by_name[name]
+
+    if q then
+      local s = states[name] and states[name][1] or "absent"
+      local m = { p = q, state = s, left_out = s == "absent" and removed[name] }
+
+      out[#out + 1] = m
+      if not m.left_out then count = count + 1 end
+      if s ~= "absent" then here = here + 1 end
+    end
+  end
+
+  return out, here, count
+end
+
+-- "3 of 6 installed", "All installed".
+local function bundle_state(p)
+  local _, here, count = members_of(p)
+
+  return here == 0 and "None installed" or here >= count and "All installed"
+         or ("%d of %d installed"):format(here, count)
+end
+
+local icon_of
+
+-- A package's icon. A bundle's is its first four apps in one tile.
+local function draw_icon(g, x, y, p, size)
+  if p.kind ~= "bundle" then return g:icon(x, y, icon_of(p), size) end
+
+  local apps = {}
+
+  for _, want_app in ipairs{ true, false } do
+    for _, m in ipairs(members_of(p)) do
+      if ((m.p.section or "") ~= "") == want_app and #apps < 4 then apps[#apps + 1] = m.p end
+    end
+  end
+
+  local edge = size // 16
+  local each = (size - 3 * edge) // 2
+
+  g:fill_round(x, y, size, size, theme.line, size // 5)
+  if #apps < 3 then y = y + (each + edge) // 2 end
+
+  for i, q in ipairs(apps) do
+    g:icon(x + edge + ((i - 1) % 2) * (each + edge), y + edge + ((i - 1) // 2) * (each + edge), icon_of(q), each)
+  end
+end
+
+function icon_of(p)
   -- A file in the icon set, as `gc:icon` takes it: a bare name drew
   -- nothing, so every row and the details stood without their icon.
   local name = (p.icon or "") ~= "" and p.icon or "app"
@@ -212,6 +269,7 @@ end
 -- than on every paint: an index arrived, or an action finished.
 function recount()
   states = {}
+  removed = packages.removed()
   kosmos_ready = kosmos ~= nil and use("/Kosmos/Libraries/selfupdate.lua").ready()
 
   if not index then
@@ -236,6 +294,17 @@ function recount()
         states[p.name] = { "installed", m }
       else
         states[p.name] = { "update", m }
+      end
+    end
+
+    -- A bundle after its packages: what it has left, and that download.
+    for _, p in ipairs(index) do
+      if p.kind == "bundle" then
+        local left = packages.missing(p, by_name)
+
+        p.zip = 0
+        for _, q in ipairs(left) do p.zip = p.zip + (q.zip or 0) end
+        states[p.name] = { #left == 0 and "installed" or "absent" }
       end
     end
   end
@@ -271,6 +340,7 @@ end
 local function progress_of(p)
   local r = running
 
+  if r and p.kind == "bundle" and r.bundle == p.name then return "coming", r.got end
   if not r or not r.at[p.name] then return nil end
   if r.failed[p.name] then return "failed" end
   if r.finished[p.name] then return "done" end
@@ -288,13 +358,14 @@ end
 -- package where it was when an action began, until the action ends, so a
 -- row being updated does not jump to Installed halfway through.
 local function sections()
-  local ups, ins, abs = {}, {}, {}
+  local bundles, ups, ins, abs = {}, {}, {}, {}
 
   for _, p in ipairs(known()) do
     if matches(p) then
       local s = (running and running.was[p.name]) or state(p)
 
-      if s == "update" then ups[#ups + 1] = p
+      if p.kind == "bundle" then bundles[#bundles + 1] = p
+      elseif s == "update" then ups[#ups + 1] = p
       elseif s == "installed" then ins[#ins + 1] = p
       else abs[#abs + 1] = p end
     end
@@ -302,6 +373,7 @@ local function sections()
 
   local out = {}
 
+  if #bundles > 0 then out[#out + 1] = { key = "bundle", title = "Bundles", rows = bundles } end
   if #ups > 0 then out[#out + 1] = { key = "update", title = "Updates", rows = ups } end
   if #ins > 0 then
     out[#out + 1] = { key = "installed", title = "Installed", rows = ins,
@@ -343,6 +415,10 @@ local function run(verb, names, plan)
   --
   local r = { verb = verb, report = report, plan = {}, at = {}, was = {},
               got = 0, total = 0, failed = {}, finished = {}, lines = {} }
+
+  for _, n in ipairs(names or {}) do
+    if verb == "install" and by_name[n] and by_name[n].kind == "bundle" then r.bundle = n end
+  end
 
   if verb == "remove" then
     for _, n in ipairs(names) do if by_name[n] then r.plan[#r.plan + 1] = by_name[n] end end
@@ -600,6 +676,10 @@ local function row_right(p, s)
     end, again
   end
 
+  if s == "installed" and p.kind == "bundle" then
+    return 0, function() end
+  end
+
   if s == "installed" then
     return 24, function(g, x, y, rh)
       g:text(x, y + (rh - gfx.height()) // 2, "\u{b7}\u{b7}\u{b7}", "text_dim")
@@ -734,7 +814,7 @@ function list:draw(g)
       local rw, paint, button, ring = row_right(p, s)
       local bw = button and button ~= "more" and (gfx.measure(button) + 24 + 10) or 0
       local room = w - 12 - ICON - 12 - rw - 12 - 12
-      local lines = ui.wrapped(about_of(p), room, "ui", 2)
+      local lines = ui.wrapped(p.kind == "bundle" and bundle_state(p) or about_of(p), room, "ui", 2)
       local rh = math.max(ROW, 8 + gfx.height("label") + #lines * gfx.height() + 8)
 
       rows[#rows + 1] = { p = p, s = s, rw = rw, paint = paint, button = button, bw = bw,
@@ -770,11 +850,11 @@ function list:draw(g)
 
         local ix, iy = x0 + 12, y + (rh - ICON) // 2
 
-        g:icon(ix, iy, icon_of(p), ICON)
+        draw_icon(g, ix, iy, p, ICON)
 
         if r.ring then
           g:install_mark(ix, iy, ICON, r.ring)
-        elseif r.s == "absent" and not progress_of(p) then
+        elseif r.s == "absent" and p.kind ~= "bundle" and not progress_of(p) then
           g:install_mark(ix, iy, ICON, "offered")
         end
 
@@ -917,7 +997,9 @@ function row_menu(p, x, y)
     items[#items + 1] = { text = "Update", on_choose = function() run("install", { p.name }) end }
   end
 
-  if p.name == "kosmos" then
+  if p.kind == "bundle" then
+    -- Its packages are what a person opens and removes.
+  elseif p.name == "kosmos" then
     if waiting_restart(p) then items[#items + 1] = { text = "Restart", on_choose = restart } end
   elseif s ~= "absent" then
     if program_here(p) then items[#items + 1] = { text = "Open", on_choose = function() open(p) end } end
@@ -948,6 +1030,8 @@ local told_buttons = nil
 -- The facts, by title and in words; a fact with nothing to say left out.
 local function facts_of(p, s, m)
   local out = {}
+
+  if p.kind == "bundle" then return out end
 
   if s == "update" then
     out[#out + 1] = { "Installed", m and m.version or "" }
@@ -1014,7 +1098,9 @@ local function actions_of(p, s)
     end
     if program_here(p) then out[#out + 1] = { "Open", function() open(p) end } end
 
-    if waiting_restart(p) then
+    if p.kind == "bundle" then
+      -- Nothing of its own to remove.
+    elseif waiting_restart(p) then
       out[#out + 1] = { "Restart", restart, go = true }
     elseif p.name ~= "kosmos" then
       out[#out + 1] = { "Remove\u{2026}", function() ask_remove(p) end }
@@ -1080,11 +1166,11 @@ function detail:draw(g)
   local doing, got = progress_of(p)
 
   -- The icon, the title, and its state under it.
-  g:icon(x, y, icon_of(p), 64)
+  draw_icon(g, x, y, p, 64)
 
   if doing == "coming" or doing == "installing" then
     g:install_mark(x, y, 64, doing == "installing" and 1 or got / math.max(1, p.zip or 1))
-  elseif s == "absent" and not doing then
+  elseif s == "absent" and not doing and p.kind ~= "bundle" then
     g:install_mark(x, y, 64, "offered")
   end
 
@@ -1111,7 +1197,9 @@ function detail:draw(g)
   else
     local tone, words = "ok", "Installed"
 
-    if waiting_restart(p) then tone, words = "warn", "Restart to start it"
+    if p.kind == "bundle" then
+      tone, words = s == "installed" and "ok" or "warn", bundle_state(p)
+    elseif waiting_restart(p) then tone, words = "warn", "Restart to start it"
     elseif s == "update" then tone, words = "warn", "Update available"
     elseif s == "absent" then tone, words = "off", "Not installed" end
 
@@ -1195,6 +1283,27 @@ function detail:draw(g)
   place_buttons(self, acts, x, y, ex, ey)
 
   if has_row then y = y + 28 + 16 end
+
+  -- A bundle's packages, each with its own state.
+  if p.kind == "bundle" then
+    local members, row = members_of(p), 36
+
+    g:fill_round(x, y, w, #members * row, theme.raised, L.card_r)
+    g:frame_round(x, y, w, #members * row, theme.line_soft, L.card_r)
+
+    for i, mem in ipairs(members) do
+      local words = mem.left_out and "Removed by you" or mem.state == "absent" and "Not installed"
+                    or mem.state == "update" and "Needs an update" or "Installed"
+      local ty2 = y + (row - gfx.height()) // 2
+
+      if i > 1 then g:fill(x + 1, y, w - 2, 1, theme.line_soft) end
+      draw_icon(g, x + 10, y + 6, mem.p, 24)
+      g:text(x + 43, ty2, ui.fitted(mem.p.title or mem.p.name, w - 63 - gfx.measure(words), "ui"),
+             "text", theme.raised, "ui")
+      g:text(x + w - 10 - gfx.measure(words), ty2, words, "text_dim", theme.raised, "ui")
+      y = y + row
+    end
+  end
 
   -- The facts, as rows in a card.
   local facts = facts_of(p, s, m)
@@ -1380,7 +1489,7 @@ function ask_install(p)
     return
   end
 
-  if #plan <= 1 then
+  if #plan <= 1 or p.kind == "bundle" then
     run("install", { p.name }, plan)
     return
   end

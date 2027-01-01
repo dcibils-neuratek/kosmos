@@ -47,6 +47,8 @@ public final class MachineRun: @unchecked Sendable {
     private var stderrTail = ""
     private let lock = NSLock()
     private var settingsUsed: MachineSettings
+    /// Hands the machine its Essentials while it runs.
+    private var essentials: EssentialsServer?
 
     public init(machine: Machine, qemu: String, host: HostInfo, places: Places) {
         self.machine = machine
@@ -62,11 +64,15 @@ public final class MachineRun: @unchecked Sendable {
     }
 
     public static func command(for m: Machine, settings: MachineSettings, host: HostInfo,
-                               qemu: String, log: String, qmp: String) -> QEMUCommand {
-        QEMUCommand.make(settings: settings, kernel: m.kernel.path, home: m.home.path, host: host,
+                               qemu: String, log: String, qmp: String,
+                               essentials port: UInt16? = nil) -> QEMUCommand {
+        var c = QEMUCommand.make(settings: settings, kernel: m.kernel.path, home: m.home.path, host: host,
                          console: .launcher(serialLog: log, qmpSocket: qmp,
                                             title: "Kosmos - \(settings.name)"),
                          qemu: qemu)
+        // QEMU's own network reaches this computer's loopback at 10.0.2.2.
+        if let port { c.arguments += ["-fw_cfg", "name=opt/kosmos/essentials,string=10.0.2.2:\(port)"] }
+        return c
     }
 
     public var isRunning: Bool {
@@ -76,6 +82,11 @@ public final class MachineRun: @unchecked Sendable {
 
     public func start() throws {
         let fm = FileManager.default
+        if essentials == nil, settingsUsed.network, fm.fileExists(atPath: machine.essentials.path) {
+            essentials = try EssentialsServer(folder: machine.essentials)
+            command = Self.command(for: machine, settings: settingsUsed, host: host, qemu: qemu,
+                                   log: logURL.path, qmp: qmpPath, essentials: essentials?.port)
+        }
         try fm.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !fm.fileExists(atPath: logURL.path) {
             let head = "# \(Launcher.name) \(Launcher.version), \(Date())\n# \(command.shellLine)\n\n"
@@ -216,12 +227,14 @@ public final class MachineRun: @unchecked Sendable {
                 self.fellBackToEmulation = true
                 self.settingsUsed.accelerator = .emulation
                 self.command = Self.command(for: self.machine, settings: self.settingsUsed, host: self.host,
-                                            qemu: self.qemu, log: self.logURL.path, qmp: self.qmpPath)
+                                            qemu: self.qemu, log: self.logURL.path, qmp: self.qmpPath,
+                                            essentials: self.essentials?.port)
                 self.appendToLog("launcher: QEMU refused hardware acceleration; starting again under emulation\n# \(self.command.shellLine)\n")
                 do { try self.start(); return } catch {
                     self.appendToLog("launcher: \(error.localizedDescription)\n")
                 }
             }
+            self.essentials?.close()
             self.appendToLog("launcher: QEMU ended, status \(status)\n")
             self.set(.stopped(status: status))
         }

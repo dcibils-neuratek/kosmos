@@ -8,6 +8,10 @@ Run it from a clean tree at the release's tag, after `make x86-build` and
 `make build/kosmos.elf` in their release form and `packages_release.py` for
 each processor. Each disk is laid from those packages, so Packages finds
 every application on it installed. No file of a person's is on it.
+
+`kosmos-VERSION-essentials-ARCH.zip` is the Essentials bundle with a signed
+list of its own. Kosmos Launcher fetches it with the system and hands it to
+the machine (`docs/packages.md` P8).
 """
 
 import gzip
@@ -51,6 +55,9 @@ def home_files(arch, work):
     files = {}
 
     for facts in index(folder):
+        if facts["kind"] == "bundle":
+            continue
+
         if facts["build"] != P.build_name() or facts["version"] != P.version():
             raise SystemExit("release: %s was made by %s, and this is %s"
                              % (facts["name"], facts["build"], P.build_name()))
@@ -94,6 +101,22 @@ def disk(arch, path):
     print("release: %-8s %d files, %d MB" % (arch, len(files), size >> 20), flush=True)
 
 
+def essentials(arch, path):
+    """The bundle's packages and their signed list, in one file. The
+    packages are compressed already, so this only holds them together."""
+    folder = os.path.join(ROOT, "build", "packages-release", arch)
+    listed = os.path.join(folder, P.ESSENTIALS)
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        for name in ("index.txt", "index.sig"):
+            z.write(os.path.join(listed, name), name)
+
+        for facts in index(listed):
+            z.write(os.path.join(folder, facts["name"] + ".zip"), facts["name"] + ".zip")
+
+    print("release: %-8s essentials, %d MB" % (arch, os.path.getsize(path) >> 20), flush=True)
+
+
 def main():
     version = P.version()
     shutil.rmtree(OUT, ignore_errors=True)
@@ -105,7 +128,9 @@ def main():
         shutil.copy(os.path.join(ROOT, kernel), os.path.join(OUT, name))
         home = "kosmos-%s-%s.img.gz" % (version, HOMES[arch])
         disk(arch, os.path.join(OUT, home))
-        names += [name, home]
+        bundle = "kosmos-%s-essentials-%s.zip" % (version, arch)
+        essentials(arch, os.path.join(OUT, bundle))
+        names += [name, home, bundle]
 
     for script in SCRIPTS:
         shutil.copy(os.path.join(ROOT, script), OUT)

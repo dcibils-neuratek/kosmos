@@ -294,8 +294,7 @@ final class LauncherModel: ObservableObject {
         machines.filter { ($0.record.version ?? KosmosVersion("0")!) < r.version }
     }
 
-    /// What updating every out-of-date machine downloads: one kernel for
-    /// each architecture among them.
+    /// What updating every out-of-date machine downloads.
     func updateBytes(_ r: Release) -> Int64 {
         r.updateBytes(for: Set(outOfDate.map(\.record.settings.architecture)))
     }
@@ -332,9 +331,9 @@ final class LauncherModel: ObservableObject {
     func update(_ r: Release) {
         showUpdate = false
         let ready = outOfDate.filter { !isRunning($0) }
-        let kernels = r.kernels(for: ready.map(\.record.settings.architecture))
-        guard !kernels.isEmpty else { message = "The release has no kernel for these machines."; return }
-        begin(Transfer(purpose: .update(ready.map(\.id)), release: r, files: kernels.map(\.name)), assets: kernels)
+        let assets = r.updateFiles(for: ready.map(\.record.settings.architecture))
+        guard !assets.isEmpty else { message = "The release has no kernel for these machines."; return }
+        begin(Transfer(purpose: .update(ready.map(\.id)), release: r, files: assets.map(\.name)), assets: assets)
     }
 
     private func begin(_ t: Transfer, assets: [ReleaseAsset]) {

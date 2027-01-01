@@ -56546,3 +56546,28 @@ loads in JetSki on AArch64 and ten on the M700 had not met the fault either.
 Every suite ran on 0.12.570. Three that listen to sound (`x86-equaliser`,
 `x86-player-exact`, `x86-evenvolume`) failed beside the others, with gaps in
 what they heard, and passed when the gate ran them again alone.
+
+## 18.1483 Essentials with every Kosmos, and bundles (0.12.571)
+
+`x86-essentials` starts one disk twice. It has Music from an older Kosmos and
+a note that the person removed Paint. With no server, a release offers
+Essentials in one notification, counts Music as older and leaves Paint out.
+With a server in Kosmos Launcher's place, `systemapps` brings Media and then
+Music, leaves Paint out, and keeps the list the menus offer from. Installing
+Paint by name brings it back. A list with no signature is refused.
+
+`x86-packages` has a bundle of two now. One press brings both. One of them
+removed reads "Removed by you", and the bundle still says all installed.
+
+Kosmos Launcher's own tests cover the files an update downloads, Go Back with
+the earlier Essentials, a damaged download that changes nothing, and the
+server on the Mac's loopback: whole files, a range, and nothing outside its
+folder.
+
+On a real disk: the new launcher started 0.12.571 for ARM on 0.12.565's disk.
+`systemapps` brought WebKit, Media and NTFS, 109 MB, and was done 14 s after
+the start. JetSki, Music, Paint and Video Player had the same files already.
+A second start brought nothing, and JetSki loaded a page. The same disk with
+no Essentials beside it got the notification. Go Back was not tried on a
+running machine, nor the launcher's Update button, which needs a release that
+carries Essentials.
