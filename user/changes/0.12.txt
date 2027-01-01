@@ -1,3 +1,7 @@
+0.12.572  1 January 2027
+USB sticks: updating a stick from a Mac brings its apps too, and keeps your files.
+    The apps wait on the stick, and Kosmos puts them in place when it starts, with no internet.
+
 0.12.571  1 January 2027
 Essentials: JetSki, Music, Video Player and Paint now arrive with each new Kosmos.
     Kosmos Launcher downloads them with the system and Kosmos puts them in place at login, with no internet.

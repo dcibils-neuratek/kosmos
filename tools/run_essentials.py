@@ -2,7 +2,7 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """The Essentials that travel with Kosmos (`docs/packages.md` P8).
 
-One disk, started twice. It has Music from an older Kosmos, no other
+One disk, started four times. It has Music from an older Kosmos, no other
 Essentials, and a note that the person removed Paint.
 
   1. A release with no package server offers Essentials in a notification
@@ -11,6 +11,10 @@ Essentials, and a note that the person removed Paint.
      Essentials. `systemapps` brings Media, then Music, and leaves Paint out.
      It keeps the list of what else is offered as it was. Paint comes back
      when the person installs it, and a list with no signature is refused.
+
+  3. A stick updated from a Mac has the Essentials in a folder on its disk.
+     They come in with no network. A release refuses a list nobody signed, and
+     the folder goes either way.
 
 Usage: run_essentials.py <image>
 """
@@ -112,9 +116,9 @@ def main():
         if not ok:
             failed.append(complaint)
 
-    def start(words):
+    def start(words, network=True):
         R.X86_ARGS[:] = plain
-        args = ["-netdev", "user,id=net0", "-device", R.device(image, "net") + ",netdev=net0"]
+        args = ["-netdev", "user,id=net0", "-device", R.device(image, "net") + ",netdev=net0"] if network else ["-nic", "none"]
         for name, value in words:
             args += ["-fw_cfg", "name=opt/kosmos/%s,string=%s" % (name, value)]
         R.extra_args(image, args)
@@ -183,6 +187,37 @@ def main():
         guest.close()
         httpd.shutdown()
 
+    served["/index.sig"] = signfile("sign", key, os.path.join(FOLDER, "index"))
+    known = ("packages-key", signfile("public", key).decode().strip())
+
+    def carry(signature):
+        """The disk again, with the folder on it."""
+        pairs = [old + ":/Home/System/Apps/Music/package.txt"]
+        for name, body in served.items():
+            if name != "/index.sig" or signature:
+                pairs.append(write("carried-" + name[1:], body) + ":/Home/System/Essentials" + name)
+        subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(ROOT, "tools", "kfs.lua"),
+                        "create", DISK, "32", *pairs], check=True, capture_output=True, cwd=ROOT)
+
+    for signature, words in ((True, [("release", "1"), known]), (False, [("release", "1")])):
+        carry(signature)
+        guest = start(words, network=False)
+        try:
+            said = run(guest, "systemapps", "music is in " if signature else "couldn't use the apps")
+            run(guest, 'print("WAIT" .. "ED")', "WAITED", 20)
+            new = text(guest, "/Home/System/Apps/Music/new.txt")
+            left = text(guest, "/Home/System/Essentials/index.txt")
+            if signature:
+                check(new == "music" and "media is in" in said, "the apps on the stick did not come in: %r" % said[-900:])
+                check(text(guest, "/Home/System/essentials.txt") == version, "Kosmos did not note the stick's Essentials")
+            else:
+                check(new == "nil" and "Kosmos did not sign" in said,
+                      "a release took apps nobody signed: %r" % said[-600:])
+            check(left == "nil", "the folder of apps stayed on the stick")
+        finally:
+            seen += guest.seen
+            guest.close()
+
     if failed:
         print("FAIL: %d of %d checks on Essentials:" % (len(failed), checks))
         for f in failed:
@@ -191,7 +226,7 @@ def main():
         return 1
 
     print("PASS: %d checks on Essentials (a release offers them; the Launcher's came in signed, "
-          "dependencies first; what the person removed stayed out)" % checks)
+          "dependencies first; what the person removed stayed out; a stick's came in from its own disk, with no network)" % checks)
     return 0
 
 

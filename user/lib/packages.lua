@@ -100,12 +100,29 @@ function packages.server()
   return (type(s) == "string" and s ~= "") and s or nil
 end
 
--- Where Kosmos Launcher hands this version's Essentials from, on the
--- computer it runs on, or nil.
+-- A folder on this disk with the packed Essentials of a Kosmos: its signed
+-- list, and a zip for each package. Updating a stick puts it there.
+packages.CARRIED = "/Home/System/Essentials"
+
+-- The version of Kosmos that folder is for, or nil.
+function packages.carried()
+  local text = fs.read(packages.CARRIED .. "/index.txt")
+
+  return type(text) == "string" and (packages.parse(text)[1] or {}).version or nil
+end
+
+-- Where this version's Essentials come from without the internet: Kosmos
+-- Launcher's address, the folder above, or nil.
 function packages.handed()
   local s = sys.boot and sys.boot("opt/kosmos/essentials") or nil
 
-  return (type(s) == "string" and s ~= "") and s or nil
+  if type(s) == "string" and s ~= "" then return s end
+
+  return packages.carried() == sys.build().version and packages.CARRIED or nil
+end
+
+local function is_folder(server)
+  return server:sub(1, 1) == "/"
 end
 
 --
@@ -147,12 +164,16 @@ end
 -- The key a server's index has to be signed with, or nil when it needs no
 -- signature. A boot can name one (`opt/kosmos/packages-key`). A full address
 -- and Kosmos Launcher's always need one, and a plain `address:port`, on the
--- local network, does not.
+-- local network, does not. A folder on this disk needs one in a release.
 --
 local function key_for(server)
   local named = sys.boot and sys.boot("opt/kosmos/packages-key")
 
   if type(named) == "string" and named ~= "" then return named end
+
+  if is_folder(server) then
+    return sys.boot and sys.boot("opt/kosmos/release") == "1" and packages.KEY or nil
+  end
 
   return (server:find("://", 1, true) or server == packages.handed()) and packages.KEY or nil
 end
@@ -202,6 +223,14 @@ end
 -- A small file from the server. Redirects are followed, because GitHub keeps
 -- a release's files at another address, but never from https to http.
 local function get(server, name, opts)
+  if is_folder(server) then
+    local text = fs.read(server .. "/" .. name)
+
+    if type(text) == "string" then return text end
+
+    return nil, server .. " has no " .. name
+  end
+
   local address = base(server) .. "/" .. name
 
   for _ = 0, packages.REDIRECTS do
@@ -633,9 +662,20 @@ function packages.install_held(p, server, progress)
     return nil, "the signed list has no SHA-256 for it", "damaged"
   end
 
-  local ok, oops, wrong = lib("download").file(base(server) .. "/" .. p.name .. ".zip", archive,
+  local ok, oops, wrong
+
+  if is_folder(server) then
+    archive = server .. "/" .. p.name .. ".zip"
+
+    local size, sum = lib("download").sum(archive)
+
+    ok = size ~= nil and sum == p.sha256
+    oops, wrong = archive .. (size and " is damaged" or " is missing"), "wrong"
+  else
+    ok, oops, wrong = lib("download").file(base(server) .. "/" .. p.name .. ".zip", archive,
                                  { size = (p.zip or 0) > 0 and p.zip or nil,
                                    sha256 = p.sha256, progress = progress })
+  end
 
   if not ok then
     if fs.getattr(archive) then files.remove(archive) end

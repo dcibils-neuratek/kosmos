@@ -27,7 +27,9 @@
 -- swapped in by renames (`packages.install`).
 --
 -- **Under Kosmos Launcher** the server is the Launcher, which hands out the
--- Essentials that came with this Kosmos (`opt/kosmos/essentials`).
+-- Essentials that came with this Kosmos (`opt/kosmos/essentials`). **On a
+-- stick updated from a Mac** they are in a folder on this disk
+-- (`packages.CARRIED`), which goes once they are in.
 --
 -- **Without a server** a release offers the Essentials this disk lacks in a
 -- notification, and its button installs them. Any other build prints which
@@ -110,6 +112,13 @@ local function offer_essentials()
     actions = { { "Install", "pkg install essentials" } } }
 end
 
+-- An older Kosmos's Essentials, left behind.
+local carried = packages.carried()
+
+if carried and use("/Kosmos/Libraries/selfupdate.lua").newer(sys.build().version, carried) then
+  files.remove(packages.CARRIED)
+end
+
 local handed = packages.handed()
 local server = packages.server() or handed
 
@@ -145,7 +154,7 @@ end
 local tick_hz = (sys.info() or {}).tick_hz or 250
 local waited = 0
 
-while not ipv4.given((fs.net_info("/Network") or {}).address) do
+while server ~= packages.CARRIED and not ipv4.given((fs.net_info("/Network") or {}).address) do
   if waited == 0 then say("waiting for an address to ask " .. server) end
   if waited >= ADDRESS_S then
     say(("no address after %d seconds; nothing brought from %s"):format(ADDRESS_S, server))
@@ -193,6 +202,13 @@ local list, why = packages.index(server)
 local asked = 0
 
 look_for_kosmos()
+
+-- A folder answers once: one that doesn't read is of no use.
+if not list and server == packages.CARRIED then
+  say(("couldn't use the apps in %s: %s"):format(server, tostring(why)))
+  files.remove(server)
+  return
+end
 
 while not list do
   if asked == 0 then
@@ -550,5 +566,8 @@ else
   packages.announce(brought, server ~= handed and ", from " .. server .. ", for this build." or nil)
   if server == handed then packages.essentials_in() end
 end
+
+-- Tried once. What didn't come in is offered from the internet instead.
+if server == packages.CARRIED then files.remove(packages.CARRIED) end
 
 if failed then sys.exit(1) end

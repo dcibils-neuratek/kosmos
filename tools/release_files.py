@@ -12,6 +12,9 @@ every application on it installed. No file of a person's is on it.
 `kosmos-VERSION-essentials-ARCH.zip` is the Essentials bundle with a signed
 list of its own. Kosmos Launcher fetches it with the system and hands it to
 the machine (`docs/packages.md` P8).
+
+`kosmos-VERSION-usb-x86_64.img.gz` is one image for a USB stick: the system
+and that same disk, ready to start a PC with no internet.
 """
 
 import gzip
@@ -32,6 +35,9 @@ ROOT = P.ROOT
 OUT = os.path.join(ROOT, "build", "release")
 RECEIPTS = "/Home/Packages"    # `packages.KEPT` in packages.lua
 SPARE_MB = 1000                 # room for a person's own files
+
+LOADER = os.path.join(ROOT, "build", "x86_64", "BOOTX64.EFI")
+STICK_WORDS = ("opt/kosmos/boot=wm", "opt/kosmos/release=1")
 
 KERNELS = {"x86_64": "build/x86_64/kosmos.bin", "aarch64": "build/kosmos.elf"}
 HOMES = {"x86_64": "home", "aarch64": "home-aarch64"}
@@ -84,7 +90,14 @@ def home_files(arch, work):
     return sorted((here, guest) for guest, here in files.items())
 
 
-def disk(arch, path):
+def pack(image, path):
+    with open(image, "rb") as f, gzip.open(path, "wb", 6) as z:
+        shutil.copyfileobj(f, z, 1 << 20)
+
+
+def disk(arch, path, stick=None):
+    """The release's disk, packed into `path`. With `stick`, the whole USB
+    image that carries it goes there too."""
     work = scratch.directory("release-" + arch)
     files = home_files(arch, work)
     size = sum(os.path.getsize(here) for here, _ in files)
@@ -94,26 +107,22 @@ def disk(arch, path):
                     str((size >> 20) + SPARE_MB)] + ["%s:%s" % f for f in files],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
-    with open(image, "rb") as f, gzip.open(path, "wb", 6) as z:
-        shutil.copyfileobj(f, z, 1 << 20)
+    pack(image, path)
+
+    if stick:
+        whole = os.path.join(work, "usb.img")
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "mkusb_image.py"),
+                        os.path.join(ROOT, KERNELS[arch]), whole, "--loader", LOADER,
+                        "--home", image, *STICK_WORDS], cwd=ROOT, check=True)
+        pack(whole, stick)
 
     shutil.rmtree(work)
     print("release: %-8s %d files, %d MB" % (arch, len(files), size >> 20), flush=True)
 
 
 def essentials(arch, path):
-    """The bundle's packages and their signed list, in one file. The
-    packages are compressed already, so this only holds them together."""
-    folder = os.path.join(ROOT, "build", "packages-release", arch)
-    listed = os.path.join(folder, P.ESSENTIALS)
-
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
-        for name in ("index.txt", "index.sig"):
-            z.write(os.path.join(listed, name), name)
-
-        for facts in index(listed):
-            z.write(os.path.join(folder, facts["name"] + ".zip"), facts["name"] + ".zip")
-
+    """The Essentials and their signed list, in one file."""
+    P.pack_essentials(os.path.join(ROOT, "build", "packages-release", arch), path)
     print("release: %-8s essentials, %d MB" % (arch, os.path.getsize(path) >> 20), flush=True)
 
 
@@ -127,10 +136,11 @@ def main():
         name = "kosmos-%s-%s%s" % (version, arch, os.path.splitext(kernel)[1])
         shutil.copy(os.path.join(ROOT, kernel), os.path.join(OUT, name))
         home = "kosmos-%s-%s.img.gz" % (version, HOMES[arch])
-        disk(arch, os.path.join(OUT, home))
+        stick = "kosmos-%s-usb-x86_64.img.gz" % version if arch == "x86_64" else None
+        disk(arch, os.path.join(OUT, home), stick and os.path.join(OUT, stick))
         bundle = "kosmos-%s-essentials-%s.zip" % (version, arch)
         essentials(arch, os.path.join(OUT, bundle))
-        names += [name, home, bundle]
+        names += [name, home, bundle] + ([stick] if stick else [])
 
     for script in SCRIPTS:
         shutil.copy(os.path.join(ROOT, script), OUT)

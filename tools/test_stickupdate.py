@@ -4,11 +4,13 @@
 /Home is named and unchanged, and a stick laid out otherwise is refused."""
 
 import os
+import subprocess
 import sys
+import zipfile
 
 import scratch
 from mkusb_image import SECTOR, write_gpt
-from stickupdate import Refused, update
+from stickupdate import CARRIED, ROOT, Refused, carry, update
 
 OLD = "11111111-2222-4333-8444-555555555555"
 NEW = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE"
@@ -47,6 +49,40 @@ def refused(image, stick, what):
         check(read(stick) == before, what)
 
 
+def kfs(*args):
+    return subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
+                           os.path.join(ROOT, "tools", "kfs.lua"), *args],
+                          cwd=ROOT, capture_output=True, text=True)
+
+
+def apps(folder):
+    """The packed apps, onto a /Home with room and onto one without."""
+    mine, home, full, packed = (os.path.join(folder, n) for n in ("mine", "home.img", "full.img", "apps.zip"))
+    with open(mine, "w") as f:
+        f.write("a person's file\n")
+    with zipfile.ZipFile(packed, "w") as z:
+        z.writestr("index.txt", "name music\n")
+        z.writestr("music.zip", b"M" * 900000)
+        z.writestr("../outside", "no")
+    kfs("create", home, "16", mine + ":/Home/mine.txt")
+    kfs("create", full, "4", mine + ":/Home/mine.txt")
+
+    carry(packed, home)
+    listed = kfs("ls", home, CARRIED).stdout
+    check("index.txt" in listed and "music.zip" in listed and "outside" not in listed,
+          "the apps and their list are on the stick's /Home")
+    back = os.path.join(folder, "back")
+    kfs("get", home, "/Home/mine.txt", back)
+    check(read(back) == read(mine), "a person's file there is as it was")
+
+    before = read(full)
+    try:
+        carry(packed, full)
+        check(False, "a /Home without room is refused")
+    except Refused:
+        check(read(full) == before, "a /Home without room is refused, and nothing written")
+
+
 def main():
     folder = scratch.directory("stickupdate")
     image = make(folder, "new", NEW, b"N")
@@ -68,6 +104,7 @@ def main():
     with open(blank, "wb") as f:
         f.write(bytes(256 * SECTOR))
     refused(image, blank, "a drive that is no Kosmos stick is refused")
+    apps(folder)
     return 1 if failed else 0
 
 

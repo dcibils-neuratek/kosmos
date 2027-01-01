@@ -7357,7 +7357,8 @@ x86-usb-image: x86-build $(HOSTDIR)/lua $(EFI_LOADER)
 	    python3 tools/homeimage.py "$(HOME_DIR)" $(STICK_HOME) $(STICK_HOME_MB) \
 	        $$(python3 tools/installed.py x86_64 "$(HOME_DIR)") && \
 	    echo "$(HOME_DIR) goes on the stick as /Home, $(STICK_HOME_MB) MB, in a partition of its own" && \
-	    python3 tools/mkusb_image.py $(X86_BUILD)/kosmos.bin $(USB_IMG) --loader $(EFI_LOADER) --home $(STICK_HOME) $(if $(USB_BOOT),opt/kosmos/boot=$(USB_BOOT)) $(if $(USB_TELNETD),opt/kosmos/telnetd=$(USB_TELNETD)) $(if $(filter 1,$(RELEASE)),opt/kosmos/release=1) $(KOSMOS_ARGS); \
+	    python3 tools/mkusb_image.py $(X86_BUILD)/kosmos.bin $(USB_IMG) --loader $(EFI_LOADER) --home $(STICK_HOME) $(if $(USB_BOOT),opt/kosmos/boot=$(USB_BOOT)) $(if $(USB_TELNETD),opt/kosmos/telnetd=$(USB_TELNETD)) $(if $(filter 1,$(RELEASE)),opt/kosmos/release=1) $(KOSMOS_ARGS) && \
+	    python3 tools/packages.py --essentials $(USB_IMG:.img=.essentials.zip); \
 	elif [ -f $(DISK) ] && $(HOSTDIR)/lua tools/kfs.lua ls $(DISK) >/dev/null 2>&1; then \
 	    echo "$(DISK) goes on the stick too: the loader reads it and Kosmos mounts it"; \
 	    python3 tools/mkusb_image.py $(X86_BUILD)/kosmos.bin $(USB_IMG) --loader $(EFI_LOADER) --disk $(DISK) $(if $(USB_BOOT),opt/kosmos/boot=$(USB_BOOT)) $(KOSMOS_ARGS); \

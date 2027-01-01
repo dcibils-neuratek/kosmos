@@ -56571,3 +56571,23 @@ A second start brought nothing, and JetSki loaded a page. The same disk with
 no Essentials beside it got the notification. Go Back was not tried on a
 running machine, nor the launcher's Update button, which needs a release that
 carries Essentials.
+
+## 18.1484 One stick image, and apps with `--keep-home` (0.12.572)
+
+`tools/release_files.py` made a stick image for a PC: 0.12.571, its signed
+packages and 1 GB free, with no file of a person's. It passed `run_uefi.py`'s
+32 checks. No real PC has started from one yet.
+
+`test_stickupdate.py` puts packed apps on a `/Home` with room, where a
+person's file stays as it was, and on one without, which changes nothing.
+`x86-essentials` starts such a disk with no network card. The apps come in and
+the folder goes. A release refuses a folder whose list nobody signed.
+
+The whole path ran on that stick image, attached to the Mac as a drive. The
+first try stopped with "cannot open /dev/disk8s2": macOS opens no partition of
+a drive that is open for writing, and the file tests can't show that. The tool
+now closes the stick before it puts the apps on.
+
+The first start was cut off while WebKit went in. The next start brought
+WebKit, Media and NTFS, 112 MB, with no network, kept the person's file and
+deleted the packed copies. It was QEMU with a USB stick, not a real one.

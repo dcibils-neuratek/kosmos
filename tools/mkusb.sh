@@ -37,7 +37,8 @@
 #
 #  `--keep-home` after the image erases nothing: a stick that already holds
 #  Kosmos gets the image's start-up partition and keeps its own /Home
-#  (`stickupdate.py`), and one laid out otherwise is refused.
+#  (`stickupdate.py`), and one laid out otherwise is refused. The apps that
+#  go with it are in a file beside the image, and go on the stick too.
 #
 #  macOS only. It is what this project is developed on, and `diskutil` is
 #  what makes the checks above possible - Linux wants `lsblk` and different
@@ -146,12 +147,23 @@ if [ -n "$KEEP" ]; then
     printf '  Updating        /dev/%s\n' "$CHOSEN"
     printf '  Which is        %s, %s\n' "$LABEL" "$SIZE"
     printf '  With            %s\n' "$IMG"
-    printf '  Its /Home stays as it is.\n\n'
+    printf '  Its /Home keeps your files.\n\n'
 
     diskutil unmountDisk "/dev/$CHOSEN"
     printf 'Writing and reading back (this needs your password)...\n'
 
-    if sudo "$PYTHON" "$(dirname "$0")/stickupdate.py" "$IMG" "/dev/r$CHOSEN"; then
+    #  A build's file, then a release's.
+    APPS="${IMG%.img}.essentials.zip"
+    [ -f "$APPS" ] || APPS="${IMG/-usb-x86_64.img/-essentials-x86_64.zip}"
+
+    if [ -f "$APPS" ] && [ "$APPS" != "$IMG" ]; then
+        set -- "$APPS" "/dev/${CHOSEN}s2"
+    else
+        printf 'No apps are beside this image. Kosmos offers them when it starts.\n'
+        set --
+    fi
+
+    if sudo "$PYTHON" "$(dirname "$0")/stickupdate.py" "$IMG" "/dev/r$CHOSEN" "$@"; then
         diskutil eject "/dev/$CHOSEN"
         printf '\nDone.\n'
         exit 0

@@ -5625,7 +5625,7 @@ function D.open_startup()
   --
   local server = sys.boot and sys.boot("opt/kosmos/packages")
 
-  if (type(server) == "string" and server ~= "") or fs.getattr("/Home/System/Apps")
+  if (type(server) == "string" and server ~= "") or fs.getattr("/Home/System")
      or use("/Kosmos/Libraries/deskbarmenu.lua").release() then
     D.launch_entry("systemapps")
   end

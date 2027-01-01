@@ -36,7 +36,7 @@ import time
 
 import scratch
 
-STICK = re.compile(r"^kosmos-usb-(\d+)\.(\d+)\.(\d+)-development(\.img|\.img\.parts|\.symbols)$")
+STICK = re.compile(r"^kosmos-usb-(\d+)\.(\d+)\.(\d+)-development(\.img|\.img\.parts|\.symbols|\.essentials\.zip)$")
 
 
 def size(path):

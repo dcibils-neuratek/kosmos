@@ -36,6 +36,7 @@ import glob
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -43,6 +44,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import installed as I                                         # noqa: E402
+import scratch                                                # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "packages")
@@ -233,6 +235,23 @@ def write_index(made, path):
                     + "%-11s %s\n" % ("sha256", facts["sha256"]))
 
 
+def pack_essentials(folder, path):
+    """The bundle's packages and their list, in one zip, from `folder`. The
+    packages are compressed already, so this only holds them together."""
+    listed = os.path.join(folder, ESSENTIALS)
+
+    with open(os.path.join(listed, "index.txt"), encoding="utf-8") as f:
+        names = re.findall(r"^name\s+(\S+)", f.read(), re.M)
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        for name in ("index.txt", "index.sig"):
+            if os.path.exists(os.path.join(listed, name)):
+                z.write(os.path.join(listed, name), name)
+
+        for name in names:
+            z.write(os.path.join(folder, name + ".zip"), name + ".zip")
+
+
 def make(facts, folder, pairs):
     """One package: `pairs` of (here, path inside), and its manifest, zipped
     under `folder/` so the folder is the zip's one top folder."""
@@ -399,6 +418,20 @@ def build(home, only=None, arch="x86_64"):
 
 
 def main():
+    global OUT
+
+    # `--essentials ZIP`: the Essentials alone, packed for a stick
+    # (`tools/stickupdate.py`).
+    if sys.argv[1:2] == ["--essentials"]:
+        with open(os.path.join(ROOT, "user", "lib", "packages.lua"), encoding="utf-8") as f:
+            only = re.search(r'name = "%s".*?brings = "([^"]+)"' % ESSENTIALS, f.read(), re.S).group(1).split()
+
+        OUT = scratch.directory("essentials-packed")
+        build(None, only)
+        pack_essentials(OUT, sys.argv[2])
+        shutil.rmtree(OUT)
+        return 0
+
     home = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Kosmos/home")
     build(home if os.path.isdir(home) else None)
     return 0
