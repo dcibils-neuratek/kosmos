@@ -69,22 +69,22 @@ def station_bytes():
     return data
 
 
-def with_names(piece, sent):
+def with_names(piece, sent, first):
     """`piece` of the station's sound, `sent` bytes in, with the names that
-    fall inside it."""
+    fall inside it. The second name comes after `first` places for one."""
     out = b""
     while piece:
         left = NAMES_EVERY - sent % NAMES_EVERY
         out, piece, sent = out + piece[:left], piece[left:], sent + len(piece[:left])
         if sent % NAMES_EVERY == 0:
-            text = TITLES[min(sent // NAMES_EVERY // 8, 1)]
+            text = TITLES[min(sent // NAMES_EVERY // first, 1)]
             text = b"StreamTitle='%s';" % text if sent // NAMES_EVERY % 4 == 1 else b""
             blocks = (len(text) + 15) // 16
             out += bytes([blocks]) + text.ljust(blocks * 16, b"\0")
     return out
 
 
-def serve(data):
+def serve(data, first_name=8):
     asked = {"tune": 0, "station": 0, "aac": 0}
 
     class Station(http.server.BaseHTTPRequestHandler):
@@ -138,7 +138,7 @@ def serve(data):
                         if due > time.monotonic():
                             time.sleep(due - time.monotonic())
                         piece = data[i:i + 4096]
-                        self.wfile.write(with_names(piece, sent) if names else piece)
+                        self.wfile.write(with_names(piece, sent, first_name) if names else piece)
                         sent += len(piece)
                         if first and sent >= FIRST_CONNECTION_BYTES:
                             return                       # hung up: asked again

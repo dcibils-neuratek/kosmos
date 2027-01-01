@@ -6980,7 +6980,11 @@ end
 -- A row may also have an `icon`, an application's picture, and a `lead`,
 -- dim words in a column before its name. A group may have a `note` under
 -- its card, `actions`, buttons under it at the right, and a `banner`,
--- `{ icon, ink, title, note, control }`, in place of a card.
+-- `{ icon, ink, title, note, control }`, in place of a card. A banner's
+-- `picture` is an application's, in place of the icon.
+--
+-- A row's `line` is a line icon on a small tile. `go` is called when a person
+-- presses anywhere on the row, which then has an arrow at its right.
 --
 -- `scrolls = true` lets a page be taller than its view.
 --
@@ -7123,6 +7127,38 @@ function ui.cards(spec)
     return p
   end
 
+  local function line_tile(x, y, name)
+    local p = ui.view{ x = x, y = y, w = ICON_W, h = ICON_W }
+
+    p.passes = true
+    function p:draw(g)
+      g:fill_round(0, 0, self.w, self.h, theme.line_soft, theme.radius.control)
+      g:line_icon((self.w - 16) // 2, (self.h - 16) // 2, name, theme.text_dim, 16)
+    end
+    return p
+  end
+
+  -- A whole row to press, with an arrow at its right.
+  local function go_row(x, y, w, h, row)
+    local p = ui.view{ x = x, y = y, w = w, h = h, name = row.label, on_click = row.go, focusable = true }
+
+    p.control = "button"
+    function p:draw(g)
+      if self.clicking then g:fill(0, 0, self.w, self.h, theme.line_soft) end
+      if self.focused and self.keyed then
+        g:frame_round(1, 1, self.w - 2, self.h - 2, theme.ring, theme.radius.control)
+      end
+      ui.arrow(g, self.w - L.row_in - 13, (self.h - 15) // 2, "go")
+    end
+
+    function p:key(c)
+      if c ~= 10 and c ~= 13 and c ~= 32 then return false end
+      row.go()
+      return true
+    end
+    return p
+  end
+
   -- One group's rows in their card. Returns where the card ends.
   local function put_card(self, group, cx, width, y)
     local card = { y = y, rules = {} }
@@ -7138,7 +7174,7 @@ function ui.cards(spec)
       local left = cx + 1 + L.row_in
 
       if c then c.row_words = c.row_words or row.label end
-      if row.icon then left = left + ICON_W + 12 end
+      if row.icon or row.line then left = left + ICON_W + 12 end
       if row.lead then left = left + (group.lead_w or 48) end
 
       local name_w = row.label and gfx.measure(row.label, "label") or 0
@@ -7153,6 +7189,8 @@ function ui.cards(spec)
                                   + L.row_in or 0))
       elseif c then
         beside = c.w + (row.value and beside + L.row_in or 0)
+      elseif row.go then
+        beside = 15
       end
       local room = right - (beside > 0 and beside + L.row_in or 0) - left
       local notes = row.note and ui.wrapped(row.note, room, "ui") or {}
@@ -7161,6 +7199,11 @@ function ui.cards(spec)
       local h = math.max(least - ((i < #rows) and 1 or 0),
                          2 * pad + math.max(words, ch))
       local taken = 0
+
+      if row.go then
+        self:add(go_row(cx + 1, y, width - 2, h, row))
+        taken = 15
+      end
 
       -- A row's control is called what the row is called - `switch/Wi-Fi`
       -- - when it has no words of its own (`window:controls`).
@@ -7196,6 +7239,7 @@ function ui.cards(spec)
       local top = y + (h - words) // 2
 
       if row.icon then self:add(picture(cx + 1 + L.row_in, y + (h - ICON_W) // 2, row.icon)) end
+      if row.line then self:add(line_tile(cx + 1 + L.row_in, y + (h - ICON_W) // 2, row.line)) end
 
       if row.lead then
         self:add(selectable(ui.label{ x = left - (group.lead_w or 48), y = y + (h - gfx.height()) // 2,
@@ -7273,6 +7317,8 @@ function ui.cards(spec)
     local tile = ui.view{ x = cx, y = y + (h - TILE) // 2, w = TILE, h = TILE }
 
     function tile:draw(g)
+      if b.picture then return g:icon(0, 0, b.picture .. ".png", TILE) end
+
       local ink = theme[b.ink or "accent"]
 
       g:fill_round(0, 0, self.w, self.h, theme.mix(theme.window, ink, 130), theme.radius.card)

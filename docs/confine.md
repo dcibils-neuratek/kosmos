@@ -392,7 +392,7 @@ over when a program starts, so an old file is out of its reach until it asks.
 - The list counts for the program's exact files (D7, 0.12.574). A program whose
   files changed starts with an empty one.
 - A file deleted and made again under the same name is given back too.
-- App Access should show the list and let a person clear it.
+- App Access shows the list, and Take Back takes a file from it (0.12.575).
 
 **Write is held since 0.12.556.** It reaches its kept copies, its templates
 and the person's spelling words, and nothing else until a person chooses a

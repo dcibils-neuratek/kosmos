@@ -77,7 +77,9 @@ static void units(void)
     CHECK(strcmp(unit_of("/Home/System/Apps/x.lua"), "/Home/System/Apps/x.lua") == 0);
     CHECK(strcmp(unit_of("/Home/Apps/one.lua"), "/Home/Apps/one.lua") == 0);
     CHECK(strcmp(unit_of("/Home/my programs/x.lua"), "/Home/my programs/x.lua") == 0);
-    CHECK(strcmp(unit_of("/Kosmos/Apps/mail.lua"), "refused") == 0);
+    CHECK(strcmp(unit_of("/Kosmos/Apps/mail.lua"), "/Kosmos/Apps/mail.lua") == 0);
+    CHECK(permit_built_in("/Kosmos/Apps/mail.lua") && !permit_built_in("/Home/System/Apps/JetSki"));
+    CHECK(strcmp(unit_of("/Kosmos/Libraries/ui.lua"), "refused") == 0);
     CHECK(strcmp(unit_of("/Temporary/x.lua"), "refused") == 0);
     CHECK(strcmp(unit_of("/Home/Apps/../x.lua"), "refused") == 0);
     CHECK(strcmp(unit_of("/Home//x.lua"), "refused") == 0);
@@ -176,10 +178,23 @@ static void text(void)
     permit_answer(p, "camera", false);
     add(permits_make(&all, "/Home/one.lua"), 2);
 
+    CHECK(permit_note(&all, 1798754400, 'y', "/Home/one.lua", "r/Home/My Photos"));
+
+    for (unsigned i = 0; i < PERMIT_EVENTS; i++) {
+        CHECK(permit_note(&all, i, 'n', "/Home/one.lua", ""));
+    }
+
+    CHECK(all.event_count == PERMIT_EVENTS && all.events[0].kind == 'n' && all.events[0].when == 0);
+
+    while (all.event_count > 3) {
+        free(all.events[--all.event_count].text);
+    }
+
     first = permits_text(&all, &bytes);
     CHECK(first != NULL && permits_read(&back, first, bytes));
     second = permits_text(&back, &again);
     CHECK(second != NULL && again == bytes && memcmp(first, second, bytes) == 0);
+    CHECK(back.event_count == 3 && strcmp(back.events[2].text, "/Home/one.lua\t") == 0);
     CHECK(back.count == 2 && back.list[0].packaged && !back.list[1].packaged);
     CHECK(permit_answered(&back.list[0], "r/Home/My Photos") == 1);
 

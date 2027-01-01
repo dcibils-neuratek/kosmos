@@ -144,7 +144,7 @@ void updated_server(long endpoint, long blocks_door, long write_door, long conso
 /* /Network/Firewall (`docs/firewall.md` F2): its own endpoint, the stack's
  * firewall door, the disk's, the devices server's, the console's and the
  * notification server's. */
-void permitd_server(long door, long record_disk, long home_disk, long console_cap);
+void permitd_server(long door, long record_disk, long home_disk, long console_cap, long device_cap);
 void firewalld_server(long endpoint, long stack_door, long disk_cap, long devices_cap,
                       long console_cap, long notify_cap);
 
@@ -2509,7 +2509,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_PERMITS) {
         named("permitd");
-        permitd_server(0, 1, 2, 3);
+        permitd_server(0, 1, 2, 3, 4);
         kosmos_exit(0);
     }
 

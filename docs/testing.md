@@ -56640,3 +56640,25 @@ rest, which held up every other program: it sleeps now.
 
 The run: 318 suites in 26 minutes. `x86-player-exact` and `x86-evenvolume` failed
 beside the others and passed alone.
+
+## 18.1487 App Access (0.12.575)
+
+`x86-appaccess`, 24 checks, pressed with the pointer. Photos and Music go from
+a running application as their switches turn off. A folder given while it runs
+says it waits. Stop closes it, and its next start has what the switches say and
+asks nothing. Photo Viewer loses Photos at once and at its next start, and keeps
+its own library. A file chosen in the Open window goes with Take Back while the
+program has it open. A program that presses Stop is refused. Every page draws.
+
+`test_narrowing` holds the taking: 2,292 checks. `test_permits` holds the list
+of what happened: 8,827. `test_consent` holds who may press: 13.
+
+Found on the way: an automation was let through where the guard only knew the
+Open and Save window, which automations may use.
+
+The run: 319 suites, two failures, both the tests' own. `x86-radiopage` changed
+the station's song name 0.4 seconds after a burst, and Music looks every 0.25
+seconds; the first name now lasts 4 seconds longer. `x86-display-4` measured the
+desktop before its first icon was drawn; it waits for that icon now. Each then
+passed alone. Music shows a song's name as it arrives, a few seconds before the
+song is heard.

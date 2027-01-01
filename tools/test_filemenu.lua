@@ -139,6 +139,7 @@ local launcher = filemenu.items{ what = "launcher" }
 check(find(launcher, "open") and find(launcher, "edit")
       and find(launcher, "edit").text == "Edit Launcher…",
       "a launcher: Open, and Edit in the launcher editor")
+check(find(launcher, "access") and find(lua, "access"), "App Access on a launcher and a program")
 
 --------------------------------------------------------------------------
 -- Several, the Trash, the window itself.

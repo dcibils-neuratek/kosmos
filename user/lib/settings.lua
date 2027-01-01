@@ -98,6 +98,8 @@ settings.CATEGORIES = {
   { id = "network",    name = "Network",     icon = "network", program = "network" },
   { id = "firewall",   name = "Firewall",    icon = "shield", program = "firewall",
     words = "security protect block ports" },
+  { id = "appaccess",  name = "App Access",  icon = "private", program = "appaccess",
+    words = "security privacy permissions folders camera allow" },
   { id = "keyboard",   name = "Keyboard",    icon = "keyboard",
     words = "keys layout language typing" },
   { id = "mouse",      name = "Mouse",       icon = "mouse",

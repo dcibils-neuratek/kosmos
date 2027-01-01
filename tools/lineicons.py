@@ -184,6 +184,8 @@ ICONS = {
     "link":       ("link", None),
     "outline":    ("list-tree", None),
     "table":      ("table", None),
+    "apps":       ("layout-grid", None),      # App Access's pages
+    "useapps":    ("square-mouse-pointer", None),
     "chart":      ("chart-column", None),
     "textbox":    ("type", None),
     "shape":      ("shapes", None),

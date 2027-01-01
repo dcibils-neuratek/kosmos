@@ -919,6 +919,10 @@ suite("x86-permits", "core", [DISK, WM, "app:allowapp", "lib:question.lua", "fil
                               "files:user/servers/permitd.c", "files:user/servers/permits.c",
                               "files:user/include/permitproto.h"],
       "run_permits.py: what a person allowed each program on the disk, kept for its exact files")
+suite("x86-appaccess", "core", [DISK, WM, "app:appaccess", "lib:appaccess.lua", "app:filepanel", "lib:panel.lua",
+                                "files:user/servers/permitd.c", "files:user/servers/permits.c",
+                                "files:user/include/permitproto.h", "files:tools/run_permits.py"],
+      "run_appaccess.py: a folder and a file taken back from a running application, and only by a person")
 suite("x86-automations", "app", ["app:automations", AUTOMATE, "program:autod", "lib:automations.lua", "lib:autoscript.lua", "program:autoscript",
                                  "app:calc", "program:chatd", "files:tools/ircpeer.py"],
       "run_automationswin.py: the Automations window - Run now, history, switch, new, steps")

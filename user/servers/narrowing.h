@@ -65,6 +65,12 @@ bool narrowing_give(struct narrowings *all, uint64_t badge, uint32_t maker, uint
 long narrowing_held(const struct narrowings *all, uint32_t process, size_t *from,
                     char *out, size_t room);
 
+/*
+ * Takes `path` and everything inside it away from `process`, and from what it
+ * handed on. Returns how many of its folders and files that was.
+ */
+unsigned narrowing_take(struct narrowings *all, uint32_t process, const char *path);
+
 /* Whether a request that came with `badge`, which is not 0, may be answered. */
 enum narrowing_answer narrowing_allows(const struct narrowings *all, uint64_t badge,
                                        const struct disk_request *rq);

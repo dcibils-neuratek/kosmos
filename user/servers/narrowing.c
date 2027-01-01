@@ -232,6 +232,47 @@ long narrowing_held(const struct narrowings *all, uint32_t process, size_t *from
     return (long)used;
 }
 
+unsigned narrowing_take(struct narrowings *all, uint32_t process, const char *path)
+{
+    char asked[DISK_PATH_MAX + 2], root[DISK_PATH_MAX + 2];
+    size_t len = strlen(path);
+    unsigned taken = 0;
+
+    if (process == 0 || len == 0 || len >= DISK_PATH_MAX) {
+        return 0;
+    }
+
+    asked[0] = 'r';
+    memcpy(asked + 1, path, len + 1);
+    (void)tidy(root, asked, (uint32_t)len + 2);
+
+    for (size_t i = 0; i < all->room; i++) {
+        struct narrowing *n = &all->list[i];
+        uint32_t kept = 0;
+
+        if (n->paths == NULL || (n->owner != process && n->maker != process)) {
+            continue;
+        }
+
+        for (uint32_t at = 0; at < n->bytes;) {
+            uint32_t bytes = (uint32_t)strlen(n->paths + at) + 1;
+
+            if (disk_door_inside(root + 1, n->paths + at + 1, bytes - 2)) {
+                taken++;
+            } else {
+                memmove(n->paths + kept, n->paths + at, bytes);
+                kept += bytes;
+            }
+
+            at += bytes;
+        }
+
+        n->bytes = kept;
+    }
+
+    return taken;
+}
+
 /* Whether a rename ends in one of its folders. A name alone stays in the
  * folder it was in, so a narrowing's own folder cannot be renamed. */
 static bool renames_inside(const struct narrowing *n, const struct disk_request *rq)

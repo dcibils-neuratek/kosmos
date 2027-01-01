@@ -204,6 +204,23 @@ int main(void)
         check(n == 20 && from == 0 && memcmp(held, "wHome/Private/a.txt", 20) == 0, "the page after it");
     }
 
+    {
+        uint64_t two = make(0, "w/Home/Music\0r/Home/Photos\0w/Home/Photos/a.jpg", 47, 9, NULL), sub;
+
+        check(two != 0 && narrowing_give(&all, two, 9, 40), "two folders and a file given");
+        sub = make(two, "r/Home/Photos/b.jpg", 20, 40, NULL);
+        check(sub != 0 && asks(sub, DISK_OP_READ, "/Home/Photos/b.jpg", NULL) == NARROWING_YES, "one handed on");
+        check(narrowing_take(&all, 40, "/Home/Phot") == 0 && narrowing_take(&all, 41, "/Home/Photos") == 0
+              && narrowing_take(&all, 0, "/Home/Photos") == 0, "nothing taken by part of a name, or from another");
+        check(narrowing_take(&all, 40, "/home/photos/") == 3, "a folder taken, with what is in it");
+        check(asks(two, DISK_OP_READ, "/Home/Photos/a.jpg", NULL) == NARROWING_NOT_THERE
+              && asks(sub, DISK_OP_READ, "/Home/Photos/b.jpg", NULL) == NARROWING_NOT_THERE, "gone at once");
+        check(asks(two, DISK_OP_WRITE, "/Home/Music/a", NULL) == NARROWING_YES, "the other still its own");
+        check(narrowing_take(&all, 40, "/Home/Music") == 1
+              && asks(two, DISK_OP_READ, "/Home/Music/a", NULL) == NARROWING_NOT_THERE, "the last one taken");
+        check(asks(music, DISK_OP_READ, "/Home/Music/a", NULL) == NARROWING_YES, "nobody else's");
+    }
+
     one = music;
     for (i = 0; i < 1000; i++) {
         last = make(0, "r/Home/Music", 13, 30, NULL);

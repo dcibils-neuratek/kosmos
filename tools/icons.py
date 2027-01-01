@@ -749,6 +749,15 @@ icon("firewall", "Firewall", SHADOW
      '<path d="M12 2.5l8 2.8v6c0 5-3 8.5-8 10.5-5-2-8-5.500-8-10.500v-6z" fill="%s"/>' % RED[1]
      + '<path d="M4.500 9.500h15M5 14.500h14M12 4v5.500M8.500 9.500v5M15.500 9.500v5M12 14.500v5" stroke="%s" stroke-width="1.2" fill="none"/>' % PAPER_SHADE)
 
+icon("appaccess", "App Access", SHADOW
+     + '<path d="M24 5l15 5v12c0 10-6 17-15 21C15 39 9 32 9 22V10z" fill="%s"/>' % BLUE[1]
+     + '<path d="M24 5.6l14.4 4.8v4.4L24 10 9.6 14.8v-4.4z" fill="%s" stroke="none"/>' % BLUE[0]
+     + '<rect x="14" y="18" width="20" height="11" rx="5.5" fill="#fff"/>'
+     + '<circle cx="28.5" cy="23.5" r="3.7" fill="%s"/>' % AMBER[1],
+     '<path d="M12 2.5l8 2.8v6c0 5-3 8.5-8 10.5-5-2-8-5.500-8-10.500v-6z" fill="%s"/>' % BLUE[1]
+     + '<rect x="6.700" y="8.500" width="10.600" height="6" rx="3" fill="#fff"/>'
+     + '<circle cx="14.300" cy="11.500" r="1.900" fill="%s"/>' % AMBER[1])
+
 icon("servers", "Servers", SHADOW
      + '<path d="M10 40.5v2.5M38 40.5v2.5" stroke="%s" stroke-width="2.4"/>' % O
      + '<rect x="7" y="6" width="34" height="15.5" rx="2.2" fill="#6b5bd6"/>'

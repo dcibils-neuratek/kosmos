@@ -862,6 +862,13 @@ local function grid_mode(ax, ay, edge)
       end }
     end
 
+    if name then
+      rows[#rows + 1] = { text = "App Access…", on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "appaccess",
+                                 args = use("/Kosmos/Libraries/files.lua").quote(item.program) })
+      end }
+    end
+
     -- `y` is in the window's content, under the kit's header.
     win:open_menu(win.origin_x + x, win.origin_y + (win.head_h or 0) + y, rows)
     return true

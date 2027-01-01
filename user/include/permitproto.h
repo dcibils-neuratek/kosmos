@@ -26,10 +26,14 @@
  * it: each string starts with `P` for Packages or `H` for a person, or with
  * `y` or `n`. */
 #define PERMIT_OP_LIST     6u
+/* A page of what happened, the newest first: each string is the second since
+ * 1970, a letter (`permits.h`), the application, a tab and what was asked. */
+#define PERMIT_OP_EVENTS   7u
+#define PERMIT_OP_CLEAR    8u   /* what happened, forgotten; `path` is any */
 
 #define PERMIT_OK          0u
 #define PERMIT_ERR_BAD_OP  1u
-#define PERMIT_ERR_PATH    2u   /* not a file of an application in /Home */
+#define PERMIT_ERR_PATH    2u   /* not an application's file */
 #define PERMIT_ERR_CHANGED 3u   /* its files changed since; KEEP comes first */
 #define PERMIT_ERR_READ    4u   /* a file of it could not be read */
 #define PERMIT_ERR_MEMORY  5u

@@ -8943,6 +8943,16 @@ handlers.profile = function(req, who)
   return P.report()
 end
 
+-- Asks a window to close, as its close button does.
+handlers.ask_close = function(req)
+  local win = by_handle[req.window]
+
+  if not win then return { ok = false, error = "no such window" } end
+
+  OUT.ask_to_close(win)
+  return { ok = true }
+end
+
 handlers.end_process = function(req)
   local pid = tonumber(req.pid)
 

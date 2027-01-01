@@ -148,8 +148,11 @@ return function(env)
     local app = (target.from and target.from ~= "") and target.from or target.name
     local app_name = title_of(app)
 
-    -- Or a program would choose its own file in the Open and Save window.
-    if driver.id ~= "automations" and env.only_a_person(app) then
+    -- Or a program would choose its own file in the Open and Save window, or
+    -- give itself a folder in App Access, where no automation presses either.
+    local only = env.only_a_person(app)
+
+    if only == "always" or only and driver.id ~= "automations" then
       return { ok = false, error = "only a person answers this" }
     end
 

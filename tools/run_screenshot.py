@@ -10215,7 +10215,11 @@ def check_icon_sizes(guest):
             # Short is above the bottom of the screen, where the black
             # column ends: since 1 December the desktop carries seven
             # launchers, and at 64 points they reach about 730.
-            return (w, h, px) if low and strip + 40 < low < h - 100 \
+            # The icons do not all arrive at once, and what follows measures
+            # the first.
+            first = lowest_ink(w, h, px, cell_top(1, 32))
+
+            return (w, h, px) if low and first and strip + 40 < low < h - 100 \
                 else None
 
         return settle(

@@ -166,8 +166,32 @@ Left open, and known:
 - JetSki's engine is a package of its own, in `/Home/System/WebKit`. JetSki's
   start checks JetSki's files and leaves the engine's.
 - On a computer without a clock, a file over 1 MB is hashed at every start.
-- The drawing's *Choose Photos…* and *Remove* are not in the question yet; App
-  Access brings them.
+- The drawing's *Choose Photos…* and *Remove* are not in the question.
+
+**App Access, built in 0.12.575** (`appaccess.lua`, `lib/appaccess.lua`,
+drawn in `appaccess.html`). It lists each application, what it reaches, the
+files a person opened in it, who uses other applications, and what happened.
+
+- A switch turned off works at once for a folder. The disk server takes the
+  folder from the running process (`DISK_OP_TAKE`), and from what that process
+  handed on. An application that holds the whole disk, or a device, keeps it
+  until it closes, and the window says so.
+- The switches count for Kosmos's own applications as well. They have what they
+  ask for unless a person said no. Tracker, Terminal, Packages and App Access
+  have no switch.
+- Only a person uses this window. The window manager refuses every program
+  there, a person's own automations included.
+- An application's own folders and settings are not listed. For one that did not
+  come from Packages, every folder it asks for is.
+- `permitd` keeps the last 200 things that happened.
+
+Of the drawing, this is still to come: *Internet*, with the firewall for what
+goes out; *Microphone*, when Kosmos records; the memory limit; the sheet before
+an install; and everything about Run Virtualized, after Release 1. A try that
+the disk server refused is not in Activity.
+
+An automation that a person lets use Preferences can turn on its own switches
+on the Automation page there. That page should be for a person alone too.
 
 A person still edits any application they like. It is then theirs, unsigned,
 and has what they allow it.

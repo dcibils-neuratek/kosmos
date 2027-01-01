@@ -219,8 +219,12 @@ return function(env)
     return soonest
   end
 
-  -- Whether `program` is the panel's: only a person presses its buttons.
-  function M.is(program) return program == PROGRAM end
+  -- Whether only a person may use `program`'s windows: an application could
+  -- give itself what it wants in them. "always" when that counts for a
+  -- person's own automations as well.
+  function M.is(program)
+    return program == "/Kosmos/Apps/appaccess.lua" and "always" or program == PROGRAM
+  end
 
   return M
 end

@@ -4034,6 +4034,11 @@ function context_menu(e, sx, sy)
         do_edit()
       end
     end,
+    access = e and function()
+      fs.send("/Running/wm", { type = "launch", program = "appaccess",
+                               args = files.quote(e.kind == "launcher" and tostring((e.attrs or {}).program)
+                                                  or path_of(e)) })
+    end,
     rename = function() do_rename() end,
     cut = function() do_cut() end,
     copy = function() do_copy() end,

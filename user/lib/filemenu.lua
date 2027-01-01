@@ -149,6 +149,7 @@ function MENUS.lua(t)
   local head = { item("open", "Run"), item("edit", "Open in IDE") }
 
   head[#head + 1] = open_with(t)
+  head[#head + 1] = item("access", "App Access…")
   head[#head + 1] = SEP
   head[#head + 1] = compress(t)
 
@@ -156,8 +157,8 @@ function MENUS.lua(t)
 end
 
 function MENUS.launcher(t)
-  return joined({ item("open", "Open"),
-                  item("edit", "Edit Launcher…") }, tail(t))
+  return joined({ item("open", "Open"), item("edit", "Edit Launcher…"),
+                  item("access", "App Access…") }, tail(t))
 end
 
 -- The count is in the words, so what is about to happen is on the item.

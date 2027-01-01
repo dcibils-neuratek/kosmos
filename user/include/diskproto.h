@@ -118,6 +118,10 @@
  * who reaches the whole disk. */
 #define DISK_OP_HELD     23u
 
+/* `path`, and everything in it, taken from process `offset` at once: `count`
+ * says how many of the paths it was given went. For who reaches the whole disk. */
+#define DISK_OP_TAKE     24u
+
 /* The badges init puts on `/Home`'s capability itself, for the servers
  * whose folders `diskfs` knows: the keyring's `/Keyring`, the map tiles'
  * `/Home/Cache/Maps`, and the LLM server's `/Home/Models`. */

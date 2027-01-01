@@ -1,3 +1,9 @@
+0.12.575  1 January 2027
+App Access: see what each app reaches, and take it back with a switch.
+    It shows your folders, the files you opened in an app, the camera, and which apps use other apps. Open it from Preferences or with a right click on an app.
+App Access: an app loses a folder at once, even while it runs.
+    An app that reaches all your files, or a device, keeps it until you close the app. Kosmos tells you when that happens.
+
 0.12.574  1 January 2027
 App Access: Kosmos asks you before an app you put on the disk opens a folder or uses a device.
     It asks once for each thing and remembers your answer. Apps from Packages don't ask.

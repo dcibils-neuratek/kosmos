@@ -37,7 +37,9 @@ def make(work):
 
 
 def act(guest, hand, check):
-    httpd, asked = run_radio.serve(run_radio.station_bytes())
+    # The first name lasts seconds after the burst the station begins with, so
+    # the page, which looks four times a second, shows it.
+    httpd, asked = run_radio.serve(run_radio.station_bytes(), first_name=16)
     base = "http://10.0.2.2:%d" % httpd.server_address[1]
 
     def add(address, answer):

@@ -8,6 +8,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,8 +18,9 @@
 #include "permitproto.h"
 #include "permits.h"
 #include "init/say.h"
+#include "clock_epoch.h"
 
-void permitd_server(long door, long record_disk, long home_disk, long console_cap);
+void permitd_server(long door, long record_disk, long home_disk, long console_cap, long device_cap);
 
 #define FOLDER   "/Permissions"
 #define RECORD   FOLDER "/apps"
@@ -31,7 +33,7 @@ void permitd_server(long door, long record_disk, long home_disk, long console_ca
 
 static struct diskask record = { .ep = -1 };
 static struct diskask home = { .ep = -1 };
-static long console = -1;
+static long console = -1, devices = -1;
 static struct permits all;
 static bool kept;               /* the disk keeps the record */
 static long region = -1;
@@ -309,14 +311,25 @@ static uint32_t check(const struct permit_request *rq, const char *unit, struct 
     struct permit *p = permits_find(&all, unit);
     bool changed = false;
 
-    if (p != NULL) {
+    if (permit_built_in(unit)) {
+        rp->state = PERMIT_SAME;
+    } else if (p != NULL) {
         rp->packaged = p->packaged;
         rp->state = permit_same(p, &disk, &changed) ? PERMIT_SAME : PERMIT_CHANGED;
+
+        if (rp->state == PERMIT_CHANGED && !p->told) {
+            p->told = true;
+            changed = permit_note(&all, clock_epoch(devices), 'c', unit, "");
+        }
     }
 
     for (uint32_t at = 0; at < rq->bytes; at += (uint32_t)strlen(rq->data + at) + 1u) {
         const char *what = rq->data + at;
         int said = p != NULL && rp->state == PERMIT_SAME ? permit_answered(p, what) : -1;
+
+        if (said < 0 && permit_built_in(unit)) {
+            said = 1;
+        }
 
         /* What a package declares was shown before a person installed it. */
         if (said < 0 && p != NULL && p->packaged && rp->state == PERMIT_SAME) {
@@ -368,6 +381,24 @@ static uint32_t list(const struct permit_request *rq, struct permit_reply *rp)
     return PERMIT_OK;
 }
 
+static uint32_t events(const struct permit_request *rq, struct permit_reply *rp)
+{
+    for (size_t i = rq->from; i < all.event_count; i++) {
+        const struct permit_event *e = &all.events[all.event_count - 1u - i];
+        int n = snprintf(rp->data + rp->bytes, sizeof(rp->data) - rp->bytes, "%llu %c %s",
+                         (unsigned long long)e->when, e->kind, e->text);
+
+        if (n < 0 || (size_t)n >= sizeof(rp->data) - rp->bytes) {
+            rp->next = (uint32_t)i;
+            break;
+        }
+
+        rp->bytes += (uint32_t)n + 1u;
+    }
+
+    return PERMIT_OK;
+}
+
 static uint32_t manage(const struct permit_request *rq, const char *unit)
 {
     struct permit *p = permits_find(&all, unit);
@@ -383,11 +414,11 @@ static uint32_t manage(const struct permit_request *rq, const char *unit)
                 return PERMIT_ERR_MEMORY;
             }
 
-            if (!noted(p)) {
+            if (!permit_built_in(unit) && !noted(p)) {
                 permits_drop(&all, unit);
                 return PERMIT_ERR_READ;
             }
-        } else if (!permit_same(p, &disk, &changed)) {
+        } else if (!permit_built_in(unit) && !permit_same(p, &disk, &changed)) {
             return PERMIT_ERR_CHANGED;
         }
 
@@ -395,6 +426,7 @@ static uint32_t manage(const struct permit_request *rq, const char *unit)
             return PERMIT_ERR_BAD_OP;
         }
 
+        (void)permit_note(&all, clock_epoch(devices), rq->yes != 0 ? 'y' : 'n', unit, rq->data);
         break;
 
     case PERMIT_OP_KEEP:
@@ -407,6 +439,8 @@ static uint32_t manage(const struct permit_request *rq, const char *unit)
         }
 
         p->packaged = false;
+        p->told = false;
+        (void)permit_note(&all, clock_epoch(devices), 'k', unit, "");
         error = noted(p) ? PERMIT_OK : PERMIT_ERR_READ;
         break;
 
@@ -463,6 +497,14 @@ static void answer(const struct message *msg, uint64_t sender, bool manages)
             rp->error = PERMIT_ERR_BAD_OP;
         } else if (rq.op == PERMIT_OP_LIST) {
             rp->error = manages ? list(&rq, rp) : PERMIT_ERR_BAD_OP;
+        } else if (rq.op == PERMIT_OP_EVENTS) {
+            rp->error = manages ? events(&rq, rp) : PERMIT_ERR_BAD_OP;
+        } else if (rq.op == PERMIT_OP_CLEAR && manages) {
+            while (all.event_count > 0) {
+                free(all.events[--all.event_count].text);
+            }
+
+            rp->error = save() ? PERMIT_OK : PERMIT_ERR_SAVE;
         } else if (rq.op == PERMIT_OP_INSTALL && manages && strncmp(rq.path, "/Home/", 6) == 0
                    && strlen(rq.path) + 2u < sizeof(unit)) {
             /* A folder is named by itself: any file in it says its unit. */
@@ -554,11 +596,12 @@ static void load(void)
     free(text);
 }
 
-void permitd_server(long door, long record_disk, long home_disk, long console_cap)
+void permitd_server(long door, long record_disk, long home_disk, long console_cap, long device_cap)
 {
     static struct message msg;
 
     console = console_cap;
+    devices = device_cap;
     record.ep = record_disk;
     home.ep = home_disk;
 

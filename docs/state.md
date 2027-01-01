@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2027-01-01, at 0.12.574.
+Last updated: 2027-01-01, at 0.12.575.
 
 ---
 
@@ -22,9 +22,9 @@ JetSki page (`testing.md` 18.1482). 0.12.569 was built and never released becaus
 **0.12.571 to 0.12.573**: Essentials with every Kosmos, one stick image, a release that updates itself; released.
 The new website is online, and Release 1's list is closed (`release1.md`).
 **0.12.574**: `permitd` keeps what a person allowed each application, for its exact files (D7, `security.md`).
+**0.12.575**: App Access, the window that shows what each application reaches and takes it back (`security.md`).
 
-**Next**: App Access
-(`appaccess.html`), what goes out through the firewall (F4, F5), and JetSki's page process narrowed (X12).
+**Next**: what goes out through the firewall (F4, F5), and JetSki's page process narrowed (X12).
 The T14 waits for somebody to press its power button; U4 needs its stick.
 
 **29 December**: the M700's slowness is measured as gone (0.12.505 to 0.12.507, `testing.md` 18.1410 to

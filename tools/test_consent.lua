@@ -21,7 +21,9 @@ local consent = dofile("user/lib/wm/consent.lua"){
   same = function() return true end, remember = function() end, asks = function() return false end,
   counter_hz = 1, launch = function() end,
   held = function(pid) return held[pid] or false end,
-  only_a_person = function(program) return program == "/Kosmos/Apps/filepanel.lua" end,
+  only_a_person = function(program)
+    return program == "/Kosmos/Apps/appaccess.lua" and "always" or program == "/Kosmos/Apps/filepanel.lua"
+  end,
 }
 
 local function check(pid, want, what)
@@ -44,4 +46,12 @@ assert(consent.may(panel, 2, "press", "button/Open").ok, "a program of the syste
 assert(consent.may(panel, 3, "press", "button/Open").error == "only a person answers this", "a held one pressed it")
 assert(consent.may(panel, 5, "press", "button/Open").error == "only a person answers this", "a stranger pressed it")
 
-print("PASS: 9 checks of whom the person is asked about, and who may press the Open and Save window")
+-- App Access: a person, and no automation.
+local access = { id = 41, name = "appaccess", from = "/Kosmos/Apps/appaccess.lua" }
+
+assert(consent.may(panel, 6, "press", "button/Open").error ~= "only a person answers this", "an automation's panel")
+for _, who in ipairs{ 3, 5, 6 } do
+  assert(consent.may(access, who, "press", "switch/Photos").error == "only a person answers this", "App Access was pressed")
+end
+
+print("PASS: 13 checks of whom the person is asked about, and who may press the Open and Save window")

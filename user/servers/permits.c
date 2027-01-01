@@ -76,6 +76,14 @@ static bool plain(const char *path)
     }
 }
 
+bool permit_built_in(const char *unit)
+{
+    const char *name = after(unit, "/Kosmos/Apps/");
+
+    name = name != NULL ? name : after(unit, "/Kosmos/Programs/");
+    return name != NULL && strchr(name, '/') == NULL;
+}
+
 bool permit_unit(const char *path, char out[PERMIT_PATH])
 {
     static const char *const FOLDERS[] = { "/Home/System/Apps/", "/Kosmos/Apps/", "/Home/Apps/",
@@ -101,7 +109,7 @@ bool permit_unit(const char *path, char out[PERMIT_PATH])
         }
     }
 
-    if (after(path, "/Home/") == NULL) {
+    if (after(path, "/Home/") == NULL && !permit_built_in(path)) {
         return false;
     }
 
@@ -189,9 +197,49 @@ void permits_free(struct permits *all)
         emptied(&all->list[i]);
     }
 
+    for (size_t i = 0; i < all->event_count; i++) {
+        free(all->events[i].text);
+    }
+
     free(all->list);
-    all->list = NULL;
-    all->count = 0;
+    free(all->events);
+    memset(all, 0, sizeof(*all));
+}
+
+static bool note_text(struct permits *all, uint64_t when, char kind, char *text)
+{
+    struct permit_event *events = all->events;
+
+    if (text != NULL && events == NULL) {
+        events = all->events = malloc(PERMIT_EVENTS * sizeof(*events));
+    }
+
+    if (text == NULL || events == NULL) {
+        free(text);
+        return false;
+    }
+
+    if (all->event_count == PERMIT_EVENTS) {
+        free(events[0].text);
+        memmove(events, events + 1, --all->event_count * sizeof(*events));
+    }
+
+    events[all->event_count++] = (struct permit_event){ when, kind, text };
+    return true;
+}
+
+bool permit_note(struct permits *all, uint64_t when, char kind, const char *unit, const char *what)
+{
+    size_t n = strlen(unit), m = strlen(what);
+    char *text = malloc(n + m + 2u);
+
+    if (text != NULL) {
+        memcpy(text, unit, n);
+        text[n] = '\t';
+        memcpy(text + n + 1u, what, m + 1u);
+    }
+
+    return note_text(all, when, kind, text);
 }
 
 bool permit_file_add(struct permit *p, const char *path, uint64_t size, uint64_t stamp,
@@ -320,6 +368,7 @@ bool permit_same(struct permit *p, const struct permit_disk *disk, bool *noted)
  *   file 1234 99 <64 hexadecimal digits> /Home/Apps/Doom/doom.lua
  *   yes camera
  *   no r/Home/Photos
+ *   did 1798754400 y /Home/Apps/Doom<tab>camera
  */
 static const char HEAD[] = "kosmos-permits 1";
 
@@ -403,6 +452,15 @@ char *permits_text(const struct permits *all, size_t *bytes)
         }
     }
 
+    for (size_t i = 0; i < all->event_count; i++) {
+        say(&o, "did ");
+        number(&o, all->events[i].when);
+        put(&o, &all->events[i].kind, 1);
+        say(&o, " ");
+        say(&o, all->events[i].text);
+        say(&o, "\n");
+    }
+
     put(&o, "", 1);
 
     if (o.failed) {
@@ -477,6 +535,11 @@ static bool read_line(struct permits *all, struct permit **at, const char *s)
         }
 
         return *at != NULL;
+    }
+
+    if ((rest = after(s, "did ")) != NULL) {
+        return take_number(&rest, &size) && rest[0] > ' ' && rest[1] == ' ' && strchr(rest, '\t') != NULL
+            && note_text(all, size, rest[0], copy_of(rest + 2, strlen(rest + 2)));
     }
 
     if (*at == NULL) {

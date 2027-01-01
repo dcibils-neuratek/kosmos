@@ -2953,9 +2953,9 @@ local function new_namespace()
   -- answers; the desktop, Packages and the IDE hold the one that changes it.
   --
   local permits_cap = nil
-  local PERMIT_OP = { check = 1, answer = 2, keep = 3, install = 4, forget = 5, list = 6 }
+  local PERMIT_OP = { check = 1, answer = 2, keep = 3, install = 4, forget = 5, list = 6, events = 7, clear = 8 }
   local PERMIT_ERRORS = {
-    "this program may not ask that", "that is not a program in /Home",
+    "this program may not ask that", "that is not an application",
     "its files changed since", "couldn't read its files", "no memory for it",
     "couldn't save it on the disk", "there is no record of it",
   }
@@ -4498,6 +4498,18 @@ local function new_namespace()
   -- Whether `list`, as `ns.held` returns it, reaches `path`: "w", "r" or nil.
   function ns.reaches(list, path) return IMAGES.reaches(list, path) end
 
+  -- `path` taken from process `id` at once, with everything in it. Returns how
+  -- many of the folders and files it was given went.
+  function ns.take(id, path)
+    local cap, rest, _, proto = resolve(path)
+
+    if not cap or proto ~= "disk" then return 0 end
+
+    local r = disk_call(cap, 24, rest, id)
+
+    return r and r.count or 0
+  end
+
   -- `cap`, which `ns.narrow` made, is process `id`'s from now on and ends
   -- with it.
   function ns.narrow_for(cap, id)
@@ -5818,8 +5830,9 @@ end
 
 IMAGES.SHARED = { "appearance", "clock", "keyboard", "language", "filetypes", "Themes", "Authorities" }
 
--- A program's `kosmos: folders` line, and whether it opens a window. One on
--- the disk says both in its own header, which is read here.
+-- A program's `kosmos: folders` line, whether it opens a window, and whether
+-- it is one of Kosmos's that says `all`. One on the disk says them in its own
+-- header, which is read here.
 --
 -- A window without a line gets `none`. No line is what comes back for a
 -- console program without one, and for a program of the image that says
@@ -5838,13 +5851,15 @@ function IMAGES.declared(ns, path, attrs)
     end
   end
 
-  if folders == "all" and keyring_grant(path) then
+  local all = folders == "all" and keyring_grant(path)
+
+  if all then
     folders = nil
   elseif folders == "all" or windowed and not folders then
     folders = "none"
   end
 
-  return folders, windowed
+  return folders, windowed, all
 end
 
 -- The paths a line `kosmos: folders Chat, Maps read` names, each `r` or `w`
@@ -5906,11 +5921,23 @@ end
 
 function IMAGES.wants(ns, path, attrs)
   local wants = {}
-  local source = ns.read(path)
+  local line, windowed, all = IMAGES.declared(ns, path, attrs)
 
-  for _, want in ipairs(IMAGES.asks_for((IMAGES.declared(ns, path, attrs)))) do
+  for _, want in ipairs(IMAGES.asks_for(line)) do
     if not IMAGES.refused(path, want) then wants[#wants + 1] = want end
   end
+
+  if all and windowed then wants[1] = "w/Home" end
+
+  if attrs and attrs.needs then
+    for _, word in ipairs(attrs.needs) do
+      if SPAWN_DECLARED[word] then wants[#wants + 1] = word end
+    end
+
+    return wants
+  end
+
+  local source = ns.read(path)
 
   for line in (type(source) == "string" and source .. "\n" or ""):gmatch("(.-)\n") do
     if line ~= "" and not line:match("^%-%-") then break end
@@ -5939,9 +5966,20 @@ end
 function IMAGES.permitted(ns, path, attrs, asker, ask)
   path = tostring(path)
 
-  if attrs and attrs.kind == "program" and keyring_grant(path) then return nil end
-
   local wants, yes = IMAGES.wants(ns, path, attrs), {}
+  local own = attrs and attrs.kind == "program" and keyring_grant(path)
+
+  -- One of Kosmos's own has all it asks for, less what a person took from it.
+  if own and #wants == 0 then return nil end
+
+  if own then
+    local said = ns.permit("check", path, wants)
+
+    if not said or not said.data:find("n", 1, true) then return nil end
+
+    for i, want in ipairs(wants) do yes[want] = said.data:sub(i, i) ~= "n" or nil end
+    return yes
+  end
 
   local function all(said)
     for i, want in ipairs(wants) do
@@ -6101,7 +6139,11 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker, allowed)
 
   if not ns.confined and not ns.on_disk("/Home") then return nil end
 
-  local line, windowed = IMAGES.declared(ns, path, attrs)
+  local line, windowed, all = IMAGES.declared(ns, path, attrs)
+
+  -- All of /Home, which a person took from it.
+  if all and allowed and not allowed["w/Home"] then line = "none" end
+
   local files = IMAGES.files_in(ns, args, cwd, asker)
   local paths, at = {}, {}
 
@@ -6255,7 +6297,7 @@ local function spawn_grants(ns, path, caps, held, allowed)
     if want == "profile" then flags = flags | SPAWN_PROFILE end          -- where every processor is
     if want == "network" and may_pass_net() then flags = flags | SPAWN_NET end
 
-    if SPAWN_DECLARED[want] then give(SPAWN_DECLARED[want]) end
+    if SPAWN_DECLARED[want] and (not allowed or allowed[want]) then give(SPAWN_DECLARED[want]) end
 
     -- The disks go with the sticks. `doors` is for a program that starts
     -- others, which can hand on only what it holds.
@@ -8985,7 +9027,7 @@ if role == ROLE_INIT then
   -- **permitd** (`docs/security.md` D7): what a person allowed each program on
   -- the disk, kept in `/Permissions` through the disk server's fourth door.
   start("the permissions", 44, { -- ROLE_PERMITS in main.c
-    sys.serve(KEYRING_SSH.permits), sys.cap_badge(DISKFS_EP, 4), DISKFS_EP, CONSOLE_EP,
+    sys.serve(KEYRING_SSH.permits), sys.cap_badge(DISKFS_EP, 4), DISKFS_EP, CONSOLE_EP, DEVICES_EP,
   }, 0, true)
 
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no

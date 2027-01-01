@@ -31,15 +31,29 @@ struct permit_answer {
 struct permit {
     char *unit;                 /* an application's folder, or one file */
     bool  packaged;             /* Packages installed it */
+    bool  told;                 /* its change is among the events; not kept */
     struct permit_file *files;
     size_t file_count;
     struct permit_answer *answers;
     size_t answer_count;
 };
 
+/* How many things that happened are kept, the oldest forgotten first. */
+#define PERMIT_EVENTS 200u
+
+/* Something that happened: `y` and `n` an answer, `c` the files changed, `k`
+ * allowed again as they are, `i` installed. */
+struct permit_event {
+    uint64_t when;              /* seconds since 1970, or 0 */
+    char     kind;
+    char    *text;              /* the unit, a tab and what was asked for */
+};
+
 struct permits {
     struct permit *list;
     size_t count;
+    struct permit_event *events;
+    size_t event_count;
 };
 
 /* How a file is looked at on the disk. Each returns false without the file. */
@@ -51,10 +65,16 @@ struct permit_disk {
 
 /*
  * What `path` belongs to: its folder in /Home/Apps or /Home/System/Apps, the
- * latter also seen as /Kosmos/Apps, or itself. False for a path outside
- * /Home, or one with a part that is empty or made of dots.
+ * latter also seen as /Kosmos/Apps, or itself. False for a path outside /Home
+ * and Kosmos's own programs, or one with a part that is empty or made of dots.
  */
 bool permit_unit(const char *path, char out[PERMIT_PATH]);
+
+/* Whether a unit is a program of Kosmos's own image, which has no files here
+ * and has what it asks for unless a person said no. */
+bool permit_built_in(const char *unit);
+
+bool permit_note(struct permits *all, uint64_t when, char kind, const char *unit, const char *what);
 
 /* The record of a unit, or NULL. The disk tells no capitals apart. */
 struct permit *permits_find(const struct permits *all, const char *unit);
