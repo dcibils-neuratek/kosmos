@@ -56525,3 +56525,24 @@ Before the push, all 388 suites ran and two failed. `arm-kernel` was at check
 192 of 241 when its 30 s ended on a loaded Mac; it takes 19 s alone, and has
 90 now. `arm-sysmon` failed a core that did nothing for its thirty samples:
 the bars matched them, all zero. Only the x86-64 suite asks for a busy core.
+
+## 18.1482 Two threads and one address (0.12.570)
+
+The release of 0.12.569 starts on both processors before anybody gets it. On
+x86-64 JetSki loaded its page, and then its page process died writing to
+`0x14c3a5000`, an address of the share window with an empty page table entry.
+
+`sharemap_take` took a mapping's record off the list, and `SYS_SHARE_UNMAP`
+cleared the pages after that. Between the two the addresses looked free.
+Another thread could map a region there, and the first thread then unmapped
+that one. The record now stays until the pages are gone.
+
+`mem: three threads map shared regions at once`, in the kernel's suite on both
+processors, has three threads map a page, write to it and unmap it, 60,000
+times each. The old kernel faults in it on x86-64 and on AArch64. A first
+version, with two threads and sixteen pages, passed on the old kernel. Fifteen
+loads in JetSki on AArch64 and ten on the M700 had not met the fault either.
+
+Every suite ran on 0.12.570. Three that listen to sound (`x86-equaliser`,
+`x86-player-exact`, `x86-evenvolume`) failed beside the others, with gaps in
+what they heard, and passed when the gate ran them again alone.

@@ -833,6 +833,85 @@ static int map_together_role(void)
 }
 
 /*
+ * Three threads each map a shared page, write to it for a moment and unmap
+ * it, over and over. The kernel gives the lowest free address, so each often
+ * gets the one another just gave up. A mapping whose page is gone faults.
+ * 1 is a region that did not map or unmap, 2 a page with another thread's
+ * bytes, 3 a thread that would not start.
+ */
+#define CTEST_SHARE_TOGETHER    929UL
+#define SHARE_ROUNDS            60000u
+#define SHARE_WRITES            64u
+
+static unsigned shares_over_and_over(unsigned long me)
+{
+    long cap = kosmos_mem_create(1);
+    unsigned round, i, wrong = 0;
+
+    if (cap < 0) {
+        return 1;
+    }
+
+    for (round = 0; round < SHARE_ROUNDS && wrong == 0; round++) {
+        long at = kosmos_mem_map(cap);
+        volatile unsigned long *word = (volatile unsigned long *)at;
+
+        if (at < 0) {
+            return 1;
+        }
+
+        for (i = 0; i < SHARE_WRITES; i++) {
+            *word = me + i;
+
+            if (*word != me + i) {
+                wrong = 2;
+            }
+        }
+
+        if (kosmos_share_unmap((unsigned long)at, 1) != 0) {
+            return 1;
+        }
+    }
+
+    (void)kosmos_cap_drop(cap);
+    return wrong;
+}
+
+static void shares_on_a_worker(unsigned long me)
+{
+    kosmos_thread_exit((int)shares_over_and_over(me));
+}
+
+static int share_together_role(void)
+{
+    long other[2];
+    unsigned i;
+    int code;
+
+    for (i = 0; i < 2; i++) {
+        other[i] = kosmos_thread_start_on(shares_on_a_worker, (i + 1ul) << 32, i + 1);
+
+        if (other[i] < 0) {
+            other[i] = kosmos_thread_start(shares_on_a_worker, (i + 1ul) << 32);
+        }
+
+        if (other[i] < 0) {
+            return 3;
+        }
+    }
+
+    code = (int)shares_over_and_over(0);
+
+    for (i = 0; i < 2; i++) {
+        int theirs = (int)kosmos_thread_wait((unsigned long)other[i]);
+
+        code = code != 0 ? code : theirs;
+    }
+
+    return code;
+}
+
+/*
  * One thread takes a page away while the kernel copies into it, or out of
  * it, for another. Each round starts them together and waits a little longer
  * before the page goes, so some rounds land inside the copy. A call may fail
@@ -2090,6 +2169,10 @@ int main(unsigned long arg)
 
     if (arg == CTEST_PULL_AWAY) {
         return pull_away_role();
+    }
+
+    if (arg == CTEST_SHARE_TOGETHER) {
+        return share_together_role();
     }
 
     if (arg == CTEST_MAP_TOGETHER) {

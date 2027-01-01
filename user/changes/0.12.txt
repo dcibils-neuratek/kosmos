@@ -1,3 +1,7 @@
+0.12.570  1 January 2027
+JetSki: a page no longer stops by itself when two parts of it let go of memory at once
+    The fault was in Nebula, so any program with several threads could meet it.
+
 0.12.569  31 December 2026
 Security: an app reaches the graphics chip, Wi-Fi, sandboxes and models only when it asks
     Only Kosmos's own programs read a disk or a stick underneath its files, or list what you plug in.

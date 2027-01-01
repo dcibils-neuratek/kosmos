@@ -38,7 +38,7 @@ struct process;
 
 struct sharemap {
     bool             in_use;
-    bool             ready;         /* its pages are in: it may be unmapped */
+    bool             ready;         /* its pages are in, and staying */
     uintptr_t        va;
     size_t           pages;
     struct memobj   *region;        /* held while mapped; NULL for a device */
@@ -63,18 +63,18 @@ struct sharemap *sharemap_place(struct process *p, size_t pages,
 /* The pages are in; it may be taken out. */
 void sharemap_ready(struct sharemap *s);
 
-/* A placing that could not be finished, taken back. The region's reference
- * is the caller's again. */
+/* A record removed, once none of its pages are mapped: a placing that could
+ * not be finished, or a mapping taken and unmapped. Its addresses are free
+ * from here, and the region's reference is the caller's. */
 void sharemap_forget(struct process *p, struct sharemap *s);
 
 /*
- * The mapping of exactly `pages` at `va`, out of the process's record, and
- * its region through `*region` for the caller to let go of once the page
- * tables no longer map it. False when there is no such mapping, or it is
- * still being made.
+ * The mapping of exactly `pages` at `va`, for the caller to unmap and then
+ * `sharemap_forget`. No other thread can take it, and nothing is placed at
+ * its addresses until then. NULL when there is no such mapping, or it is
+ * still being made or already taken.
  */
-bool sharemap_take(struct process *p, uintptr_t va, size_t pages,
-                   struct memobj **region);
+struct sharemap *sharemap_take(struct process *p, uintptr_t va, size_t pages);
 
 /* Every mapping a process has, let go of - after its address space is. */
 /* A first touch in a mapped region given on touch, answered: true when

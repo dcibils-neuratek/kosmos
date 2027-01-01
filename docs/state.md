@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2027-01-01, at 0.12.569.
+Last updated: 2027-01-01, at 0.12.570.
 
 ---
 
@@ -15,7 +15,9 @@ Last updated: 2027-01-01, at 0.12.569.
 
 **1 January 2027, 0.12.569**: a program reaches its own files and the ones it names (`confine.md` C4, 0.12.568), and
 the disks' blocks, USB and the GPU only when it asks (C7, 0.12.569). Two sandboxes at once no longer crash (0.12.566).
-0.12.565 is released for both processors, with signed application packages. 0.12.566 to 0.12.569 are not pushed.
+0.12.565 is released for both processors, with signed application packages. 0.12.566 to 0.12.569 are pushed.
+**0.12.570**: two threads of one program unmapping and mapping shared memory at once could lose a page, which stopped a
+JetSki page (`testing.md` 18.1482). 0.12.569 was built and never released because of it.
 
 **Next**: D7, what a person allowed kept by `init` for an application's exact files (`security.md`); then App Access
 (`appaccess.html`), what goes out through the firewall (F4, F5), and JetSki's page process narrowed (X12).

@@ -147,34 +147,28 @@ void sharemap_forget(struct process *p, struct sharemap *s)
     give_back(s);
 }
 
-bool sharemap_take(struct process *p, uintptr_t va, size_t pages,
-                   struct memobj **region)
+struct sharemap *sharemap_take(struct process *p, uintptr_t va, size_t pages)
 {
-    struct sharemap **link;
-    struct sharemap *s = NULL;
+    struct sharemap *s;
     unsigned long flags = spin_lock(&maps_lock);
 
-    for (link = &p->shares; *link != NULL && (*link)->va <= va;
-         link = &(*link)->next) {
-        if ((*link)->va == va) {
-            s = *link;
-            break;
-        }
+    for (s = p->shares; s != NULL && s->va < va; s = s->next) {
     }
 
     /* Exactly one mapping, whole and finished. Part of one would leave a
      * record describing pages that are no longer there. */
-    if (s == NULL || s->pages != pages || !s->ready) {
-        spin_unlock(&maps_lock, flags);
-        return false;
+    if (s != NULL && (s->va != va || s->pages != pages || !s->ready)) {
+        s = NULL;
     }
 
-    *link = s->next;
-    *region = s->region;
-    spin_unlock(&maps_lock, flags);
+    /* It stays in the list, so its addresses are nobody else's until the
+     * caller has unmapped the pages and called `sharemap_forget`. */
+    if (s != NULL) {
+        s->ready = false;
+    }
 
-    give_back(s);
-    return true;
+    spin_unlock(&maps_lock, flags);
+    return s;
 }
 
 /*
@@ -184,7 +178,7 @@ bool sharemap_take(struct process *p, uintptr_t va, size_t pages,
  * mapped here. False when `va` is in no such mapping.
  *
  * Under `maps_lock` from the lookup to the mapping, which is what makes it
- * safe: `sharemap_take` takes a mapping off the list under the same lock
+ * safe: `sharemap_take` marks a mapping as not ready under the same lock
  * before it is unmapped, so a page is never mapped into a range that is
  * on its way out, holding a page of a region about to be freed.
  */

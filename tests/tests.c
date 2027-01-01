@@ -6429,6 +6429,21 @@ static bool test_two_threads_map_at_once(void)
     return code == 0 && pmm_free_pages() == before;
 }
 
+/* Three threads mapping and unmapping shared regions at once. */
+#define CTEST_SHARE_TOGETHER 929UL
+
+static bool test_three_threads_share_at_once(void)
+{
+    unsigned maps = sharemap_in_use();
+    int code;
+
+    thread_place_across(smp_online());
+    code = run_reserve_role(CTEST_SHARE_TOGETHER, "t-shares");
+    thread_place_across(1);
+
+    return code == 0 && sharemap_in_use() == maps;
+}
+
 /* A page unmapped by one thread while a system call of another writes it. */
 #define CTEST_PULL_AWAY 928UL
 
@@ -12704,6 +12719,7 @@ static const struct test tests[] = {
     { "threads: two wait for children at once", test_two_threads_wait_for_children },
     { "process: an orphan belongs to nobody", test_an_orphan_belongs_to_nobody },
     { "mem: two threads map and unmap at once", test_two_threads_map_at_once },
+    { "mem: three threads map shared regions at once", test_three_threads_share_at_once },
     { "mem: a page pulled from under a system call", test_a_page_pulled_from_a_system_call },
     { "process: an image has its gigabyte, and no more", test_an_image_has_its_gigabyte },
 #if defined(__aarch64__)

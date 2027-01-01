@@ -2758,28 +2758,21 @@ void syscall_dispatch(struct syscall_frame *sc)
         }
 
         /*
-         * **Exactly one mapping, by the record** (`sharemap.h`). Taken out
-         * of the process's list first, so no other thread of it can unmap
-         * it too; then the page tables; and only then the region let go,
-         * so its pages cannot go back while anything here still maps them.
-         *
-         * The addresses come back with it: the record is gone, and the gap
-         * it leaves is the next mapping's if it fits. This was a bump
-         * pointer lowered only when the topmost mapping went back - "LIFO,
-         * and a deliberate half-measure", since the kernel had nowhere to
-         * keep the holes - and a server letting its clients' rings go out
-         * of order ran out of window. Before that it only climbed, and one
-         * ten-second film spent a gigabyte of it (Diego, 21 September:
-         * "the video player ran once ... but not a second time").
+         * Exactly one mapping, by its record (`sharemap.h`): taken, so no
+         * other thread can unmap it too; unmapped; and only then forgotten,
+         * which frees its addresses, and its region let go. Freeing the
+         * addresses first would let another thread map there and lose its
+         * pages to this unmapping.
          *
          * Anything other than a whole mapping is refused, and said: a
          * caller unmapping less than it mapped, or where it did not, has
          * made a mistake that would otherwise leave a region held for good.
          */
         {
-            struct memobj *m = NULL;
+            struct sharemap *s = sharemap_take(p, va, pages);
+            struct memobj *m;
 
-            if (!sharemap_take(p, va, pages, &m)) {
+            if (s == NULL) {
                 kputs("kernel: share unmap of ");
                 kputu((unsigned)pages);
                 kputs(" pages at ");
@@ -2789,13 +2782,21 @@ void syscall_dispatch(struct syscall_frame *sc)
                 break;
             }
 
-            result = (as_unmap(p->space, va, pages) == AS_OK) ? 0 : SYS_ERR_FAULT;
+            /* Pages that would not unmap keep their record and region until
+             * the process ends. */
+            if (as_unmap(p->space, va, pages) != AS_OK) {
+                result = SYS_ERR_FAULT;
+                break;
+            }
 
-            /* A page table that would not let go keeps the region too: held
-             * for good is a leak, and let go under a mapping is not. */
-            if (m != NULL && result == 0) {
+            m = s->region;
+            sharemap_forget(p, s);
+
+            if (m != NULL) {
                 memobj_unref(m);
             }
+
+            result = 0;
         }
 
         break;
