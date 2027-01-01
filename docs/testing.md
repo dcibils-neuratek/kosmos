@@ -56451,3 +56451,39 @@ The 3D conformance suite and its 4.6 GB are left out until after Release 1:
 
 The whole gate, both processors: 380 suites passed in 28:22, `x86-crossfade`,
 `x86-equaliser` and `x86-player-exact` on their second run, alone.
+
+## 18.1478 Linux, Android and Windows held, and a sandbox's monitor (0.12.566)
+
+`arm-sandbox-linuxsetup` installs Linux from nothing and starts it. With the
+new `folders` line it stopped at "no /Home for its folders to come from": the
+monitor wanted the whole of `/Home`. It passes now, with the monitor held to
+the shared folders and the disk.
+
+`test_narrowing` has a case for one capability made out of two that came
+apart: its own process may, another may not, and it gives no more than the two
+did. Its older case, "back to the wider", failed on the first attempt, which
+also counted what a process had narrowed by itself.
+
+On the M700, Windows, Linux, Android and Drives open as before. Android and
+Linux started together did not last: each time, a program in one guest stopped
+with a segmentation fault and the guest switched itself off. The fault is
+older than this revision. Two faults in `arch/x86_64/vcpu.c` came out of it:
+
+- **CR2.** VT-x does not swap the register that holds a page fault's address,
+  and Nebula did not either. A guest that lost its core between the fault and
+  its handler read another guest's address, or one of Kosmos's own, and mapped
+  the wrong page. `arch_vcpu_run` swaps it now. Windows closed, then Android
+  and Linux started at once: 5 of 5 rounds crashed before, 0 of 3 after.
+- **Freed guest tables.** A core keeps translations by the address of a
+  guest's top table. Nebula freed the table without dropping them, so the next
+  guest at that address could use the last one's memory. Each core now drops
+  them before it enters a guest, when a table has been freed since. Found by
+  reading; nobody has seen it happen. ARM dropped them on one core, and now
+  does on all of them.
+
+`run_m700.py` starts six sandboxes at once, each starting a program 400 times
+(`sandboxes_together`, about 8 seconds). With the CR2 lines taken out, 3 of
+the 6 had programs that crashed.
+
+Not done: a guest's debug registers, DR0 to DR3 and DR6, stay on the core for
+the next guest (`roadmap.md`).

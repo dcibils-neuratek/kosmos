@@ -46,8 +46,8 @@ bool narrowing_fixed(struct narrowings *all, size_t index, const char *root);
 /*
  * A narrowing to `paths` - `bytes` of them, each "r" or "w", the path and a
  * zero byte - asked for by `maker` through `badge`, and its new badge in
- * `made`. A DISK_* error when a path is not in what `badge` reaches, which
- * for 0 is `root`.
+ * `made`. A DISK_* error when a path is neither in what `badge` reaches,
+ * which for 0 is `root`, nor in one another program gave `maker`.
  */
 uint32_t narrowing_make(struct narrowings *all, const char *root, uint64_t badge,
                         const char *paths, uint32_t bytes, uint32_t maker, uint64_t *made);

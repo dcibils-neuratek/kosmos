@@ -225,6 +225,7 @@ def main():
         said = re.sub(r"(?:net: (?:port \d+ bound for|a (?:Home|Public) network;)|firewall: a new network)[^\r\n]*\r?\n", "", said)
         said = re.sub(r"disk: a \w+ took \d+ ms[^\r\n]*\r?\n", "", said)
         said = re.sub(r"mdnsd: listening on [^\r\n]*\r?\n", "", said)
+        said = re.sub(r"wifid: waiting for a driver's radio[^\r\n]*\r?\n", "", said)
         said = re.sub(r"keyring: made a key for this machine[^\r\n]*\r?\n", "", said)
         lines = said.replace("\r", "").split("\n")
         echo = next((i for i, l in enumerate(lines) if l.rstrip().endswith(command)), 0)

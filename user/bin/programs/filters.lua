@@ -1,6 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The filter lists that keep adverts and trackers out (`docs/adblock.md`).
 -- kosmos: needs network
+-- kosmos: folders Settings/Filters, Preferences/filterlists
 --
 --   filters                       each list, its rules, when it was fetched
 --   filters update                every list that is on, fetched

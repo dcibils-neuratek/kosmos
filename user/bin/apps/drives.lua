@@ -6,6 +6,7 @@
 -- kosmos: name Drives
 -- kosmos: section System
 -- kosmos: about Every drive this machine found, how it is split and what is on it
+-- kosmos: folders none
 --
 -- **D1, the window reading** (`docs/drivesapp.md`, drawn in
 -- `docs/drivesapp.html` and agreed on 6 December 2026: "mockup is

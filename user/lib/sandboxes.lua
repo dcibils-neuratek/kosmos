@@ -438,7 +438,7 @@ function sandboxes.start(s)
 
   -- Its folders: each a `share<i>` the monitor serves, and where the guest
   -- mounts it, said on its command line.
-  local shares = ""
+  local shares, reach = "", {}
 
   for i, text in ipairs(s.folders or {}) do
     local f, why = sandboxes.folder(text)
@@ -447,6 +447,7 @@ function sandboxes.start(s)
     if i > 8 then return nil, "eight folders at most" end
     if not fs.getattr(f.host) then return nil, f.host .. " is not there" end
 
+    reach[i] = (f.read_only and "r" or "w") .. f.host
     shares = shares .. f.host .. ("\0"):rep(256 - #f.host) .. string.pack("<I4I4", f.read_only and 1 or 0, 0)
     line = line .. (" kosmos.share%d=%s:%s"):format(i - 1, hex(f.at), f.read_only and "ro" or "rw")
   end
@@ -553,8 +554,8 @@ function sandboxes.start(s)
                              .. string.pack("<I4I4", screen and 1 or 0, 0)
                              .. string.pack("<I4I4", s.processors or 1, 0))
 
-  local id, why = fs.vm_start(ram, setup, #(s.folders or {}) > 0, outgoing or #ports > 0,
-                              disk_path, screen and screen.cap)
+  local id, why = fs.vm_start(ram, setup, reach[1] and reach, outgoing or #ports > 0,
+                              disk_path and (disk_ro and "r" or "w") .. disk_path, screen and screen.cap)
 
   -- **Its RAM let go of here**, started or not: the monitor holds its own
   -- capabilities to it and its setup, and this one kept every page the

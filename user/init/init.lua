@@ -4312,23 +4312,27 @@ local function new_namespace()
   --
   -- **A capability to part of the disk** (`docs/confine.md` C3), to hand to
   -- another program. `paths` are folders or files this one reaches, each its
-  -- path after "r", to read, or "w", to change as well. Returns the
-  -- capability and the list for `ns.mount_narrowed` there, or nil and why.
+  -- path after "r", to read, or "w", to change as well. Those in /Home may
+  -- have come to this program one by one: the disk knows which are its own.
+  -- Returns the capability and the list for `ns.mount_narrowed` there, or nil
+  -- and why.
   -- With `starting`, for a program about to run: what this one does not hold
   -- is left out, what it may only read is given to read, and the system's
   -- applications on the disk are reached.
   --
   function ns.narrow(paths, starting)
-    local held, list, given = nil, {}, {}
+    local held, held_home, list, given = nil, false, {}, {}
 
     for _, p in ipairs(paths) do
       local how, path = p:match("^([rw])(/.+)$")
       local cap, rest, _, proto, _, _, readonly = resolve(path or "")
 
-      if cap and proto == "disk" and (held == nil or cap == held) then
+      local home = path and fold(path):match("^/home/") ~= nil
+
+      if cap and proto == "disk" and (held == nil or cap == held or held_home and home) then
         if readonly and starting then how = "r" end
 
-        held = cap
+        held, held_home = held or cap, held == nil and home or held_home
         list[#list + 1] = how .. rest .. "\0"
         given[#given + 1] = how .. path
       elseif not starting then
@@ -5180,18 +5184,42 @@ local function new_namespace()
   -- change to one given read only - as `smbd` serves shares. Handed only to
   -- a monitor with folders to serve.
   --
+  -- `folders` and `disk` are paths as `ns.narrow` takes them, or nil: the
+  -- monitor reaches those and nothing else of a disk.
   function ns.vm_start(ram, setup, folders, network, disk, screen)
     local running = resolve("/Running")
-    local caps = { running, ram, setup }
+    local caps, made = { running, ram, setup }, {}
+
+    local function give(paths)
+      local path = paths[1]:sub(2)
+      local cap, why
+
+      if ns.on_disk(path) then
+        cap, why = ns.narrow(paths)
+        made[#made + 1] = cap
+      else
+        cap, why = resolve(path), "no drive for " .. path
+      end
+
+      caps[#caps + 1] = cap
+      return cap, why
+    end
+
+    local function done(id, why)
+      for _, cap in ipairs(made) do
+        if id then ns.narrow_for(cap, id) end
+        sys.release(cap)
+      end
+
+      return id, why
+    end
 
     if not running then return nil, "there is no /Running, so nothing could find its monitor" end
 
     if folders then
-      local home = resolve("/Home")
+      local home, why = give(folders)
 
-      if not home then return nil, "no /Home for its folders to come from" end
-
-      caps[#caps + 1] = home
+      if not home then return done(nil, "its folders: " .. tostring(why)) end
     end
 
     -- And `/Network`, when it is to have one (S4): its gateway's
@@ -5199,19 +5227,17 @@ local function new_namespace()
     if network then
       local net = resolve("/Network")
 
-      if not net then return nil, "no /Network for it to reach" end
+      if not net then return done(nil, "no /Network for it to reach") end
 
       caps[#caps + 1] = net
     end
 
-    -- And the drive its disk is on, when it has one (`docs/linux.md` L1):
-    -- `/Sandboxes`, or wherever the path is served from.
+    -- And its disk, when it has one (`docs/linux.md` L1), in `/Sandboxes`
+    -- or wherever its path is.
     if disk then
-      local drive = resolve(disk)
+      local drive, why = give({ disk })
 
-      if not drive then return nil, "no drive for its disk, " .. tostring(disk) end
-
-      caps[#caps + 1] = drive
+      if not drive then return done(nil, "its disk: " .. tostring(why)) end
     end
 
     -- And its screen's region, last (`docs/linux.md` L2): one the program
@@ -5220,9 +5246,9 @@ local function new_namespace()
 
     local id, why = sys.spawn(ROLE_VMM, caps)
 
-    if not id then return nil, "could not start its monitor: " .. tostring(why) end
+    if not id then return done(nil, "could not start its monitor: " .. tostring(why)) end
 
-    return id
+    return done(id)
   end
 
   function ns.raw(path, bytes, pass, proto)

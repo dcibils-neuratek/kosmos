@@ -43,6 +43,21 @@ static bool reaches(const struct narrowing *n, const char *path, size_t len, boo
     return false;
 }
 
+/* Whether another program gave `process` a narrowing that reaches `path`. */
+static bool holds(const struct narrowings *all, uint32_t process, const char *path, size_t len, bool write)
+{
+    for (size_t i = 0; i < all->room; i++) {
+        const struct narrowing *n = &all->list[i];
+
+        if (n->paths != NULL && process != 0 && n->owner == process
+            && n->maker != process && reaches(n, path, len, write)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static bool grow(struct narrowings *all, size_t room)
 {
     struct narrowing *list = realloc(all->list, room * sizeof *list);
@@ -153,6 +168,7 @@ uint32_t narrowing_make(struct narrowings *all, const char *root, uint64_t badge
 
         /* `disk_door_inside` refuses "." and ".." as well. */
         if (from != NULL ? !reaches(from, path, len - 1, paths[at] == 'w')
+                           && !holds(all, maker, path, len - 1, paths[at] == 'w')
                          : !disk_door_inside(root, path, len - 1)) {
             return DISK_ERR_DENIED;
         }

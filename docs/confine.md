@@ -451,6 +451,23 @@ endpoint, and the load waits until the network process has it. A private
 window's still gets nothing. A path typed in the address field that JetSki may
 not read brings up the Open window in that folder.
 
+**Linux, Android, Windows, Drives, the window that says a program did not
+start, and `filters` are held since 0.12.566.** The first three reach their
+image, their disk, their control folder and Downloads. Windows also reaches the
+folders a person gives it in Windows Settings.
+
+**A sandbox's monitor is held too.** `fs.vm_start` handed it all of `/Home`
+when it had one folder to share, and refused a held program, which has no whole
+`/Home` to hand on. It now makes one capability for the folders and one for the
+disk (`ns.narrow`), and each ends with the monitor. A guest that breaks out
+into its monitor finds its shared folders and its own disk.
+
+The folders a program shares may have come to it one by one: its line's, and
+one from the Open panel. `DISK_OP_NARROW` takes a path when the capability
+asked through reaches it, or when another program gave the asking process a
+narrowing that does. What the process narrowed by itself does not count, so a
+narrowing still makes nothing wider than itself.
+
 A held program may read `/Home/.super`: the disk's size and free space, with no
 name in it. `.device` and `.programs` stay refused; System Monitor reads both,
 so it is not held yet. Init makes a program's own library folder and only the

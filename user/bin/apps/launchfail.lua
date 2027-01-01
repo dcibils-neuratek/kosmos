@@ -4,6 +4,7 @@
 -- kosmos: icon launchfail
 -- kosmos: name Did Not Start
 -- kosmos: section none
+-- kosmos: folders none
 -- The window Astra shows in place of an application that did not start
 -- (`docs/launchfail.html`, agreed 22 November 2026, built 27 November).
 --

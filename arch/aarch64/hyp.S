@@ -498,11 +498,11 @@ enter_guest:
     msr     vmpidr_el2, x3
     isb
     /* A guest whose tables are new or changed: its VMID's translations
-     * dropped, this core only - a vCPU runs where its thread does. */
+     * dropped on every core, since its thread may move to another. */
     ldr     x3, [x1, #HYP_OFF_FLUSH]
     cbz     x3, 1f
-    tlbi    vmalls12e1
-    dsb     nsh
+    tlbi    vmalls12e1is
+    dsb     ish
     str     xzr, [x1, #HYP_OFF_FLUSH]
 1:
     /* Its virtual timer, as it left it. */

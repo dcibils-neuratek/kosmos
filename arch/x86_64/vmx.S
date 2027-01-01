@@ -6,10 +6,10 @@
  *   long vmx_run(uint64_t *gpr);    0: the guest exited; 1: it never ran
  *
  * Called by `arch_vcpu_run` with interrupts off and the vCPU's VMCS
- * current, its host and guest state written. What the VMCS does not hold
- * is the general registers but RSP, so they are loaded from `gpr` - in the
- * instruction set's order, rax rcx rdx rbx rsp rbp rsi rdi r8-r15, as
- * `struct vcpu_regs` keeps them - and stored back into it after the exit.
+ * current, its host and guest state written. The VMCS does not hold CR2,
+ * which C swaps, nor the general registers but RSP. Those are loaded from
+ * `gpr` - in the instruction set's order, rax rcx rdx rbx rsp rbp rsi rdi
+ * r8-r15, as `struct vcpu_regs` keeps them - and stored back after the exit.
  * RSP, RIP and RFLAGS are the VMCS's, and C reads them.
  *
  * **The exit arrives at label 1 with nothing but a stack.** The processor

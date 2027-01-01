@@ -446,6 +446,26 @@ static bool vmx_root(void)
 }
 
 /*
+ * A core keeps translations by the address of a guest's top table, and a
+ * table's page may be the next guest's. `ept_freed` counts the tables freed,
+ * and a core that has not dropped its translations since the last one drops
+ * them before it enters any guest. Interrupts are off.
+ */
+static uint64_t ept_freed;
+static uint64_t ept_dropped[CPU_MAX];
+
+static void forget_freed_tables(void)
+{
+    uint64_t freed = __atomic_load_n(&ept_freed, __ATOMIC_ACQUIRE);
+    unsigned core = this_cpu()->index;
+
+    if (ept_dropped[core] != freed) {
+        invept_all();
+        ept_dropped[core] = freed;
+    }
+}
+
+/*
  * **A guest's memory, as EPT sees it**: four levels of 4 KB tables, 48
  * bits of guest physical address, each page readable, writable and
  * executable and cached write-back regardless of what the guest's PAT says
@@ -519,6 +539,7 @@ static void free_level(uint64_t *table, unsigned level)
 void arch_guest_free(void *tables)
 {
     if (tables != NULL) {
+        __atomic_add_fetch(&ept_freed, 1, __ATOMIC_RELEASE);
         free_level(tables, 4);
     }
 }
@@ -545,6 +566,7 @@ struct vmx_vcpu {
     uint8_t guest_fx[512];          /* first: fxsave wants 16-byte alignment */
     uint8_t host_fx[512];
     uint64_t guest_msr[SWAPPED];
+    uint64_t cr2;                   /* the guest's last page fault, in no VMCS */
     uint64_t *vmcs;
     uint8_t *bitmap;
     uint64_t eptp;
@@ -853,6 +875,8 @@ long arch_vcpu_run(void *state, struct vcpu_regs *io)
         return VCPU_EXIT_TRAP;
     }
 
+    forget_freed_tables();
+
     __asm__ volatile("sgdt %0" : "=m"(gdt));
     __asm__ volatile("sidt %0" : "=m"(idt));
     __asm__ volatile("movw %%ds, %0" : "=r"(ds));
@@ -874,7 +898,11 @@ long arch_vcpu_run(void *state, struct vcpu_regs *io)
         __asm__ volatile("fxsave64 %0" : "=m"(v->host_fx));
         __asm__ volatile("fxrstor64 %0" :: "m"(v->guest_fx));
 
+        __asm__ volatile("movq %0, %%cr2" :: "r"(v->cr2));
+
         failed = vmx_run(io->gpr);
+
+        __asm__ volatile("movq %%cr2, %0" : "=r"(v->cr2));
 
         __asm__ volatile("fxsave64 %0" : "=m"(v->guest_fx));
         __asm__ volatile("fxrstor64 %0" :: "m"(v->host_fx));

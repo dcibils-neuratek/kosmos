@@ -244,6 +244,34 @@ class Suite:
                    % got.get("page"))
 
 
+    def sandboxes_together(self, count=6, programs=400):
+        """**More sandboxes than processors, all taking page faults**: each
+        starts a program again and again, so guests take turns on a core in
+        the middle of one. A fault's address from another guest (CR2, which
+        the processor leaves to Nebula) ends a program with a fault."""
+        import threading
+
+        command = guest_line("sandbox run alpine -- i=0; while [ $i -lt %d ]; do /bin/busybox ls / > /dev/null "
+                             "|| echo broken $?; i=$((i+1)); done; echo done $i" % programs)
+        said = [""] * count
+
+        def one(i):
+            said[i] = T.Session(self.m.host, timeout=240.0).run(command).decode(errors="replace")
+
+        threads = [threading.Thread(target=one, args=(i,)) for i in range(count)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        self.outputs["sandboxes together"] = "\n".join(said)
+
+        for i, out in enumerate(said):
+            self.check("done %d" % programs in out and "broken" not in out
+                       and "segfault" not in out,
+                       "sandbox %d of %d running together went wrong: %s" % (i + 1, count, out.strip()[-300:]))
+
+
     def network(self):
         # Said half a minute after the start.
         for _ in range(20):
@@ -705,6 +733,7 @@ def main(argv):
     s.usb_and_disk()
     s.sound()
     s.sandboxes()
+    s.sandboxes_together()
     s.vulkan()
     print("m700: real performance")
     s.performance()

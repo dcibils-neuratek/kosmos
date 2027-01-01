@@ -14000,6 +14000,9 @@ spend a day here; a laptop cannot.
   own, its own Nebula under VT-x, only its window on the desktop, a box on its icon (`security.md`, `appaccess.html`).
   To build: Kosmos started as a guest of `vmm`, a cut-down image for it, and one window passed out rather than a screen.
   To measure first: how long it takes to open, and its memory. With it, **Open Link Virtualized** in JetSki and Mail.
+  Before it: **a guest's debug registers**. DR0 to DR3 and DR6 stay on the core for the next guest (0.12.566 found it
+  beside CR2, which Nebula swaps now). Nothing of Kosmos's is in them, and DR7 is the VMCS's, so no breakpoint fires;
+  one guest can leave a number for another.
 - **More processors for virtual machines - AGREED 29 December 2026, DONE in 0.12.514** (`testing.md` 18.1420): Sandboxes
   chooses, Android gets four on a PC, and Linux's window stays at one, which opened its browser in 5.5 s on the M700 against
   8 on four. Left for later: why more processors open it slower, the monitor's one lock first.

@@ -1,3 +1,10 @@
+0.12.566  31 December 2026
+Sandboxes: each one reaches only the folders you share with it, and its own disk
+    Linux, Android and Windows get the same limit. Until now a fault in a sandbox could reach all of your files.
+Sandboxes: several run at once on a PC without crashing
+    Programs in Linux, Android or Windows could stop when two sandboxes started together. Nebula now keeps each one's page faults apart.
+Security: Drives and the ad filter updater reach only their own files
+
 0.12.565  31 December 2026
 JetSki: now on Macs with Apple silicon, at full speed
     Kosmos for ARM has the web browser on its disk. Mail shows styled messages there too.

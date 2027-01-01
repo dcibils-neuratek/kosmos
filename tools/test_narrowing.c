@@ -113,6 +113,22 @@ int main(void)
         }
     }
 
+    /* One made out of two that came to process 30 apart, which only it can. */
+    {
+        uint64_t first = MAKE(0, "w/Home/Two/A", NULL), second = MAKE(0, "r/Home/Two/B", NULL), both;
+
+        check(narrowing_give(&all, first, 9, 30) && narrowing_give(&all, second, 9, 30), "two given");
+        both = make(first, "w/Home/Two/A/in\0r/Home/Two/B", sizeof "w/Home/Two/A/in\0r/Home/Two/B", 30, &error);
+        check(both != 0 && error == DISK_OK, "one of both");
+        check(asks(both, DISK_OP_WRITE, "/Home/Two/A/in/a", NULL) == NARROWING_YES
+              && asks(both, DISK_OP_READ, "/Home/Two/B/a", NULL) == NARROWING_YES, "both reached");
+        check(asks(both, DISK_OP_READ, "/Home/Two/A/a", NULL) == NARROWING_NOT_THERE, "no more of the first");
+        check(make(first, "w/Home/Two/B", sizeof "w/Home/Two/B", 30, &error) == 0
+              && error == DISK_ERR_DENIED, "one it reads, to change");
+        check(make(first, "r/Home/Two/B", sizeof "r/Home/Two/B", 31, &error) == 0
+              && error == DISK_ERR_DENIED, "another process's");
+    }
+
     /* The disk itself, and whatever this does not know. */
     for (i = 0; i < 64; i++) {
         bool known = i >= DISK_OP_LIST && i <= DISK_OP_NARROW_FOR && i != DISK_OP_DEVICE
