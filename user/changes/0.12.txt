@@ -1,3 +1,7 @@
+0.12.573  1 January 2027
+Updates: Kosmos looks for a newer version of itself and its apps, and brings both.
+    It looks when it starts and once a day. You press Restart for a new Kosmos. Turn it off in Preferences, System.
+
 0.12.572  1 January 2027
 USB sticks: updating a stick from a Mac brings its apps too, and keeps your files.
     The apps wait on the stick, and Kosmos puts them in place when it starts, with no internet.

@@ -664,6 +664,12 @@ settings.ITEMS = {
         buttons = { { "Licences…", program = "about" },
                     { "About Kosmos…", program = "about" } } },
 
+  -- Only a release looks for updates (`packages.automatic`).
+  item{ category = "system", group = "Kosmos", release_only = true,
+        label = "Update automatically",
+        note = "Kosmos and its apps, at the start and once a day",
+        kind = "switch", file = "updates", key = "automatic", default = true },
+
   item{ category = "system", group = "Displays",
         label = "Displays", kind = "rows", rows = "displays" },
   item{ category = "system", group = "Displays",
@@ -719,6 +725,12 @@ settings.ITEMS = {
         label = "All shortcuts",
         kind = "open", program = "shortcuts" },
 }
+
+if not (sys and sys.boot and sys.boot("opt/kosmos/release") == "1") then
+  for i = #settings.ITEMS, 1, -1 do
+    if settings.ITEMS[i].release_only then table.remove(settings.ITEMS, i) end
+  end
+end
 
 --
 -- The items of one category, in order, already divided into their groups.

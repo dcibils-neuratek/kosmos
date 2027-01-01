@@ -69,7 +69,7 @@ def offer(kernel, out, key, version, about):
         z.writestr("system.sig", signature(statement))
 
     facts = (P.facts_text({"name": "kosmos", "title": "Kosmos", "kind": "system", "about": about,
-                           "version": version, "icon": "about", "bytes": len(body)})
+                           "version": version, "protocols": P.stamp(), "icon": "about", "bytes": len(body)})
              + "%-11s %d\n" % ("zip", os.path.getsize(archive + ".new"))
              + "%-11s %s\n" % ("sha256", P.sha256(archive + ".new")))
 

@@ -16153,6 +16153,10 @@ checked rather than a new one.
 
 ## Known and unexplained
 
+- **A download asked of a page still loading can be lost** (1 January 2027,
+  `x86-jetski`, `testing.md` 18.1485). The address is on another site, so the
+  web process changes. The page before it ends its load meanwhile, and no
+  download begins. A person would press the link again.
 - **WebKit's network process, once, as JetSki closed** (30 December 2026, `x86-jetski-memory`,
   0.12.519): a page fault in `WTF::WordLock::unlockSlow`, reading a waiting thread's stack that was already
   gone, after the window had closed and the process had asked to end with code 0. Two runs after it passed.

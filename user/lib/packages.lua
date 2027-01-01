@@ -47,6 +47,8 @@ function network.download() return use("/Kosmos/Libraries/download.lua") end
 function network.crypto() return use("/Kosmos/Kits/crypto") end
 function network.update() return use("/Kosmos/Libraries/selfupdate.lua") end
 function network.zip() return use("/Kosmos/Libraries/zip.lua") end
+function network.deskbarmenu() return use("/Kosmos/Libraries/deskbarmenu.lua") end
+function network.prefs() return use("/Kosmos/Libraries/prefs.lua") end
 
 local loaded = {}
 
@@ -139,16 +141,28 @@ packages.REDIRECTS = 5
 -- others (`docs/selfupdate.md`).
 packages.RELEASED_KOSMOS = "https://github.com/dcibils-neuratek/kosmos/releases/download/kosmos-x86_64"
 
-function packages.source()
-  local server = packages.server()
+-- The released packages for the protocols `stamp`. A boot can name another
+-- address, for a test (`opt/kosmos/released`).
+function packages.released(stamp)
+  local named = sys.boot and sys.boot("opt/kosmos/released")
 
-  if server then return server end
+  if type(named) == "string" and named ~= "" then return "http://" .. named end
 
   local arch = (fs.read("/Devices/cpu") or {}).arch
 
-  if packages.KEY == "" or not arch or not sys.protostamp then return nil end
+  if packages.KEY == "" or not arch or not stamp then return nil end
 
-  return packages.RELEASED:format((arch:gsub("-", "_")), sys.protostamp)
+  return packages.RELEASED:format((arch:gsub("-", "_")), stamp)
+end
+
+function packages.source()
+  return packages.server() or packages.released(sys.protostamp)
+end
+
+-- Whether this Kosmos looks for updates by itself: a release, unless the
+-- person turned it off in Preferences.
+function packages.automatic()
+  return lib("deskbarmenu").release() and lib("prefs").read("updates").automatic ~= false
 end
 
 -- What to call a server in a sentence a person reads.
@@ -283,7 +297,8 @@ end
 
 -- Where a server keeps the Kosmos it offers.
 local function kosmos_at(server)
-  return not packages.server() and server == packages.source() and packages.RELEASED_KOSMOS or server
+  return server == packages.released(sys.protostamp) and server:find("^https:") and packages.RELEASED_KOSMOS
+         or server
 end
 
 --
@@ -450,6 +465,70 @@ function packages.essentials_wanted()
   if fs.read(packages.ESSENTIALS_FOR) == this then out.older = {} end
 
   return out
+end
+
+--
+-- Downloads the apps that go with `kosmos`, a Kosmos that starts next, into
+-- `packages.CARRIED`: every one here that its list has other files for. They
+-- go in when it starts. Returns how many, or nil and why.
+--
+function packages.fetch_ahead(kosmos, server, progress)
+  local from = server == packages.released(sys.protostamp) and packages.released(kosmos.protocols) or server
+  local key = key_for(from)
+  local text, why = signed(from, "index", key)
+
+  if not text then return nil, why end
+
+  local list, here, n = packages.parse(text), own(), 0
+
+  if not list[1] or list[1].version ~= kosmos.version then
+    return nil, "the server has no apps for it yet"
+  end
+
+  files.remove(packages.CARRIED)
+  files.make_folder(packages.CARRIED)
+
+  for _, p in ipairs(list) do
+    local m = here[p.name] or packages.installed(p.name)
+
+    if m and p.kind ~= "bundle" and m.sums ~= p.sums then
+      local ok, oops = lib("download").file(base(from) .. "/" .. p.name .. ".zip",
+                                            packages.CARRIED .. "/" .. p.name .. ".zip",
+                                            { size = p.zip, sha256 = p.sha256, progress = progress })
+
+      if not ok then
+        files.remove(packages.CARRIED)
+        return nil, oops
+      end
+
+      n = n + 1
+    end
+  end
+
+  -- The list last: without it the folder is not used.
+  if key then fs.write(packages.CARRIED .. "/index.sig", (get(from, "index.sig"))) end
+  fs.write(packages.CARRIED .. "/index.txt", text)
+  return n
+end
+
+-- Whether `p`, or an app that needs it, is open.
+function packages.in_use(p, by_name)
+  local open = {}
+
+  for _, q in ipairs(sys.processes()) do
+    if not q.exited then open[q.name] = true end
+  end
+
+  for _, other in pairs(by_name) do
+    local _, folder = packages.program_of(other)
+
+    if folder and open[folder:lower()]
+       and (other == p or (" " .. (other.depends or "") .. " "):find(" " .. p.name .. " ", 1, true)) then
+      return true
+    end
+  end
+
+  return false
 end
 
 -- Whether what is installed is what is offered. With a sum of their files

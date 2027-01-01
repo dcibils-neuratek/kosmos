@@ -149,6 +149,10 @@ suite("x86-update-window", "app", ["app:packages", "files:user/servers/updated.c
                                    "files:user/bin/programs/systemapps.lua",
                                    "files:user/bin/programs/pkg.lua", "files:tools/system_release.py"],
       "run_updatewin.py: a new Kosmos said at login, brought in Packages, started by Restart, kept")
+suite("x86-autoupdate", "core", ["core", "files:user/bin/programs/systemapps.lua", "files:user/lib/packages.lua",
+                                 "files:user/lib/selfupdate.lua", "files:user/lib/settings.lua",
+                                 "files:user/servers/updated.c", "files:tools/system_release.py"],
+      "a release that updates its apps and itself")
 suite("x86-update", "core", ["core", "files:boot/efi/*", "files:tools/mkusb_image.py",
                              "files:user/servers/bootplace.*", "files:user/servers/updatesign.*",
                              "files:user/servers/updated.c", "files:user/lib/selfupdate.lua",

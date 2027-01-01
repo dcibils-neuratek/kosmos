@@ -1779,6 +1779,10 @@ SUITES = [
     Suite("x86-update", ["python3", "tools/run_update.py", "build/x86_64/kosmos.bin",
                          "build/x86_64/BOOTX64.EFI"], x86=True),
 
+    # A release that finds updates by itself (`docs/packages.md` P9).
+    Suite("x86-autoupdate", ["python3", "tools/run_autoupdate.py", "build/x86_64/kosmos.bin",
+                             "build/x86_64/BOOTX64.EFI"], x86=True),
+
     # **And booted over the network, as the M700 is from the Mac** (18.348):
     # OVMF's PXE fetches the loader from QEMU's own TFTP, the loader the
     # kernel beside it, and `/Home` is the stick on USB - which must not be

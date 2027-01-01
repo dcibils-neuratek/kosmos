@@ -2,7 +2,7 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """The Essentials that travel with Kosmos (`docs/packages.md` P8).
 
-One disk, started four times. It has Music from an older Kosmos, no other
+One disk, started five times. It has Music from an older Kosmos, no other
 Essentials, and a note that the person removed Paint.
 
   1. A release with no package server offers Essentials in a notification
@@ -15,6 +15,10 @@ Essentials, and a note that the person removed Paint.
   3. A stick updated from a Mac has the Essentials in a folder on its disk.
      They come in with no network. A release refuses a list nobody signed, and
      the folder goes either way.
+  4. On the desktop a release looks for updates again when its time comes,
+     and Preferences has the switch.
+
+The first disk has the switch off. The released packages' address is a dead one.
 
 Usage: run_essentials.py <image>
 """
@@ -119,7 +123,8 @@ def main():
     def start(words, network=True):
         R.X86_ARGS[:] = plain
         args = ["-netdev", "user,id=net0", "-device", R.device(image, "net") + ",netdev=net0"] if network else ["-nic", "none"]
-        for name, value in words:
+        # A dead address for the released packages, so no test asks GitHub.
+        for name, value in words + [("released", "10.0.2.2:1")]:
             args += ["-fw_cfg", "name=opt/kosmos/%s,string=%s" % (name, value)]
         R.extra_args(image, args)
         guest = R.Guest(image, 120)
@@ -144,6 +149,8 @@ def main():
 
     guest = start([("release", "1")])
     try:
+        run(guest, 'use("/Kosmos/Libraries/prefs.lua").open("updates", {automatic = true}):set("automatic", false)',
+            "\nkosmos> ", 20)
         said = run(guest, "systemapps", "missing")
         check("offering Essentials: 1 older, 5 missing" in said,
               "a release with older apps did not offer Essentials: %r" % said[-400:])
@@ -217,6 +224,22 @@ def main():
         finally:
             seen += guest.seen
             guest.close()
+
+    guest = start([("release", "1"), ("updates-every", "15")], network=False)
+    try:
+        said = run(guest, "wm preferences:system", "deskbar: the bell at", 60)
+        for _ in range(300):
+            if guest.seen.count("wm: launching systemapps") >= 2:
+                break
+            time.sleep(0.2)
+            guest._read_available()
+        check(guest.seen.count("wm: launching systemapps") >= 2, "the desktop did not look again: %r" % guest.seen[-600:])
+        picture = guest.screendump()
+        with open(os.path.join(ROOT, "build", "gate", "x86-essentials-switch.ppm"), "wb") as f:
+            f.write(picture if isinstance(picture, bytes) else open(picture, "rb").read())
+    finally:
+        seen += guest.seen
+        guest.close()
 
     if failed:
         print("FAIL: %d of %d checks on Essentials:" % (len(failed), checks))

@@ -1118,6 +1118,9 @@ def documentation(guest):
     if not said(guest, since, "jetski: title Kosmos IDE tutorial", 30):
         return ["the IDE's tutorial, a file in /Kosmos/Documentation, did not load: %s"
                 % (re.findall(r"jetski: [^\r\n]*", guest.seen[since:])[-4:] or "nothing said")]
+    # Whole before the downloads start: one asked of a page that is still
+    # loading can be lost (`roadmap.md`, JetSki).
+    said(guest, since, "jetski: loaded file:///Kosmos/Documentation/ide/index.html", 30)
     return []
 
 

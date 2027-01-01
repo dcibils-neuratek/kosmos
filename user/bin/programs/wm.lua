@@ -5638,6 +5638,10 @@ end
 -- moment a row settles, because a row settles inside `step_launches`, and
 -- a launch started from in there would be lost when that step finished.
 --
+-- Seconds between two looks for updates, a day. A test's boot says fewer.
+D.UPDATES_S = tonumber(sys.boot and sys.boot("opt/kosmos/updates-every") or nil) or 24 * 60 * 60
+D.updates_at = sys.ticks() + D.UPDATES_S * COUNTER_HZ
+
 function D.loading_step()
   if not D.loading or D.loading.over then return end
 
@@ -5726,6 +5730,13 @@ end
 -- A pass's look at the desktop: the loading's next step.
 function D.step()
   if D.loading and not D.loading.over then D.loading_step() end
+
+  -- The daily look for updates (`docs/packages.md` P9). The desktop's own
+  -- start looked already.
+  if sys.ticks() >= D.updates_at then
+    D.updates_at = sys.ticks() + D.UPDATES_S * COUNTER_HZ
+    D.launch_entry("systemapps:internet")
+  end
 
   --
   -- **The loader in front until it goes.** What it is starting opens its

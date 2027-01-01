@@ -56591,3 +56591,26 @@ now closes the stick before it puts the apps on.
 The first start was cut off while WebKit went in. The next start brought
 WebKit, Media and NTFS, 112 MB, with no network, kept the person's file and
 deleted the packed copies. It was QEMU with a USB stick, not a real one.
+
+## 18.1485 A release that updates itself (0.12.573)
+
+`x86-autoupdate` starts a PC stick beside a server that stands for the
+released packages. With the switch off it asks nobody. With it on, one
+`systemapps` brings Music and Media and leaves out Doom, which the disk never
+had. An older release changes nothing. A newer Kosmos goes on the stick, two
+apps wait in the folder, the Music in use stays, and one notification offers
+the restart. Asked again, it downloads nothing. The stick then starts from its
+second place.
+
+Its first run found a loop. `systemapps` read its words from `...`, where a
+program has none, so each look started another: 1,700 processes in three
+minutes. The suite counts them now.
+
+`x86-essentials` checks the daily look on the desktop, with a day of 15
+seconds. One run of it reached GitHub, because its setting was written in the
+wrong form. Its guests now name a dead address for the released packages.
+
+The gate failed once, in `x86-jetski`, and not for this change. A download
+asked between a page's title and the end of its load was lost: JetSki said
+"following file.bin", the page finished loading, and no download began. The
+suite waits for the page now, and the fault is on the roadmap.

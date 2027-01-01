@@ -285,7 +285,7 @@ Only x86-64 runs the tests for now (`CLAUDE.md`).
        disk, and the login update already did everything else.
    - **A PC that updates itself** fetches Essentials with the system. The
      start-up partition has no room: two places of 80 MB, and Essentials is
-     115 MB packed. They go in that same folder, for the restart. Not built.
+     115 MB packed. They go in that same folder, for the restart (P9).
    - **Outside the system file**: it is 50 MB and stays in memory. WebKit
      alone is 276 MB unpacked. A read-only system disk, with Kosmos and its
      apps in one image, is a question for the installer.
@@ -300,7 +300,16 @@ Only x86-64 runs the tests for now (`CLAUDE.md`).
    goes on the stick's other place (`selfupdate.md`), and the person presses
    Restart. The request names nothing about the person. Preferences has a
    switch for it. Under Kosmos Launcher the system file is the Mac's, so the
-   Launcher updates Kosmos and Kosmos updates its apps. Not built.
+   Launcher updates Kosmos and Kosmos updates its apps. Built 1 January 2027
+   (`testing.md` 18.1485).
+   - **Who looks**: `systemapps internet`, started by `systemapps` at login and
+     by the window manager once a day. Only a release looks.
+   - **What it takes**: a newer version only, and an app this disk has, or one
+     of Essentials. An app that is open waits for the next look.
+   - **A new Kosmos** goes on the stick first. Its apps wait in
+     `/Home/System/Essentials` for the restart, and the ones in use stay.
+   - **When nothing answers in half an hour**, or the switch is off, Kosmos
+     offers Essentials as before.
 
 ## The stamp - held, to discuss
 

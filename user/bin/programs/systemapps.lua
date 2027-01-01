@@ -8,6 +8,8 @@
 --                              build's
 --                              - and each installed package brought
 --                              again when its files are not the server's
+--   systemapps internet        the same from the released packages, and a
+--                              newer Kosmos put on the stick
 --
 -- **Kosmos's own, too big for the image** (Diego, 15 November 2026:
 -- "/Home/System, seen as /Kosmos"): JetSki is 208 MB, so it lives on the
@@ -31,9 +33,13 @@
 -- stick updated from a Mac** they are in a folder on this disk
 -- (`packages.CARRIED`), which goes once they are in.
 --
--- **Without a server** a release offers the Essentials this disk lacks in a
--- notification, and its button installs them. Any other build prints which
--- copies it can't start.
+-- **A release looks on the internet too** (`docs/packages.md` P9), when it
+-- starts and once a day, unless the person turned that off in Preferences.
+-- It brings what is newer and leaves an app that is open for the next time.
+-- When it is off or nothing answers, a release offers the Essentials this
+-- disk lacks in a notification, and its button installs them.
+--
+-- **Any other build without a server** prints which copies it can't start.
 
 local files = use("/Kosmos/Libraries/files.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
@@ -44,6 +50,15 @@ local WEBKIT = "/Home/System/WebKit"
 local ADDRESS_S = 60                      -- seconds to wait for DHCP's answer
 local ASK_EVERY_S = 10                    -- seconds between asking a server that did not answer
 local ASK_S = 30 * 60                     -- and how long to go on asking
+
+local internet = tostring(args or ""):find("internet", 1, true) ~= nil
+
+-- The released packages are the next to ask, in a process of their own.
+local function then_internet()
+  if not internet and not packages.server() and packages.automatic() then
+    run("/Kosmos/Programs/systemapps.lua", "internet", true)
+  end
+end
 
 local function say(line)
   print("systemapps: " .. line)
@@ -122,11 +137,23 @@ end
 local handed = packages.handed()
 local server = packages.server() or handed
 
-if not server then
+-- What a release says when it can't bring the apps itself.
+local function offer()
   local disk = fs.read("/Home/.super")
 
+  if disk and disk.formatted ~= false and disk.blocks then offer_essentials() end
+end
+
+if internet then
+  if packages.server() or not packages.automatic() then return end
+
+  server = packages.source()
+  ADDRESS_S = ASK_S
+end
+
+if not server then
   if use("/Kosmos/Libraries/deskbarmenu.lua").release() then
-    if disk and disk.formatted ~= false and disk.blocks then offer_essentials() end
+    if packages.automatic() then then_internet() else offer() end
     return
   end
 
@@ -158,6 +185,7 @@ while server ~= packages.CARRIED and not ipv4.given((fs.net_info("/Network") or 
   if waited == 0 then say("waiting for an address to ask " .. server) end
   if waited >= ADDRESS_S then
     say(("no address after %d seconds; nothing brought from %s"):format(ADDRESS_S, server))
+    if internet then offer() end
     return
   end
 
@@ -180,6 +208,41 @@ end
 --
 local on_stick = ((use("/Kosmos/Libraries/selfupdate.lua").state() or {}).place or 0) ~= 0
 
+-- Puts the new Kosmos on the stick and its apps on the disk, and asks for
+-- the restart. Without the apps it still starts, and brings them then.
+local function bring_kosmos(kosmos)
+  local banner = packages.banner()
+
+  local function show(part, got, total)
+    banner.show({ title = "Downloading Kosmos " .. kosmos.version, body = part,
+                  progress = math.min(1, got / math.max(1, total)) })
+  end
+
+  local ok, why = packages.install(kosmos, server, function(got) show("The system", got, kosmos.zip) end)
+
+  if not ok then
+    banner.done()
+    say("couldn't bring Kosmos " .. kosmos.version .. ": " .. tostring(why))
+    return
+  end
+
+  local n, missing = packages.fetch_ahead(kosmos, server, function(got, total) show("Its apps", got, total or 0) end)
+
+  banner.done()
+  say(n and ("%d of its apps wait for the restart"):format(n)
+      or "its apps come after the restart: " .. tostring(missing))
+
+  pcall(function()
+    use("/Kosmos/Libraries/notify.lua").post{
+      title = "Kosmos " .. kosmos.version .. " is ready", body = "It starts when you restart. " .. (kosmos.about or ""),
+      alert = true, actions = { { "Restart", "restart" }, { "Details", "packages kosmos" } } }
+  end)
+
+  return n ~= nil
+end
+
+-- True when a new Kosmos and its apps are ready for the restart, so the
+-- apps of this one stay as they are.
 local function look_for_kosmos()
   local kosmos = on_stick and server ~= handed and packages.offer(server)
 
@@ -187,9 +250,13 @@ local function look_for_kosmos()
 
   on_stick = false
 
-  if packages.current(kosmos) then return end
+  if packages.current(kosmos) then return internet and packages.carried() == kosmos.version end
 
   say("Kosmos " .. kosmos.version .. " is available")
+
+  if internet then
+    return bring_kosmos(kosmos)
+  end
 
   pcall(function()
     use("/Kosmos/Libraries/notify.lua").post{
@@ -201,12 +268,13 @@ end
 local list, why = packages.index(server)
 local asked = 0
 
-look_for_kosmos()
+if look_for_kosmos() then return end
 
 -- A folder answers once: one that doesn't read is of no use.
 if not list and server == packages.CARRIED then
   say(("couldn't use the apps in %s: %s"):format(server, tostring(why)))
   files.remove(server)
+  then_internet()
   return
 end
 
@@ -217,13 +285,14 @@ while not list do
 
   if asked >= ASK_S then
     say(("%s did not answer in %d s: %s; nothing brought"):format(server, ASK_S, tostring(why)))
+    if internet then offer() end
     return
   end
 
   sys.sleep(tick_hz * ASK_EVERY_S)
   asked = asked + ASK_EVERY_S
   list, why = packages.index(server)
-  look_for_kosmos()
+  if look_for_kosmos() then return end
 end
 
 if asked > 0 then say(("%s answered after %d s"):format(server, asked)) end
@@ -295,8 +364,26 @@ local gone = packages.removed()
 -- updated an app since, and that newer copy stays.
 local settled = server == handed and fs.read(packages.ESSENTIALS_FOR) == sys.build().version
 
+local essential = {}
+
+for name in packages.BUNDLES[1].brings:gmatch("%S+") do essential[name] = true end
+
+-- Whether to leave `p` alone: a released copy that is no newer than the one
+-- here, one this disk never had, or one a folder of apps does not hold.
+local function leave(p)
+  if server == packages.CARRIED then return not fs.getattr(server .. "/" .. p.name .. ".zip") end
+  if not internet then return false end
+
+  local m = p.kind == "system" and p.into and on_disk(p.into) or packages.installed(p.name)
+
+  if not m then return not essential[p.name] end
+
+  return m.protocols == sys.protostamp
+         and not use("/Kosmos/Libraries/selfupdate.lua").newer(p.version, m.version)
+end
+
 local function wanted(p)
-  if p.kind == "bundle" then return nil end
+  if p.kind == "bundle" or leave(p) then return nil end
 
   if p.kind == "system" then
     if gone[p.name] then return nil end
@@ -315,6 +402,11 @@ for _, p in ipairs(list) do
   by_name[p.name] = p
 
   local reason = wanted(p)
+
+  if reason and internet and packages.in_use(p, by_name) then
+    say(p.name .. " is open, so its update waits")
+    reason = nil
+  end
 
   if p.kind == "system" and gone[p.name] then
     say(p.name .. " stays out: the person removed it")
@@ -569,5 +661,7 @@ end
 
 -- Tried once. What didn't come in is offered from the internet instead.
 if server == packages.CARRIED then files.remove(packages.CARRIED) end
+
+then_internet()
 
 if failed then sys.exit(1) end
