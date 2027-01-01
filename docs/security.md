@@ -109,8 +109,8 @@ are the doors left in them, each to be shut in Release 1 beside X6:
 
 | | Door | Shut by |
 |---|---|---|
-| D1 | All of `/Home` | X6: its own folder, the declared ones, what a person hands it |
-| D2 | Raw blocks, sandboxes, models, USB and the GPU, given to every program | `confine.md` C7: only to who declares them |
+| D1 | All of `/Home` | X6: its own folder, the declared ones, what a person hands it. Built, 0.12.568 |
+| D2 | Raw blocks, sandboxes, models, USB and the GPU, given to every program | `confine.md` C7: only to who declares them. Built, 0.12.569 |
 | D3 | The screen's memory, given to every application: it could read the other windows, or draw a false password box | Handed to the desktop alone. It was tried, and a program that spins on `sys.yield` starved; the scheduler answers for that first |
 | D4 | Any program may press another's buttons and read its text (`automations.md`). A confined application could ask Tracker or the Terminal to do what it may not | Only a program a person started for it may, by declaration; and never the lock, a password field or a question asked by the system |
 | D5 | Any address on the internet, for a program with the network | X8, `firewall.md` F4 and F5 |

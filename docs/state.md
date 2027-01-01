@@ -7,11 +7,19 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-29, at 0.12.518.
+Last updated: 2027-01-01, at 0.12.569.
 
 ---
 
 ## Where it is
+
+**1 January 2027, 0.12.569**: a program reaches its own files and the ones it names (`confine.md` C4, 0.12.568), and
+the disks' blocks, USB and the GPU only when it asks (C7, 0.12.569). Two sandboxes at once no longer crash (0.12.566).
+0.12.565 is released for both processors, with signed application packages. 0.12.566 to 0.12.569 are not pushed.
+
+**Next**: D7, what a person allowed kept by `init` for an application's exact files (`security.md`); then App Access
+(`appaccess.html`), what goes out through the firewall (F4, F5), and JetSki's page process narrowed (X12).
+The T14 waits for somebody to press its power button; U4 needs its stick.
 
 **29 December**: the M700's slowness is measured as gone (0.12.505 to 0.12.507, `testing.md` 18.1410 to
 18.1413), and JetSki's cookies outlive a JetSki that is ended: the disk server keeps the locks, and each ends
@@ -30,7 +38,7 @@ and SVG files, live icons, any scale and a desktop with no bitmaps (`roadmap.md`
 **0.12.519**: the T14 measured and tuned over the network (`testing.md` 18.1427): Wi-Fi on 5 GHz, the processor's
 own speed, the launcher in 65 ms, and System Monitor's other pages.
 
-**Next**: the T14's Gen12 engines and faster Wi-Fi rates (R1-25), the network adapters' page once agreed (R1-23),
+**Then next**: the T14's Gen12 engines and faster Wi-Fi rates (R1-25), the network adapters' page once agreed (R1-23),
 the SVG Kit (SV1); then the servers' protocols (X2), and R1-12, each main application used for an hour.
 
 **28 December**: the M700 answered from 0.12.386 after 13 days and 12 hours up, its log saved in
