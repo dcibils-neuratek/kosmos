@@ -118,12 +118,14 @@
  * who reaches the whole disk. */
 #define DISK_OP_HELD     23u
 
-/* The badges init puts on `/Home`'s capability itself, for the three servers
+/* The badges init puts on `/Home`'s capability itself, for the servers
  * whose folders `diskfs` knows: the keyring's `/Keyring`, the map tiles'
  * `/Home/Cache/Maps`, and the LLM server's `/Home/Models`. */
 #define DISK_DOOR_KEYRING 1u
 #define DISK_DOOR_MAPS    2u
 #define DISK_DOOR_MODELS  3u
+#define DISK_DOOR_PERMITS 4u    /* /Permissions, `permitd`'s */
+#define DISK_DOOR_ANSWERS 5u    /* /Answers, the desktop's */
 
 /* The request's region is the bytes: read into it, or written from it. */
 #define DISK_REGION       1u

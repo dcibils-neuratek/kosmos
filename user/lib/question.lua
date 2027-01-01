@@ -6,14 +6,15 @@
 --
 -- `name` is the window's title, `asks` the question and `text` what it means.
 -- `on_answer` gets true for Allow, and false for Don't Allow or Escape. `said`
--- begins the line that prints where the two buttons are.
+-- begins the line that prints where the two buttons are. `yes` and `no` are
+-- other words for them.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local theme = ui.theme
 local W, PAD, FOOT = 420, 20, 58
 local question = {}
 
-function question.show(name, asks, text, on_answer, said)
+function question.show(name, asks, text, on_answer, said, yes, no)
   local room = W - 2 * PAD
   local win, why = ui.window{ title = name, w = W, h = 162, centre = true }
 
@@ -53,8 +54,8 @@ function question.show(name, asks, text, on_answer, said)
     win:close()
   end
 
-  local allow = ui.button{ text = "Allow", go = true, on_click = function() answer(true) end }
-  local deny = ui.button{ text = "Don't Allow", on_click = function() answer(false) end }
+  local allow = ui.button{ text = yes or "Allow", go = true, on_click = function() answer(true) end }
+  local deny = ui.button{ text = no or "Don't Allow", on_click = function() answer(false) end }
 
   allow.x, allow.y = W - PAD - allow.w, H - FOOT + 14
   deny.x, deny.y = allow.x - 10 - deny.w, allow.y

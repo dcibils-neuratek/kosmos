@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs update
+-- kosmos: needs update permissions
 -- Packages from the package server: list, install, remove, update.
 --
 --   pkg                       every package the server offers, and its state here

@@ -41,7 +41,7 @@ if args == "later" then
   say("reads it", fs.read("/Home/Private/a.txt"))
   say("asks for the neighbour", panel.again("/Home/Private/b.txt"))
   say("reads the neighbour", fs.read("/Home/Private/b.txt"))
-  say("reads the lists", fs.list("/Home/System/Handed"))
+  say("reads the lists", fs.list("/Answers/files"))
   print("LATER " .. "done")
   return
 end
@@ -212,6 +212,17 @@ def main():
         guest.sendkey("ret")
         guest.wait_for("PROBE done", "the probe's end", since)
         guest.wait_for("wm: window Orphan at ", "the last panel", since)
+        # Its second start is from the desktop, which asks about Papers.
+        place = guest.wait_for_line("wm: window App Access at ", "the question", since)
+        spots = guest.wait_for_line("allowapp: asks at ", "its buttons", since)
+        x, y = map(int, re.match(r"(\d+),(\d+)", place).groups())
+        ax, ay = map(int, re.search(r"and (\d+),(\d+)", spots).groups())
+        time.sleep(1.0)
+        guest.mouse_to(*R._to_tablet(x + ax, y + 46 + ay, 1920, 1080))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.15)
+        guest.mouse_button(False)
         guest.wait_for("LATER done", "what it has another day", since)
         guest.wait_for("wm: closed Orphan", "it to close when its program ended", since)
 

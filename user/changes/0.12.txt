@@ -1,3 +1,9 @@
+0.12.574  1 January 2027
+App Access: Kosmos asks you before an app you put on the disk opens a folder or uses a device.
+    It asks once for each thing and remembers your answer. Apps from Packages don't ask.
+Security: if the files of an app change, it loses what you allowed, and Kosmos tells you.
+    Your answers live outside your files, where no app can write. You answer once more for the automations you allowed before.
+
 0.12.573  1 January 2027
 Updates: Kosmos looks for a newer version of itself and its apps, and brings both.
     It looks when it starts and once a day. You press Restart for a new Kosmos. Turn it off in Preferences, System.

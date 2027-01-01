@@ -2947,6 +2947,69 @@ local function new_namespace()
   function ns.sharing_door(cap) sharing_cap = cap end
   function ns.has_sharing() return sharing_cap ~= nil end
 
+  --
+  -- **What a person allowed each program on the disk** (`permitd`,
+  -- `docs/security.md` D7). A program that starts others holds the door that
+  -- answers; the desktop, Packages and the IDE hold the one that changes it.
+  --
+  local permits_cap = nil
+  local PERMIT_OP = { check = 1, answer = 2, keep = 3, install = 4, forget = 5, list = 6 }
+  local PERMIT_ERRORS = {
+    "this program may not ask that", "that is not a program in /Home",
+    "its files changed since", "couldn't read its files", "no memory for it",
+    "couldn't save it on the disk", "there is no record of it",
+  }
+
+  function ns.permits_door(cap) permits_cap = cap end
+
+  -- Whether `program` has the files it had when a person last said yes to it.
+  -- One that is not on the disk always has.
+  function ns.permit_same(program)
+    if not tostring(program):match("^/Home/") then return true end
+
+    local said = ns.permit("check", program)
+
+    return said ~= nil and said.state == "same"
+  end
+
+  -- Notes the files `program` has now. Had they changed, what it was allowed
+  -- before is taken back.
+  function ns.permit_remember(program)
+    if not tostring(program):match("^/Home/") or ns.permit_same(program) then return end
+
+    ns.permit("forget", program)
+
+    local ok, why = ns.permit("answer", program, "desktop", true)
+
+    if not ok then sys.write("permits: couldn't note " .. program .. ": " .. tostring(why) .. "\n") end
+  end
+
+  -- What the program at `path` asks for (`IMAGES.wants`).
+  function ns.permit_wants(path) return IMAGES.wants(ns, path, ns.getattr(path)) end
+
+  -- Returns `{ state, packaged, data, next }`, or nil, why and the error's
+  -- number. `words` is a list for `check`, one string for `answer`.
+  function ns.permit(op, path, words, yes, from)
+    if not permits_cap then return nil, "this program has no access to permitd", 0 end
+
+    local data = type(words) == "table" and table.concat(words, "\0") or words or ""
+
+    if data ~= "" then data = data .. "\0" end
+    if #path >= 512 or #data > 1280 then return nil, "too long to ask", 0 end
+
+    local raw, why = sys.call_raw(permits_cap, string.pack("<I4I4I4I4c512c1280", PERMIT_OP[op],
+                                                           yes and 1 or 0, from or 0, #data, path, data))
+
+    if not raw or #raw ~= 1304 then return nil, tostring(why or "a reply of the wrong size"), 0 end
+
+    local err, state, packaged, next_one, bytes = string.unpack("<I4I4I4I4I4", raw)
+
+    if err ~= 0 then return nil, PERMIT_ERRORS[err] or ("error " .. err), err end
+
+    return { state = ({ [0] = "unknown", "same", "changed" })[state], packaged = packaged ~= 0,
+             data = raw:sub(25, 24 + bytes), next = next_one > 0 and next_one or nil }
+  end
+
   local SMBD_OP = { state = 1, start = 2, stop = 3, clear = 4, share = 5,
                     account = 6, connection = 7, disconnect = 8 }
   local SMBD_STATES = { [0] = "stopped", "serving", "waiting" }
@@ -4290,7 +4353,7 @@ local function new_namespace()
     local out = { mounts = {}, autos = {}, confined = ns.confined, doors = {
       keyring = keyring_cap, mail_keys = mail_keys_cap, irc_keys = irc_keys_cap,
       wifi_keys = wifi_keys.cap, model_keys = wifi_keys.models,
-      sharing = sharing_cap, tunnel = tunnel_cap } }
+      sharing = sharing_cap, tunnel = tunnel_cap, permits = permits_cap } }
 
     for _, m in ipairs(mounts) do
       if math.type(m.cap) == "integer" or m.cap == true then
@@ -4400,9 +4463,10 @@ local function new_namespace()
   -- The same for a program's file: the folders its own line gives it, or
   -- false when it has none.
   function ns.folders_of(program)
-    local line = IMAGES.declared(ns, program, ns.getattr(program))
+    local attrs = ns.getattr(program)
+    local line = IMAGES.declared(ns, program, attrs)
 
-    return line and IMAGES.folders(program, line) or false
+    return line and IMAGES.folders(ns, program, line, IMAGES.permitted(ns, program, attrs, nil, function() end)) or false
   end
 
   -- The folder `file` is in, to read, when `program` steps through folders.
@@ -5724,6 +5788,8 @@ local SPAWN_GRANTED = {
   vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
   firewall = { "firewall", keyring_grant },                -- /Network/Firewall (`docs/firewall.md`)
   update = { "update", keyring_grant },                    -- /Devices/update (`selfupdate.md`)
+  permissions = { "permissions", keyring_grant },          -- what was allowed, to change (`security.md` D7)
+  answers = { "answers", keyring_grant },                  -- /Answers, who may use what and files opened
   services = { "services", keyring_grant },                -- /Services, init's (`restart.md`)
   windowserver = { "windowserver", windowserver_grant },
   -- The keyring's `lock` door, the lock screen's (`docs/login.md` L3): to
@@ -5781,10 +5847,138 @@ function IMAGES.declared(ns, path, attrs)
   return folders, windowed
 end
 
+-- The paths a line `kosmos: folders Chat, Maps read` names, each `r` or `w`
+-- and the path.
+function IMAGES.asks_for(line)
+  local paths = {}
+
+  for folder in (line or ""):gmatch("[^,]+") do
+    folder = folder:match("^%s*(.-)%s*$")
+
+    local read = folder:match("^(.-)%s+read$")
+
+    if folder ~= "none" and folder ~= "neighbours" and folder ~= "" then
+      paths[#paths + 1] = (read and "r" or "w") .. "/Home/" .. (read or folder)
+    end
+  end
+
+  return paths
+end
+
+-- Whether a program a person put on the disk has the name of one of Kosmos's
+-- or of an installed one, whose settings and library would be its own.
+function IMAGES.borrowed(ns, path, name)
+  if not path:match("^/Home/.") then return false end
+
+  for _, taken in ipairs{ "/Kosmos/Apps/" .. name .. ".lua", "/Kosmos/Programs/" .. name .. ".lua",
+                          ("/Home/Apps/%s/%s.lua"):format(name, name),
+                          ("/Home/System/Apps/%s/%s.lua"):format(name, name) } do
+    if taken:lower() ~= path:lower() and ns.getattr(taken) then
+      local said = ns.permit("check", path)
+
+      return not (said and said.packaged and said.state == "same")
+    end
+  end
+
+  return false
+end
+
+--
+-- **What a program on the disk may have of what it asks for** (`permitd`,
+-- `docs/security.md` D7): a set of its words and paths, or nil for a program
+-- of the image, which is asked nothing. The desktop asks the person once
+-- about each: `ask` does inside the window manager, a message from anywhere
+-- else. With no desktop, whoever typed the program's name has said yes.
+--
+IMAGES.ANSWER_S = 120                   -- how long a person has, off the desktop
+
+-- Where no program on the disk may write, whatever it asks for, but for its
+-- own folder in /Home/Apps: the programs and what the others keep.
+IMAGES.NEVER = { apps = true, system = true, packages = true, preferences = true, library = true }
+
+function IMAGES.refused(path, want)
+  local top = want:match("^w/Home/([^/]+)")
+  local own = path:match("^/Home/Apps/[^/]+/")
+
+  return top ~= nil and IMAGES.NEVER[top:lower()] ~= nil and not path:match("^/Kosmos/")
+         and not (own and (want:sub(2) .. "/"):lower():sub(1, #own) == own:lower())
+end
+
+function IMAGES.wants(ns, path, attrs)
+  local wants = {}
+  local source = ns.read(path)
+
+  for _, want in ipairs(IMAGES.asks_for((IMAGES.declared(ns, path, attrs)))) do
+    if not IMAGES.refused(path, want) then wants[#wants + 1] = want end
+  end
+
+  for line in (type(source) == "string" and source .. "\n" or ""):gmatch("(.-)\n") do
+    if line ~= "" and not line:match("^%-%-") then break end
+
+    for word in (line:match("^%-%-%s*kosmos:%s*needs%s+(.+)$") or ""):gmatch("%S+") do
+      if SPAWN_DECLARED[word] then wants[#wants + 1] = word end
+    end
+  end
+
+  return wants
+end
+
+function IMAGES.asked_on_screen(ns, path)
+  local hz = (sys.info() or {}).counter_hz or 0
+  local from = sys.ticks()
+
+  while hz > 0 and sys.ticks() - from < IMAGES.ANSWER_S * hz do
+    local r = ns.send("/Running/wm", { type = "permit_ask", path = path })
+
+    if not r or not r.asking then return end
+
+    sys.sleep(25)
+  end
+end
+
+function IMAGES.permitted(ns, path, attrs, asker, ask)
+  path = tostring(path)
+
+  if attrs and attrs.kind == "program" and keyring_grant(path) then return nil end
+
+  local wants, yes = IMAGES.wants(ns, path, attrs), {}
+
+  local function all(said)
+    for i, want in ipairs(wants) do
+      if said == nil or said:sub(i, i) == "y" then yes[want] = true end
+    end
+
+    return yes
+  end
+
+  if #wants == 0 then return yes end
+  if sys.boot("opt/kosmos/consent") == "off" then return all() end
+
+  local said, _, code = ns.permit("check", path, wants)
+
+  -- Outside /Home there is nowhere to keep an answer: what a person starts
+  -- there has what it asks for, and what a held program starts has nothing.
+  if not said then return code == 2 and not (asker or ns.confined) and all() or yes end
+
+  if said.state == "changed" or said.data:find("?", 1, true) then
+    if ask then
+      ask(path)
+    elseif ns.getattr("/Running/wm") then
+      IMAGES.asked_on_screen(ns, path)
+    elseif not ns.confined then
+      return all((said.data:gsub("?", "y")))
+    end
+
+    said = ns.permit("check", path, wants)
+  end
+
+  return said and all(said.data) or yes
+end
+
 -- The paths of `/Home` a line `kosmos: folders Chat, Maps read` gives the
 -- program at `path`: those, the program itself to read, its own folder
 -- `/Home/Library/<name>`, its settings, and the settings everything reads.
-function IMAGES.folders(path, line)
+function IMAGES.folders(ns, path, line, allowed)
   local name = tostring(path):match("([^/]+)%.lua$") or "program"
   local paths = {}
 
@@ -5795,15 +5989,13 @@ function IMAGES.folders(path, line)
     paths[1] = "r" .. (path:match("^/Home/Apps/[^/]+") or path)
   end
 
-  add("w", "Library/" .. name)
-  add("w", "Preferences/" .. name)
+  if not IMAGES.borrowed(ns, path, name) then
+    add("w", "Library/" .. name)
+    add("w", "Preferences/" .. name)
+  end
 
-  for folder in line:gmatch("[^,]+") do
-    folder = folder:match("^%s*(.-)%s*$")
-
-    local read = folder:match("^(.-)%s+read$")
-
-    if folder ~= "none" and folder ~= "neighbours" and folder ~= "" then add(read and "r" or "w", read or folder) end
+  for _, p in ipairs(IMAGES.asks_for(line)) do
+    if not allowed or allowed[p] then paths[#paths + 1] = p end
   end
 
   for _, shared in ipairs(IMAGES.SHARED) do
@@ -5904,7 +6096,7 @@ end
 --
 IMAGES.RUNS_ITS_WORDS = { ["/Kosmos/Apps/terminal.lua"] = true }
 
-function IMAGES.home(ns, path, attrs, args, cwd, asker)
+function IMAGES.home(ns, path, attrs, args, cwd, asker, allowed)
   path = tostring(path)
 
   if not ns.confined and not ns.on_disk("/Home") then return nil end
@@ -5943,7 +6135,7 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker)
   if line then
     local own = "w/Home/Library/" .. (path:match("([^/]+)%.lua$") or "program")
 
-    for _, p in ipairs(IMAGES.folders(path, line)) do
+    for _, p in ipairs(IMAGES.folders(ns, path, line, allowed)) do
       give(p)
 
       -- The folders above one it may make, and its library, made for it.
@@ -5975,7 +6167,7 @@ function IMAGES.home(ns, path, attrs, args, cwd, asker)
   return ns.narrow(paths, true)
 end
 
-local function spawn_grants(ns, path, caps, held)
+local function spawn_grants(ns, path, caps, held, allowed)
   local attrs = ns.getattr(path)
   local desktop = (attrs and attrs.kind == "program") and ns.getattr("/Running/wm") ~= nil
   local flags = (may_pass_screen() and not desktop) and SPAWN_SCREEN or 0
@@ -6036,7 +6228,7 @@ local function spawn_grants(ns, path, caps, held)
       local words = line:match("^%-%-%s*kosmos:%s*needs%s+(.+)$")
 
       for want in (words or ""):gmatch("%S+") do
-        if SPAWN_DECLARED[want] then give(SPAWN_DECLARED[want]) end
+        if SPAWN_DECLARED[want] and (not allowed or allowed[want]) then give(SPAWN_DECLARED[want]) end
         if SPAWN_GRANTED[want] and IMAGES.doors_tested() then give(SPAWN_GRANTED[want][1]) end
         if want == "audio" and own then flags = flags | SPAWN_AUDIO_BAND end
       end
@@ -6070,6 +6262,7 @@ local function spawn_grants(ns, path, caps, held)
     if want == "doors" and keyring_grant(path) then
       for _, name in pairs(SPAWN_DECLARED) do give(name) end
       give("usb")
+      give("permits")
     end
 
     if (want == "blocks" or want == "doors") and keyring_grant(path) then
@@ -6124,7 +6317,8 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
                           locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap,
                           wifi_cap, sshclient_cap, irckeys_cap, wifikeys_cap,
-                          firewall_cap, modelkeys_cap, update_cap)
+                          firewall_cap, modelkeys_cap, update_cap, permits_cap, permissions_cap,
+                          answers_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -6242,6 +6436,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- smbd's door (`docs/sharing.md` N12c): the shell holds it to pass on,
   -- and to send what is to be shared when it starts with the machine.
   if sharing_cap then ns.sharing_door(sharing_cap) end
+  ns.permits_door(permits_cap)
   -- The stack's tunnel door (`docs/vpn.md` V4), held to pass on.
   if tunnel_cap then ns.tunnel_door(tunnel_cap) end
   -- `/Network/VPN` (`docs/vpn.md` V4): who may switch the VPN on and off -
@@ -7089,7 +7284,8 @@ a saved query. `find` and `watch` use these two calls.
     if served then detach = true end
 
     -- The folders it declared, or all of `/Home` (`IMAGES.home`).
-    local home, folders = IMAGES.home(ns, path, attrs, argument, how and how.cwd or cwd)
+    local allowed = IMAGES.permitted(ns, path, attrs)
+    local home, folders = IMAGES.home(ns, path, attrs, argument, how and how.cwd or cwd, nil, allowed)
 
     if not home and folders then
       sys.destroy(ep)
@@ -7116,8 +7312,9 @@ a saved query. `find` and `watch` use these two calls.
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
       sshkeys = sshkeys_cap, sshclient = sshclient_cap, irckeys = irckeys_cap,
       wifikeys = wifikeys_cap, firewall = firewall_cap, modelkeys = modelkeys_cap,
-      update = update_cap,
-    })
+      update = update_cap, permits = permits_cap, permissions = permissions_cap,
+      answers = answers_cap,
+    }, allowed)
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
     local id, why = IMAGES.spawn(ns, path, RUNNER_ROLE, caps, flags)
@@ -7151,7 +7348,8 @@ a saved query. `find` and `watch` use these two calls.
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
       sshkeys = at.sshkeys, sshclient = at.sshclient, irckeys = at.irckeys,
       wifikeys = at.wifikeys, firewall = at.firewall, modelkeys = at.modelkeys,
-      update = at.update,
+      update = at.update, permits = at.permits, permissions = at.permissions,
+      answers = at.answers,
       home_in_memory = home_in_memory or nil, home = folders,
       protostamp = sys.protostamp,
     })
@@ -8145,7 +8343,12 @@ if role == ROLE_INIT then
                         -- The firewall's two doors, here for the locals' sake:
                         -- the stack's, `firewalld`'s alone, and its own.
                         fw_stack = sys.endpoint(), firewall = sys.endpoint(),
-                        update = sys.endpoint() }
+                        update = sys.endpoint(),
+                        -- What each program was allowed (`docs/security.md` D7).
+                        permits = sys.endpoint() }
+  KEYRING_SSH.permits_ask = sys.cap_badge(KEYRING_SSH.permits, 1)
+  KEYRING_SSH.permits_manage = sys.cap_badge(KEYRING_SSH.permits, 2)
+  KEYRING_SSH.answers = sys.cap_badge(DISKFS_EP, 5)
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -8779,6 +8982,12 @@ if role == ROLE_INIT then
     sys.serve(KEYRING_SSH.firewall), KEYRING_SSH.fw_stack, DISKFS_EP, DEVICES_EP, CONSOLE_EP, NOTIFY_EP,
   }, 0, true)
 
+  -- **permitd** (`docs/security.md` D7): what a person allowed each program on
+  -- the disk, kept in `/Permissions` through the disk server's fourth door.
+  start("the permissions", 44, { -- ROLE_PERMITS in main.c
+    sys.serve(KEYRING_SSH.permits), sys.cap_badge(DISKFS_EP, 4), DISKFS_EP, CONSOLE_EP,
+  }, 0, true)
+
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no
   -- port until its own door, lent to the Servers window and `sharing`
   -- alone, says START - with the shares they set and the account whose NT
@@ -9224,7 +9433,11 @@ if role == ROLE_INIT then
                         -- The keyring's `models` door (`xavierclient.md` L3).
                         KEYRING_SSH.models,
                         -- `/Devices/update` (`selfupdate.md` U2), to pass on.
-                        KEYRING_SSH.update },
+                        KEYRING_SSH.update,
+                        -- `permitd`'s two doors: to ask, and to change.
+                        KEYRING_SSH.permits_ask, KEYRING_SSH.permits_manage,
+                        -- `/Answers`, the disk server's fifth door.
+                        KEYRING_SSH.answers },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -9623,7 +9836,8 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
+             43, 44, 45)
   return
 end
 
@@ -9842,6 +10056,7 @@ if role == "worker" then
     if doors.wifi_keys then ns.wifi_keys_door(doors.wifi_keys) end
     if doors.model_keys then ns.model_keys_door(doors.model_keys) end
     if doors.sharing then ns.sharing_door(doors.sharing) end
+    ns.permits_door(doors.permits)
     if doors.tunnel then ns.tunnel_door(doors.tunnel) end
 
     local function out(text) write_text(ns, "/Devices/console", text) end
@@ -10017,6 +10232,8 @@ if role == ROLE_RUNNER then
   if req.wifikeys then ns.wifi_keys_door(req.wifikeys) end
   if req.modelkeys then ns.model_keys_door(req.modelkeys) end
   if req.sharing then ns.sharing_door(req.sharing) end
+  ns.permits_door(req.permissions or req.permits)
+  if req.answers then ns.mount("/Answers", req.answers, "/Answers", "disk") end
   if req.tunnel then ns.tunnel_door(req.tunnel) end
   if req.vpn then ns.mount("/Network/VPN", req.vpn, nil, "vpn") end
   if req.firewall then ns.mount("/Network/Firewall", req.firewall, nil, "firewall") end
@@ -10130,8 +10347,10 @@ if role == ROLE_RUNNER then
     -- number on the other side, so a new one goes on the end or every index
     -- after it means something different.
     -- The folders it declared, or this program's own `/Home` (`IMAGES.home`).
-    local home, folders = IMAGES.home(ns, path, ns.getattr(path), argument,
-                                      where or req.cwd or "/", opts and opts.asker)
+    local attrs = ns.getattr(path)
+    local allowed = IMAGES.permitted(ns, path, attrs, opts and opts.asker, opts and opts.ask)
+    local home, folders = IMAGES.home(ns, path, attrs, argument, where or req.cwd or "/",
+                                      opts and opts.asker, allowed)
 
     if not home and folders then
       sys.destroy(ep)
@@ -10188,8 +10407,9 @@ if role == ROLE_RUNNER then
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
       sshkeys = req.sshkeys, sshclient = req.sshclient, irckeys = req.irckeys,
       wifikeys = req.wifikeys, firewall = req.firewall, modelkeys = req.modelkeys,
-      update = req.update,
-    })
+      update = req.update, permits = req.permits, permissions = req.permissions,
+      answers = req.answers,
+    }, allowed)
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
     local id, why = IMAGES.spawn(ns, path, RUNNER_ROLE, caps, flags, pace)
@@ -10228,6 +10448,7 @@ if role == ROLE_RUNNER then
       lock = at.lock, sshkeys = at.sshkeys, sshclient = at.sshclient,
       irckeys = at.irckeys, wifikeys = at.wifikeys, firewall = at.firewall,
       modelkeys = at.modelkeys, update = at.update,
+      permits = at.permits, permissions = at.permissions, answers = at.answers,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others

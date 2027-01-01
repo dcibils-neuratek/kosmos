@@ -114,7 +114,7 @@ are the doors left in them, each to be shut in Release 1 beside X6:
 | D3 | The screen's memory, given to every application: it could read the other windows, or draw a false password box | Handed to the desktop alone. It was tried, and a program that spins on `sys.yield` starved; the scheduler answers for that first |
 | D4 | Any program may press another's buttons and read its text (`automations.md`). A confined application could ask Tracker or the Terminal to do what it may not | Only a program a person started for it may, by declaration; and never the lock, a password field or a question asked by the system |
 | D5 | Any address on the internet, for a program with the network | X8, `firewall.md` F4 and F5 |
-| D7 | An application's own file. It is Lua anybody can edit, and `/Home/Apps` and `/Home/System` take a write from any program: one hacked application could add a line to another's `needs`, or change JetSki | The five rules below |
+| D7 | An application's own file. It is Lua anybody can edit, and `/Home/Apps` and `/Home/System` take a write from any program: one hacked application could add a line to another's `needs`, or change JetSki | The five rules below. Built, 0.12.574 |
 | D6 | All the memory and the processors | Shares each application is held to, so the desktop always answers |
 
 **A line in a file is a request, never a permission** (D7; Diego, 29
@@ -131,6 +131,43 @@ add things to it and access anything"). Agreed the same day:
 4. An application's folder takes a write from Packages and the IDE only.
    `/Kosmos` takes none, as now.
 5. The strongest keys go to what is in Kosmos's image alone, as now.
+
+**Built in 0.12.574**, by a small server of its own, `permitd`, which `init`
+starts. Its record is `/Permissions/apps`, on a door of the disk server that
+only it holds.
+
+- It counts an application as its folder in `/Home/Apps` or
+  `/Home/System/Apps`, and any other program as its one file. It reads and
+  hashes the files itself at each start. A file over 1 MB is hashed again only
+  when its date or its size changes.
+- Two doors. A program that starts others may ask what an application has. The
+  desktop, Packages, the IDE and the Open window hold the one that changes it.
+- Packages notes the files it installs, and what they declare is allowed: a
+  person saw it before the install. The first start of 0.12.574 takes in the
+  packages already on the disk.
+- For anything else the desktop asks once for each folder and device
+  (`allowapp.lua`). *Not Now* is remembered as well. Closing the window refuses
+  for that start alone. With changed files it offers *Allow Again* and *Open
+  Without Access*. Where no desktop runs, the person who types a program's name
+  has said yes.
+- No program on the disk may change `Apps`, `System`, `Packages`, or the whole
+  of `Preferences` or `Library`, and nobody is asked about it. One with the
+  name of an application that is already here gets none of its settings.
+- `/Answers`, a second folder outside `/Home`, holds which automations may use
+  which application, and the files the Open window handed each program
+  (`confine.md` C6). Both count for the same files only.
+- The disk server refuses a write that leaves a file's date as it was, outside
+  `Home/Sandboxes`.
+
+Left open, and known:
+
+- A program of several files outside `/Home/Apps` is known by the file a person
+  starts. The libraries beside it can change unnoticed.
+- JetSki's engine is a package of its own, in `/Home/System/WebKit`. JetSki's
+  start checks JetSki's files and leaves the engine's.
+- On a computer without a clock, a file over 1 MB is hashed at every start.
+- The drawing's *Choose Photos…* and *Remove* are not in the question yet; App
+  Access brings them.
 
 A person still edits any application they like. It is then theirs, unsigned,
 and has what they allow it.

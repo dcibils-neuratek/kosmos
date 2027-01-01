@@ -56,6 +56,7 @@ LEFT_OUT = {
     "launchfail": "says why a program did not start, and needs that program",
     "filepanel": "shows what another program asked for, and needs that program",
     "allowdrive": "asks a question only the window manager can put to it",
+    "allowapp": "asks a question only the window manager can put to it",
     "info": "Get Info needs a file to tell about",
     "stuck": "the window that never answers, on purpose (`run_nowait.py`)",
     "linux": "needs Alpine's disk, which this image does not carry",

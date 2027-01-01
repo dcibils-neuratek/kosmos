@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network update
+-- kosmos: needs network update permissions
 -- systemapps: Kosmos's own applications on the disk, held to this build -
 -- and every installed package, held to the server's.
 --

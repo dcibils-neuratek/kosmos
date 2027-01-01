@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: server
--- kosmos: needs processes screen network audio doors profile keyring keyring-mail keyring-irc keyring-models keyring-wifi windowserver sharing pad vpn firewall lock login ssh sshclient update
+-- kosmos: needs processes screen network audio doors profile keyring keyring-mail keyring-irc keyring-models keyring-wifi windowserver sharing pad vpn firewall lock login ssh sshclient update permissions answers
 --
 -- `network` is here so the desktop can *pass it on*. The kernel refuses a
 -- spawn that hands over authority the parent does not hold, so without this
@@ -4899,6 +4899,8 @@ local function step_launches()
     elseif coroutine.status(l.co) == "dead" then
       finish_launch(l, ok, err, id)
     else
+      -- One that waits for a person to answer needs no pass of its own.
+      l.waits = ok == "person"
       still[#still + 1] = l
     end
   end
@@ -5485,7 +5487,7 @@ handlers.launch = function(req, who)
   end
 
   l.co = coroutine.create(function()
-    return run(path, req.args or "", true, shares, nil, coroutine.yield, { asker = req.asker })
+    return run(path, req.args or "", true, shares, nil, coroutine.yield, { asker = req.asker, ask = D.permits.wait })
   end)
 
   launching[#launching + 1] = l
@@ -9342,12 +9344,26 @@ OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
 -- Whether one program may use another's window (`docs/automations.md` A5).
 OUT.consent = use("/Kosmos/Libraries/wm/consent.lua"){
   only_a_person = function(program) return OUT.panels.is(program) end,
+  asks = function(pid) return D.permits.asks(pid) end,
   held = function(pid) return fs.held(pid) ~= false end,
-  prefs = prefs, counter_hz = COUNTER_HZ,
+  same = fs.permit_same, remember = fs.permit_remember,
+  counter_hz = COUNTER_HZ,
   launch = function(program, tell)
     handlers.launch({ program = program, wait = false, quiet = true, tell = tell })
   end,
 }
+
+-- What a program on the disk may have (`docs/security.md` D7).
+D.permits = use("/Kosmos/Libraries/wm/permits.lua"){
+  counter_hz = COUNTER_HZ,
+  launch = function(program, tell)
+    handlers.launch({ program = program, wait = false, quiet = true, unlisted = true, tell = tell })
+  end,
+}
+
+handlers.permit_ask = function(req) return D.permits.ask(tostring(req.path)) end
+handlers.permit_asked = function() return D.permits.asked(sys.sender()) end
+handlers.permit_answer = function(req) return D.permits.answer(sys.sender(), req.on == true) end
 
 handlers.may_drive = function(req)
   -- Everything is allowed under this word, for the suites that press
@@ -9821,7 +9837,11 @@ local function sleep_for()
 
   -- An application being read off the disk is read a window a pass, so a
   -- pass that slept would be a load that crawled.
-  if #launching > 0 or D.to_tell then return 0 end
+  if D.to_tell then return 0 end
+
+  for _, l in ipairs(launching) do
+    if not l.waits then return 0 end
+  end
 
   -- A frame held back for a flip on its way (`m700-2d.md` step 4b): asked
   -- again a tick later, so the last of a drag is not left until the next
@@ -10037,6 +10057,7 @@ while OUT.running do
   if #starting > 0 then D.follow_installs() end
   D.follow_update()
   OUT.panels.step()
+  D.permits.step()
   if D.to_tell then D.tell_now() end
   if D.to_report then D.report_now() end
 

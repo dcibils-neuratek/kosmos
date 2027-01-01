@@ -56614,3 +56614,29 @@ The gate failed once, in `x86-jetski`, and not for this change. A download
 asked between a page's title and the end of its load was lost: JetSki said
 "following file.bin", the page finished loading, and no download began. The
 suite waits for the page now, and the fault is on the roadmap.
+
+## 18.1486 What a person allowed, kept for an app's exact files (0.12.574)
+
+`permitd` and its question (`security.md` D7).
+
+`tools/test_permits.c`, on the Mac: the units, the answers, a file changed at
+the same size and date, and the record read back with every byte changed in
+turn and cut at every length. 6,428 checks.
+
+`x86-permits`, two boots on one disk, 28 checks. A program from `/Home` is asked
+about once for its folder and once for its device. It reaches what was allowed
+and nothing else, and it cannot answer by the window, by `permitd`'s door or in
+the record. A script that presses Allow is refused. The program changes at the
+same size: it has nothing, and the person hears of it. A package installed
+before there was a record is asked nothing. Programs named `mail.lua` and
+`toy.lua` cannot write in Mail's or Toy's folder. The second boot remembers.
+
+Two faults came out on the way. The shell's list of doors was two short, so the
+desktop held no door and refused everything; `test_init_caps` watches that list.
+And a launch that waited for a person kept the desktop's loop turning without a
+rest, which held up every other program: it sleeps now.
+
+`x86-panel` answers the new question before its second start.
+
+The run: 318 suites in 26 minutes. `x86-player-exact` and `x86-evenvolume` failed
+beside the others and passed alone.

@@ -8,7 +8,7 @@
 -- kosmos: about Write Lua for Kosmos and run it
 -- kosmos: opens lua
 -- kosmos: folders all
--- kosmos: needs doors
+-- kosmos: needs doors permissions
 --
 -- **Kosmos IDE**: where Lua for Kosmos is written and run.
 --
@@ -379,7 +379,12 @@ local function save(f)
     return false
   end
 
+  -- A program saved here keeps what a person allowed it (`docs/security.md`
+  -- D7), unless something else changed its files first.
+  local before = fs.permit("check", f.path)
   local ok, why = fs.write(f.path, f.editor:content())
+
+  if ok and before and before.state == "same" then fs.permit("keep", f.path) end
 
   if not ok then
     say(("could not save %s: %s"):format(f.path, tostring(why)))

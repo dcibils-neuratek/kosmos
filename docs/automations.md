@@ -396,7 +396,7 @@ nothing beside a Tracker window that is open.
      says what is about to be pressed. The caller is told to try again and
      does so for a minute, `autod` answering others meanwhile. Only the
      sheet's own process can answer, and nothing may press its buttons;
-   - **both answers are kept**, in `/Home/Preferences/automation`, and are
+   - **both answers are kept**, in `/Answers/automation` (0.12.574), and are
      switches on Preferences' new **Automation** page. *Don't Allow* fails
      the step with that said. A sheet closed without an answer counts as no
      for ten seconds, and is asked again after.

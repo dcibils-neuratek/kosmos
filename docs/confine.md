@@ -215,7 +215,7 @@ A package that reads files of one it depends on names that folder, as in
 
 A console program without the line gets what its starter has. At a prompt that
 is what the person has, so a script from the internet run there reaches all of
-`/Home`. D7 and App Access decide about those.
+`/Home`. What it may use of the devices is asked (D7, 0.12.574).
 
 What each needs was recorded: with the boot word `opt/kosmos/touched=1` the
 disk server says every program's folders, once each, and `tools/touched.py`
@@ -384,13 +384,13 @@ the files the panel gave, since `ns.narrow` takes paths from one capability.
 **Open Recent asks again.** `panel.keep(path)` remembers a file the program
 reaches at that moment, whether it came from the panel or from Tracker, and
 `panel.again(path)` gives it back another day. `filepanel.lua` does both
-without a window. It keeps a list for each program in `/Home/System/Handed`,
+without a window. It keeps a list for each program in `/Answers/files`,
 64 files at most, which no held program reaches, and it checks with the disk
 server what the program holds before it remembers anything. Nothing is handed
 over when a program starts, so an old file is out of its reach until it asks.
 
-- The list goes by the program's path. A changed file at that path inherits
-  it, until D7 ties what a person allowed to the file's contents.
+- The list counts for the program's exact files (D7, 0.12.574). A program whose
+  files changed starts with an empty one.
 - A file deleted and made again under the same name is given back too.
 - App Access should show the list and let a person clear it.
 
@@ -430,8 +430,8 @@ to search and download, is held to the models folder.
 Network, Backlog, Quick Settings, Automations, Welcome, Servers and Sandboxes.
 Three of them hand names of folders to a program that reaches all of `/Home`:
 Servers to `smbd`, Sandboxes to `sandbox`, Automations to `autod`. A fault in
-one of those three could still name any folder, so D7's record of what a
-person allowed has to cover the folders they share too.
+one of those three could still name any folder. Nothing on the disk reaches the
+lists they keep, since 0.12.574: only Kosmos's own programs may use those names.
 
 **Mail is held since 0.12.561**, with its settings window: the mail, the
 contacts, the Trash, its settings and the filter lists. WebKit makes the
@@ -533,8 +533,8 @@ A console program of Kosmos's own with no `folders` line, such as `cp`, has
 `tools/check_needs.py` fails a program whose libraries use one of these doors
 when its line does not ask for it.
 
-Two things stay open. A program on the disk that asks gets what the third
-column says with nobody asked, until D7. And every program still has the
+A program on the disk that asks gets what the third column says once a person
+allows it (D7, 0.12.574). One thing stays open: every program still has the
 screen, for the reason written where it is granted.
 
 ### C8. A suite that tries to get out

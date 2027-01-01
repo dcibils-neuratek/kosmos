@@ -45,6 +45,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "bytes.h"
 #include "ended.h"
@@ -205,11 +206,11 @@ static struct {
 /* Which programs read and wrote the disk (`.programs`, Disk Monitor's D2). */
 static struct progcount programs;
 
-/* What each badged capability reaches (`docs/confine.md` C2), the first three
+/* What each badged capability reaches (`docs/confine.md` C2), the first ones
  * by the `DISK_DOOR_*` init puts on them. */
 static struct narrowings narrowings = { .ended = kosmos_process_ended };
 
-static const char *const DOORS[] = { "Keyring", "Home/Cache/Maps", "Home/Models" };
+static const char *const DOORS[] = { "Keyring", "Home/Cache/Maps", "Home/Models", "Permissions", "Answers" };
 
 static long main_door = -1;
 
@@ -1432,6 +1433,17 @@ static void op_write(const struct disk_request *rq, struct disk_reply *rp, long 
     }
 }
 
+static bool in_place_here(const char *path)
+{
+    static const char UNDER[] = "Home/Sandboxes/";
+
+    while (*path == '/') {
+        path++;
+    }
+
+    return strncasecmp(path, UNDER, sizeof(UNDER) - 1u) == 0;
+}
+
 /* A range of a file, written at `offset` (`kfs_store_at`). */
 static void op_write_at(const struct disk_request *rq, struct disk_reply *rp, long cap)
 {
@@ -1455,7 +1467,9 @@ static void op_write_at(const struct disk_request *rq, struct disk_reply *rp, lo
         uint64_t bytes = rq->length;
         struct region region = { 0 };
 
-        if (create || cut) {
+        /* It leaves the file's stamp as it was, by which `permitd` tells that
+         * a program changed: for the sandboxes' disks alone. */
+        if (create || cut || (drive.root == HOME_ROOT && !in_place_here(rq->path))) {
             rp->error = DISK_ERR_BAD_OP;
             return;
         }

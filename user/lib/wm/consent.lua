@@ -6,12 +6,11 @@
 -- outside /Kosmos, and one held to its folders (`docs/confine.md` C5b) need
 -- the person's yes, once for each application.
 --
--- The answers are kept in /Home/Preferences/automation, a list of
+-- The answers are kept in /Answers/automation, outside /Home, a list of
 -- `{ driver, driver_name, app, app_name, on }`, and read again each time,
 -- so Preferences' switch takes effect at the next press.
 
 return function(env)
-  local prefs = env.prefs
   local ASKING = use("/Kosmos/Libraries/wmproto.lua").ASKING
   local M = {}
   local RUNNER = "/Kosmos/Programs/autod.lua"
@@ -86,14 +85,18 @@ return function(env)
   local function answers()
     if kept then return kept end
 
-    local list = prefs.read("automation").allowed
+    local said = fs.read("/Answers/automation")
+    local list = type(said) == "table" and said.allowed
 
     return type(list) == "table" and list or {}
   end
 
   local function answered(driver, app)
     for _, a in ipairs(answers()) do
-      if a.driver == driver and a.app == app then return a.on == true, true end
+      -- A yes is for the files the program had then (`docs/security.md` D7).
+      if a.driver == driver and a.app == app and (not a.on or env.same(driver)) then
+        return a.on == true, true
+      end
     end
 
     return false, false
@@ -114,7 +117,10 @@ return function(env)
 
     found.driver_name, found.app_name, found.on = q.driver.name, q.app_name, on
 
-    local ok, why = prefs.write("automation", { allowed = list })
+    if on then env.remember(q.driver.id) end
+    fs.send("/Answers", { type = "mkdir" })
+
+    local ok, why = fs.write("/Answers/automation", { allowed = list })
 
     if not ok then
       kept = list
@@ -131,7 +137,7 @@ return function(env)
   -- kernel identifies it. Answers `{ ok = true }`, a refusal, or
   -- `wmproto.ASKING` while a person is being asked: the caller tries again.
   function M.may(target, pid, what, control, because)
-    if question and target.id == question.pid then
+    if env.asks(target.id) or question and target.id == question.pid then
       return { ok = false, error = "only a person answers this" }
     end
 

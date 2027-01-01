@@ -13994,7 +13994,7 @@ spend a day here; a laptop cannot.
   kosmos as a secure-first OS with all the possible additions"): the analysis is written, `docs/security.md`, with
   its order X1 to X18. **X1 to X5 are in Release 1** - random input against every system call, server and format, signed
   updates, and how to report a fault ("yes"). X6, each program in its own folders (`confine.md` C1 to C8), is in Release 1 too ("yes"). So is X8, where each program may connect, and the other doors a hacked program would use (D3 to D6).
-  Agreed the same day: permissions kept outside the application, for its exact files (D7), and
+  Agreed the same day: permissions kept outside the application, for its exact files (D7, built in 0.12.574), and
   X1 is built (0.12.515).
   **App Access**, the window that shows what each application reaches (`appaccess.html`), both in Release 1. So is X12, JetSki's page process narrowed ("yes").
 - **A watchdog over servers and drivers - AGREED 29 December 2026** (Diego: "a bad driver hangs the system so Kosmos

@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2027-01-01, at 0.12.570.
+Last updated: 2027-01-01, at 0.12.574.
 
 ---
 
@@ -19,7 +19,11 @@ the disks' blocks, USB and the GPU only when it asks (C7, 0.12.569). Two sandbox
 **0.12.570**: two threads of one program unmapping and mapping shared memory at once could lose a page, which stopped a
 JetSki page (`testing.md` 18.1482). 0.12.569 was built and never released because of it.
 
-**Next**: D7, what a person allowed kept by `init` for an application's exact files (`security.md`); then App Access
+**0.12.571 to 0.12.573**: Essentials with every Kosmos, one stick image, a release that updates itself; released.
+The new website is online, and Release 1's list is closed (`release1.md`).
+**0.12.574**: `permitd` keeps what a person allowed each application, for its exact files (D7, `security.md`).
+
+**Next**: App Access
 (`appaccess.html`), what goes out through the firewall (F4, F5), and JetSki's page process narrowed (X12).
 The T14 waits for somebody to press its power button; U4 needs its stick.
 

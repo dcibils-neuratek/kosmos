@@ -83,7 +83,7 @@ after it: WPA3-only Wi-Fi, more graphics work on the T14 and Wi-Fi channels of 4
 and 80 MHz, the Mac Pro, file names in the launcher's search, and Edit in Paint
 from Photos. The security work stays. The order of what is left:
 
-1. What a person allowed, kept for an app's exact files (D7)
+1. What a person allowed, kept for an app's exact files (D7): built, 0.12.574
 2. App Access
 3. The firewall for what goes out (F4, F5)
 4. The screen, other apps' buttons, shares of memory and processor (D3, D4, D6),

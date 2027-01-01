@@ -5,7 +5,7 @@
 -- kosmos: name Open and Save
 -- kosmos: section none
 -- kosmos: folders all
--- kosmos: needs blocks usb sandboxes models
+-- kosmos: needs blocks usb sandboxes models answers permissions
 -- The Open and Save window, for the program that asked (`panel.lua`). This
 -- program reads all of `/Home`; the one that asked gets what the person
 -- chooses, as a capability to that path alone (`docs/confine.md` C6). The
@@ -95,15 +95,19 @@ end
 -- reaches these lists.
 --------------------------------------------------------------------------
 
-local LISTS, MOST = "/Home/System/Handed", 64
+local LISTS, MOST = "/Answers/files", 64
 
 local function list_of(program)
   return ("%s/%s.txt"):format(LISTS, tostring(program):sub(2):gsub("/", "-"))
 end
 
 local function handed()
-  local text = fs.read(list_of(q.program))
   local list = {}
+
+  -- What its files were then is what was trusted (`docs/security.md` D7).
+  if not fs.permit_same(q.program) then return list end
+
+  local text = fs.read(list_of(q.program))
 
   for how, path in (type(text) == "string" and text or ""):gmatch("([rw])(/Home/[^\n]+)") do
     list[#list + 1] = { how = how, path = path }
@@ -125,8 +129,10 @@ local function keep(path)
     if e.path ~= path and #lines < MOST then lines[#lines + 1] = e.how .. e.path end
   end
 
-  for _, folder in ipairs({ "/Home/System", LISTS }) do
-    if not fs.getattr(folder) then fs.send(folder, { type = "mkdir" }) end
+  fs.permit_remember(q.program)
+
+  for _, folder in ipairs({ "/Answers", LISTS }) do
+    fs.send(folder, { type = "mkdir" })         -- refused when it is there
   end
 
   local ok, why = fs.write(list_of(q.program), table.concat(lines, "\n") .. "\n")

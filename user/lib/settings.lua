@@ -1048,8 +1048,8 @@ end
 -- application's window, with a switch for each application, as the person
 -- answered (`wm/consent.lua` keeps and reads the same list).
 function settings.drivers(read, write)
-  read = read or kit_read
-  write = write or kit_write
+  read = read or function() return fs.read("/Answers/automation") end
+  write = write or function(_, t) return fs.write("/Answers/automation", t) end
 
   local function list()
     local allowed = (read(settings.AUTOMATION) or {}).allowed

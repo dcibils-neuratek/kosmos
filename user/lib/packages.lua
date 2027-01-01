@@ -816,6 +816,12 @@ function packages.install_held(p, server, progress)
 
   if fs.getattr(old) then files.remove(old) end
 
+  -- What it declares was shown before it was installed, so it is allowed
+  -- that, for these files (`docs/security.md` D7).
+  local noted, unnoted = fs.permit("install", p.into)
+
+  if not noted then print("packages: no permissions noted for " .. p.name .. ": " .. tostring(unnoted)) end
+
   files.make_folder(packages.KEPT)
   fs.write(packages.KEPT .. "/" .. p.name, text)
   fs.setattr(packages.KEPT .. "/" .. p.name,
@@ -1258,6 +1264,8 @@ function packages.remove(name)
   end
 
   if fs.getattr(files.join(m.into, "package.txt")) then delete(files.join(m.into, "package.txt")) end
+
+  fs.permit("forget", files.join(m.into, "package.txt"))
 
   local deepest = {}
 

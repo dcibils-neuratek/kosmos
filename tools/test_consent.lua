@@ -18,7 +18,7 @@ fs = { getattr = function() return {} end, read = function() return nil end }
 use = function() return { ASKING = "asking" } end
 
 local consent = dofile("user/lib/wm/consent.lua"){
-  prefs = { read = function() return {} end, write = function() end },
+  same = function() return true end, remember = function() end, asks = function() return false end,
   counter_hz = 1, launch = function() end,
   held = function(pid) return held[pid] or false end,
   only_a_person = function(program) return program == "/Kosmos/Apps/filepanel.lua" end,
