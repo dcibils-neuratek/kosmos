@@ -515,7 +515,7 @@ SUITES = [
 
     # The kernel from inside: the largest test asset here, and the only thing
     # that exercises the kernel from inside it.
-    Suite("arm-kernel", ["python3", "tools/run_tests.py", ARM_TEST]),
+    Suite("arm-kernel", ["python3", "tools/run_tests.py", ARM_TEST, "--timeout", "90"]),
 
     # The same suite on a machine started at EL2, with the processor's
     # virtualization on: Nebula leaves its stub there, and a guest runs ten

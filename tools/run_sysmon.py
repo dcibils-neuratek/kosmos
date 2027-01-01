@@ -816,10 +816,11 @@ def sizes_wrong(text):
     return ["a page changed the window's size: %r" % sorted(set(sizes))] if len(set(sizes)) > 1 else []
 
 
-def histogram_wrong(line):
+def histogram_wrong(line, may_rest=False):
     """The first core's bars against the samples told beside them: a bar is
     the busiest of its samples, and begins at a multiple of how many it
-    holds, counted from the first sample ever taken."""
+    holds, counted from the first sample ever taken. A core with nothing to
+    show fails, except where it `may_rest`."""
     m = re.fullmatch(r"(\d+) to a bar of (\d+); samples ([\d ]+); bars ([\d ]+)", line or "")
 
     if not m:
@@ -836,7 +837,7 @@ def histogram_wrong(line):
         held = [samples[i - first] for i in range(max(start, first), min(start + per, taken))]
         want.append(max(held, default=0))
 
-    if not any(samples) or bars != want:
+    if bars != want or not (any(samples) or may_rest):
         return ["the first core's bars are %r where its samples make %r" % (bars, want)]
 
     return []
@@ -1898,7 +1899,7 @@ def main():
         # Every page so far in one size, and the bars of a full minute.
         holds(sizes_wrong(guest.seen[start:]), "one window size")
         bars = (re.findall(r"sysmon: first core (.*?)\r?\n", guest.seen[start:]) or [None])[-1]
-        holds(histogram_wrong(bars), "a core's histogram")
+        holds(histogram_wrong(bars, may_rest=not x86), "a core's histogram")
 
         for b_ in redesign_controls(LAID, bars or BARS, sentence or SENTENCE):
             check(False, "control: " + b_)

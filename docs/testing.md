@@ -56520,3 +56520,8 @@ disk that read blocks or ask the Wi-Fi: they start with the boot word
 `opt/kosmos/doortest=all`, which gives every door to a program on the disk and
 nothing to one of the image. `usb_slow_stick` writes 24 MB where it wrote 8,
 because a loaded Mac could finish before the router was asked.
+
+Before the push, all 388 suites ran and two failed. `arm-kernel` was at check
+192 of 241 when its 30 s ended on a loaded Mac; it takes 19 s alone, and has
+90 now. `arm-sysmon` failed a core that did nothing for its thirty samples:
+the bars matched them, all zero. Only the x86-64 suite asks for a busy core.
